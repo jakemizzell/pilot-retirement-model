@@ -2494,11 +2494,26 @@
 
   /* ---- Boot ---- */
   document.addEventListener('DOMContentLoaded', () => {
+    const sidebarCards = Array.from(document.querySelectorAll('.sidebar details.input-card'));
+    let sidebarAutoCollapsed = false;
+    let sidebarUserToggled = false;
     if (window.innerWidth <= 900) {
-      document.querySelectorAll('.sidebar details.input-card').forEach((card, idx) => {
+      sidebarCards.forEach((card, idx) => {
         if (idx >= 2) card.removeAttribute('open');
       });
+      sidebarAutoCollapsed = true;
     }
+    sidebarCards.forEach(card => {
+      card.addEventListener('click', () => { sidebarUserToggled = true; });
+    });
+    window.addEventListener('resize', () => {
+      if (sidebarAutoCollapsed && !sidebarUserToggled && window.innerWidth > 900) {
+        sidebarCards.forEach((card, idx) => {
+          if (idx >= 2 && idx <= 4) card.setAttribute('open', '');
+        });
+        sidebarAutoCollapsed = false;
+      }
+    });
     populateDropdowns();
     loadState();
     syncDomFromState();
