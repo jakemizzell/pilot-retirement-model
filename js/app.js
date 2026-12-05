@@ -1378,7 +1378,6 @@
     $('btn-overview-png').addEventListener('click', () => exportOverviewScreenshot($('btn-overview-png')));
     $('btn-ledger-png').addEventListener('click', () => exportLedgerScreenshot($('btn-ledger-png')));
     $('btn-goal-png').addEventListener('click', () => exportGoalSolverScreenshot($('btn-goal-png')));
-    $('btn-export-csv').addEventListener('click', exportCSV);
     $('btn-ledger-csv').addEventListener('click', exportCSV);
     $('btn-download-json').addEventListener('click', downloadJSON);
     $('btn-backup').addEventListener('click', () => {
