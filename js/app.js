@@ -753,11 +753,11 @@
     msRows.push(`
       <tr class="row-current">
         <td>Currently (Age ${m.meta.startAge})</td>
+        <td>${fmtDollar(m.currently.realNW)}</td>
+        <td>${fmtDollar(m.currently.realMo)}</td>
         <td>${fmtDollar(m.currently.nw)}</td>
         <td>${fmtDollar(m.currently.awd)}</td>
         <td>${fmtDollar(m.currently.mo)}</td>
-        <td>${fmtDollar(m.currently.realMo)}</td>
-        <td>${fmtDollar(m.currently.realNW)}</td>
       </tr>`);
 
     for (const ms of m.milestones) {
@@ -766,11 +766,11 @@
       msRows.push(`
         <tr class="${cls}">
           <td>Age ${ms.age}</td>
+          <td>${fmtDollar(ms.realNW)}</td>
+          <td>${fmtDollar(ms.realMo)}</td>
           <td>${fmtDollar(ms.nw)}</td>
           <td>${fmtDollar(ms.awd)}</td>
           <td>${fmtDollar(ms.mo)}</td>
-          <td>${fmtDollar(ms.realMo)}</td>
-          <td>${fmtDollar(ms.realNW)}</td>
         </tr>`);
     }
     $('tbody-milestones').innerHTML = msRows.join('');
@@ -788,9 +788,9 @@
         const cls = ms.age === 60 ? 'row-age-60' : (ms.age === 65 ? 'row-age-65' : '');
         return `<tr class="${cls}">
           <td>Age ${ms.age}</td>
-          <td>${fmtDollar(ms.nw)}</td>
-          <td>${fmtDollar(ms.realMo)}</td>
           <td>${fmtDollar(ms.realNW)}</td>
+          <td>${fmtDollar(ms.realMo)}</td>
+          <td>${fmtDollar(ms.nw)}</td>
         </tr>`;
       }).join('');
     }

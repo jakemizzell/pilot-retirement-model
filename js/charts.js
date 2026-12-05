@@ -694,11 +694,11 @@
 
     const msCols = [
       { label: 'MILESTONE', x: padX + 18, align: 'left' },
-      { label: 'NET WORTH', x: padX + 360, align: 'right' },
-      { label: 'ANNUAL WITHDRAWAL', x: padX + 570, align: 'right' },
-      { label: 'MONTHLY SPEND', x: padX + 755, align: 'right' },
-      { label: "MONTHLY SPEND (TODAY'S $)", x: padX + 975, align: 'right' },
-      { label: "NET WORTH (TODAY'S $)", x: padX + CW - 18, align: 'right' }
+      { label: "NET WORTH (TODAY'S $)", x: padX + 380, align: 'right' },
+      { label: "MONTHLY SPEND (TODAY'S $)", x: padX + 610, align: 'right' },
+      { label: 'NET WORTH', x: padX + 805, align: 'right' },
+      { label: 'ANNUAL WITHDRAWAL', x: padX + 1005, align: 'right' },
+      { label: 'MONTHLY SPEND', x: padX + CW - 18, align: 'right' }
     ];
 
     let ty = y + 56;
@@ -740,11 +740,11 @@
       ctx.font = `${row.bold ? '700' : '500'} 13px ${FONT}`;
       const vals = [
         row.label,
+        fmtDollarDash(row.data.realNW),
+        fmtDollarDash(row.data.realMo),
         fmtDollarDash(row.data.nw),
         fmtDollarDash(row.data.awd),
-        fmtDollarDash(row.data.mo),
-        fmtDollarDash(row.data.realMo),
-        fmtDollarDash(row.data.realNW)
+        fmtDollarDash(row.data.mo)
       ];
       msCols.forEach((c, ci) => { ctx.textAlign = c.align; ctx.fillText(vals[ci], c.x, ty + 16); });
       ty += 32;
@@ -796,9 +796,9 @@
 
       const sCols = [
         { label: 'AGE', x: spec.x + 16, align: 'left' },
-        { label: 'NET WORTH', x: spec.x + 220, align: 'right' },
-        { label: "MONTHLY (TODAY'S $)", x: spec.x + 400, align: 'right' },
-        { label: "NET WORTH (TODAY'S $)", x: spec.x + sensW - 16, align: 'right' }
+        { label: "NET WORTH (TODAY'S $)", x: spec.x + 240, align: 'right' },
+        { label: "MONTHLY (TODAY'S $)", x: spec.x + 415, align: 'right' },
+        { label: 'NET WORTH', x: spec.x + sensW - 16, align: 'right' }
       ];
 
       let sy = y + 58;
@@ -835,7 +835,7 @@
           }
           ctx.fillStyle = pal.text1;
           ctx.font = `${ms.age === 65 ? '700' : '500'} 13px ${FONT}`;
-          const vals = [`Age ${ms.age}`, fmtDollarDash(ms.nw), fmtDollarDash(ms.realMo), fmtDollarDash(ms.realNW)];
+          const vals = [`Age ${ms.age}`, fmtDollarDash(ms.realNW), fmtDollarDash(ms.realMo), fmtDollarDash(ms.nw)];
           sCols.forEach((c, ci) => { ctx.textAlign = c.align; ctx.fillText(vals[ci], c.x, sy + 16); });
           sy += 32;
         });
