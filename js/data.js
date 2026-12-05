@@ -572,9 +572,9 @@
 
   const AVIATION_SHOCKS = [
     { value: 'none',      label: 'None (Market Sequence Only)' },
-    { value: 'furlough2', label: 'Furlough ($0 Pay + Upgrade Delay)' },
-    { value: 'stagnate5', label: 'Industry Stagnation (Pay Freeze + Upgrade Delay)' },
-    { value: 'medical',   label: 'Loss of Medical (UPA23 LTD + 2× DC to MBCBP)' }
+    { value: 'furlough2', label: 'Furlough' },
+    { value: 'stagnate5', label: 'Industry Stagnation' },
+    { value: 'medical',   label: 'Loss of Medical' }
   ];
 
   const DEFAULT_INPUTS = {
@@ -609,7 +609,7 @@
     emp401kMode: 'Max First',     // 'Max First' | 'Max' | numeric string e.g. '0.10'
     iraMode: 'Max',               // 'Max' | numeric string e.g. '0.06'
     catchup50: true,              // true ('Yes') | false ('No')
-    coRothMode: 'under_cap',      // 'never' | 'under_cap' | 'always'
+    coRothMode: 'never',          // 'never' | 'under_cap' | 'always'
     coRothCap: 218250,            // Today's $ income cap for In-Plan Roth conversion (inflation-indexed)
     brokeragePct: 0,
 
@@ -645,7 +645,7 @@
     const mo = now.getMonth() + 1;
     d.currentYear = yr;
     d.currentMonth = mo;
-    d.yearHired = yr;
+    d.yearHired = Math.min(yr, 2024);
     d.hireMonth = mo;
     d.seatMilestones = [
       { year: yr, seat: '737 FO' },

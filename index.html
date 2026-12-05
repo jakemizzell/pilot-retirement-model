@@ -4,7 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Airlines Retirement &amp; Earnings Model · v27.0</title>
-  <meta name="description" content="100% client-side airline pilot career earnings, 401(k), MBCBP spill, and retirement wealth calculator built for 2023–2027 IRS rules." />
+  <meta name="description" content="100% private, client-side airline pilot career earnings, 401(k), MBCBP spill, Goal Solver, and historical market &amp; career stress test calculator." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://pilot-retirement-model.pages.dev/" />
+  <meta property="og:site_name" content="Airlines Retirement &amp; Earnings Model" />
+  <meta property="og:title" content="Airlines Retirement &amp; Earnings Model · v27.0" />
+  <meta property="og:description" content="100% private, client-side airline pilot retirement calculator — 2023–2027 IRS rules, editable Pay Scales, MBCBP spill, Goal Solver, and Historical Market &amp; Career Stress Test." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Airlines Retirement &amp; Earnings Model · v27.0" />
+  <meta name="twitter:description" content="100% private, client-side airline pilot retirement &amp; career earnings calculator with editable Pay Scales, Goal Solver, and Stress Test." />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%230B2545'/%3E%3Cpath d='M8 21l20-8-8 14-3-6-9 0z' fill='%2360A5FA'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -190,7 +198,7 @@
       <details class="input-card" open>
         <summary>
           <span class="summary-left">4. Income &amp; Contributions</span>
-          <span class="summary-meta tnum" id="meta-hours-ps">75 hrs · 0% PS</span>
+          <span class="summary-meta tnum" id="meta-hours-ps">75 hrs/mo</span>
         </summary>
         <div class="card-body">
           <div class="field">
@@ -334,6 +342,8 @@
           </div>
         </div>
       </details>
+
+      <button type="button" class="btn btn-primary mobile-jump-btn" id="btn-jump-results">Jump to Results ↓</button>
     </aside>
 
     <!-- ==================== RIGHT MAIN DASHBOARD ==================== -->
@@ -929,7 +939,7 @@
             </ul>
           </div>
 
-          <div class="rule-card">
+          <div class="rule-card" id="card-backup">
             <h3>Privacy, Screenshots &amp; Data Backup</h3>
             <p>Everything—including PNG screenshot exports—runs 100% inside your browser. Your balances and settings are stored only in your device's <code>localStorage</code> and are never sent to any server.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">

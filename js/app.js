@@ -156,6 +156,54 @@
     return payscales;
   }
 
+  function getStressSnapshot() {
+    return {
+      stressScenario: state.stressScenario,
+      stressTiming: state.stressTiming,
+      stressAlloc: state.stressAlloc,
+      stressAvShock: state.stressAvShock,
+      stressFurloughYrs: state.stressFurloughYrs,
+      stressStagnateYrs: state.stressStagnateYrs,
+      stressShockStartAge: state.stressShockStartAge,
+      stressMedStartAge: state.stressMedStartAge,
+      stressMedEndAge: state.stressMedEndAge,
+      stressTargetAge: state.stressTargetAge,
+      stressHistYear: state.stressHistYear,
+      stressShowBand: state.stressShowBand
+    };
+  }
+
+  function applyStressSnapshot(st) {
+    if (!st || typeof st !== 'object') return;
+    if (st.stressScenario) state.stressScenario = st.stressScenario;
+    if (st.stressTiming) state.stressTiming = st.stressTiming;
+    if (Number.isFinite(Number(st.stressAlloc))) state.stressAlloc = Number(st.stressAlloc);
+    if (st.stressAvShock) state.stressAvShock = st.stressAvShock === 'medical60' ? 'medical' : st.stressAvShock;
+    if (Number.isFinite(Number(st.stressFurloughYrs)) && Number(st.stressFurloughYrs) >= 1) state.stressFurloughYrs = Number(st.stressFurloughYrs);
+    if (Number.isFinite(Number(st.stressStagnateYrs)) && Number(st.stressStagnateYrs) >= 1) state.stressStagnateYrs = Number(st.stressStagnateYrs);
+    if (st.stressShockStartAge !== undefined) state.stressShockStartAge = st.stressShockStartAge;
+    if (Number.isFinite(Number(st.stressMedStartAge))) state.stressMedStartAge = Number(st.stressMedStartAge);
+    if (st.stressMedEndAge !== undefined) state.stressMedEndAge = st.stressMedEndAge;
+    if (Number.isFinite(Number(st.stressTargetAge))) state.stressTargetAge = Number(st.stressTargetAge);
+    if (Number.isFinite(Number(st.stressHistYear))) state.stressHistYear = Number(st.stressHistYear);
+    if (typeof st.stressShowBand === 'boolean') state.stressShowBand = st.stressShowBand;
+  }
+
+  function resetStressDefaults() {
+    state.stressScenario = 'linear_only';
+    state.stressTiming = 'pre_retire';
+    state.stressAlloc = 1.0;
+    state.stressAvShock = 'medical';
+    state.stressFurloughYrs = 2;
+    state.stressStagnateYrs = 5;
+    state.stressShockStartAge = '';
+    state.stressMedStartAge = 60;
+    state.stressMedEndAge = '';
+    state.stressTargetAge = 65;
+    state.stressHistYear = 1966;
+    state.stressShowBand = true;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -191,6 +239,7 @@
         if (parsed.goalAge) state.goalAge = parsed.goalAge;
         if (parsed.chartMode) state.chartMode = parsed.chartMode;
         if (typeof parsed.showBands === 'boolean') state.showBands = parsed.showBands;
+        if (parsed.stress) applyStressSnapshot(parsed.stress);
       }
     } catch (e) {
       // ignore storage errors
@@ -216,7 +265,8 @@
         goalMonthly: state.goalMonthly,
         goalAge: state.goalAge,
         chartMode: state.chartMode,
-        showBands: state.showBands
+        showBands: state.showBands,
+        stress: getStressSnapshot()
       }));
     } catch (e) {
       // ignore quota/private-mode errors
@@ -619,7 +669,7 @@
     const balTot = m.currently.nw;
     $('meta-bal-total').textContent = fmtCompact(balTot);
     $('meta-real-ret').textContent = `${((inp.investmentReturn - inp.inflationRate) * 100).toFixed(1)}% Real`;
-    $('meta-hours-ps').textContent = `${inp.hoursPerMonth} hrs · ${Math.round(inp.profitSharing * 100)}% PS`;
+    $('meta-hours-ps').textContent = `${inp.hoursPerMonth} hrs/mo`;
 
     const sorted = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPathEl = $('meta-seat-path');
@@ -1483,6 +1533,7 @@
         if (state.stressScenario === 'linear_only' && state.stressAvShock === 'none') {
           state.stressAvShock = 'medical';
         }
+        saveState();
         renderStressTab();
       });
     });
@@ -1603,6 +1654,7 @@
       el.addEventListener('click', () => {
         state.stressScenario = 'custom_cohort';
         state.stressHistYear = Number(el.dataset.pickHistYr);
+        saveState();
         renderStressTab();
       });
     });
@@ -1642,6 +1694,7 @@
     $('tbody-stress-matrix').querySelectorAll('[data-pick-stress]').forEach(tr => {
       tr.addEventListener('click', () => {
         state.stressScenario = tr.dataset.pickStress;
+        saveState();
         renderStressTab();
       });
     });
@@ -1756,7 +1809,12 @@
   }
 
   function downloadJSON() {
-    const payload = JSON.stringify({ version: '27.0', inputs: state.inputs, payscales: state.payscales }, null, 2);
+    const payload = JSON.stringify({
+      version: '27.0',
+      inputs: state.inputs,
+      payscales: state.payscales,
+      stress: getStressSnapshot()
+    }, null, 2);
     downloadFile('pilot-retirement-backup-v27.json', payload, 'application/json');
   }
 
@@ -2104,14 +2162,17 @@
     // Stress Test controls
     $('in-stressTiming').addEventListener('change', e => {
       state.stressTiming = e.target.value;
+      saveState();
       renderStressTab();
     });
     $('in-stressAlloc').addEventListener('change', e => {
       state.stressAlloc = Number(e.target.value);
+      saveState();
       renderStressTab();
     });
     $('in-stressAvShock').addEventListener('change', e => {
       state.stressAvShock = e.target.value;
+      saveState();
       renderStressTab();
     });
     $('in-stressShockDur').addEventListener('input', e => {
@@ -2119,6 +2180,7 @@
       if (Number.isFinite(v) && v >= 1 && v <= 30) {
         if (state.stressAvShock === 'stagnate5') state.stressStagnateYrs = v;
         else state.stressFurloughYrs = v;
+        saveState();
         renderStressTab();
       }
     });
@@ -2126,12 +2188,14 @@
       const raw = e.target.value.trim();
       if (raw === '') {
         state.stressShockStartAge = '';
+        saveState();
         renderStressTab();
         return;
       }
       const v = parseInt(raw, 10);
       if (Number.isFinite(v) && v >= 20 && v <= 67) {
         state.stressShockStartAge = v;
+        saveState();
         renderStressTab();
       }
     });
@@ -2139,6 +2203,7 @@
       const v = parseInt(e.target.value, 10);
       if (Number.isFinite(v) && v >= 20 && v <= 64) {
         state.stressMedStartAge = v;
+        saveState();
         renderStressTab();
       }
     });
@@ -2146,12 +2211,14 @@
       const raw = e.target.value.trim();
       if (raw === '') {
         state.stressMedEndAge = '';
+        saveState();
         renderStressTab();
         return;
       }
       const v = parseInt(raw, 10);
       if (Number.isFinite(v) && v >= 21 && v <= 67) {
         state.stressMedEndAge = v;
+        saveState();
         renderStressTab();
       }
     });
@@ -2160,6 +2227,7 @@
       if (Number.isFinite(v) && v >= 1928 && v <= 2023) {
         state.stressHistYear = v;
         $('sl-stressHistYear').value = v;
+        saveState();
         renderStressTab();
       }
     });
@@ -2167,18 +2235,30 @@
       const v = parseInt(e.target.value, 10);
       state.stressHistYear = v;
       $('in-stressHistYear').value = v;
+      saveState();
       renderStressTab();
     });
     document.querySelectorAll('[data-stress-age]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.stressTargetAge = Number(btn.dataset.stressAge);
+        saveState();
         renderStressTab();
       });
     });
     $('chk-stress-band').addEventListener('change', e => {
       state.stressShowBand = e.target.checked;
+      saveState();
       renderStressTab();
     });
+
+    // Mobile quick jump to results
+    const jumpBtn = $('btn-jump-results');
+    if (jumpBtn) {
+      jumpBtn.addEventListener('click', () => {
+        const mainCol = document.querySelector('.main-col');
+        if (mainCol) mainCol.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
 
     // Header actions
     $('btn-export-png').addEventListener('click', () => {
@@ -2195,6 +2275,14 @@
     $('btn-download-json').addEventListener('click', downloadJSON);
     $('btn-backup').addEventListener('click', () => {
       document.querySelector('.tab-btn[data-tab="rules"]').click();
+      const card = $('card-backup');
+      if (card) {
+        setTimeout(() => {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          card.classList.add('is-highlighted');
+          setTimeout(() => card.classList.remove('is-highlighted'), 1600);
+        }, 40);
+      }
     });
     $('in-import-json').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
@@ -2207,6 +2295,7 @@
           if (Array.isArray(parsed.payscales) && parsed.payscales.length) {
             state.payscales = upgradeStoredPayScales(parsed.payscales);
           }
+          if (parsed.stress) applyStressSnapshot(parsed.stress);
           syncDomFromState();
           recalculate();
         } catch (err) {
@@ -2221,6 +2310,7 @@
       if (!confirm('Reset all inputs, seat progression, and Pay Scale to defaults?')) return;
       state.inputs = window.PilotData.getLiveDefaults();
       state.payscales = window.PilotData.clonePayScales();
+      resetStressDefaults();
       const curYrStr = String(state.inputs.currentYear);
       state.psYearFilter = state.payscales.some(r => String(r.year) === curYrStr) ? curYrStr : 'all';
       state.psRoleFilter = 'all';
@@ -2375,6 +2465,11 @@
 
   /* ---- Boot ---- */
   document.addEventListener('DOMContentLoaded', () => {
+    if (window.innerWidth <= 900) {
+      document.querySelectorAll('.sidebar details.input-card').forEach((card, idx) => {
+        if (idx >= 2) card.removeAttribute('open');
+      });
+    }
     populateDropdowns();
     loadState();
     syncDomFromState();
