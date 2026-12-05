@@ -693,12 +693,12 @@
     );
 
     const msCols = [
-      { label: 'MILESTONE', x: padX + 18, align: 'left' },
-      { label: "NET WORTH (TODAY'S $)", x: padX + 380, align: 'right' },
-      { label: "MONTHLY SPEND (TODAY'S $)", x: padX + 610, align: 'right' },
-      { label: 'NET WORTH', x: padX + 805, align: 'right' },
-      { label: 'ANNUAL WITHDRAWAL', x: padX + 1005, align: 'right' },
-      { label: 'MONTHLY SPEND', x: padX + CW - 18, align: 'right' }
+      { label: 'MILESTONE', x: padX + 18, hx: padX + 82, align: 'left' },
+      { label: "NET WORTH (TODAY'S $)", x: padX + 380, hx: padX + 318, align: 'right' },
+      { label: "MONTHLY SPEND (TODAY'S $)", x: padX + 610, hx: padX + 545, align: 'right' },
+      { label: 'NET WORTH', x: padX + 805, hx: padX + 755, align: 'right' },
+      { label: 'ANNUAL WITHDRAWAL', x: padX + 1005, hx: padX + 950, align: 'right' },
+      { label: 'MONTHLY SPEND', x: padX + CW - 18, hx: padX + CW - 74, align: 'right' }
     ];
 
     let ty = y + 56;
@@ -712,7 +712,8 @@
 
     ctx.fillStyle = pal.muted;
     ctx.font = `700 11px ${FONT}`;
-    msCols.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.label, c.x, ty + 16); });
+    ctx.textAlign = 'center';
+    msCols.forEach(c => { ctx.fillText(c.label, c.hx, ty + 16); });
     ty += 32;
 
     const allMsRows = [
@@ -795,10 +796,10 @@
       ctx.fillText(spec.sub, spec.x + 16, y + 43);
 
       const sCols = [
-        { label: 'AGE', x: spec.x + 16, align: 'left' },
-        { label: "NET WORTH (TODAY'S $)", x: spec.x + 240, align: 'right' },
-        { label: "MONTHLY (TODAY'S $)", x: spec.x + 415, align: 'right' },
-        { label: 'NET WORTH', x: spec.x + sensW - 16, align: 'right' }
+        { label: 'AGE', x: spec.x + 16, hx: spec.x + 38, align: 'left' },
+        { label: "NET WORTH (TODAY'S $)", x: spec.x + 240, hx: spec.x + 178, align: 'right' },
+        { label: "MONTHLY (TODAY'S $)", x: spec.x + 415, hx: spec.x + 356, align: 'right' },
+        { label: 'NET WORTH', x: spec.x + sensW - 16, hx: spec.x + 516, align: 'right' }
       ];
 
       let sy = y + 58;
@@ -812,7 +813,8 @@
 
       ctx.fillStyle = pal.muted;
       ctx.font = `700 10.5px ${FONT}`;
-      sCols.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.label, c.x, sy + 15); });
+      ctx.textAlign = 'center';
+      sCols.forEach(c => { ctx.fillText(c.label, c.hx, sy + 15); });
       sy += 30;
 
       if (!spec.rows.length) {
@@ -879,12 +881,12 @@
     ctx.stroke();
 
     const bCols = [
-      { label: 'TAX BUCKET', x: padX + 18, align: 'left' },
-      { label: 'AGE 65 BALANCE', x: padX + 380, align: 'right' },
-      { label: '% OF TOTAL', x: padX + 515, align: 'right' },
-      { label: "AGE 65 (TODAY'S $)", x: padX + 720, align: 'right' },
-      { label: "MONTHLY SPEND (TODAY'S $)", x: padX + 960, align: 'right' },
-      { label: 'TAX TREATMENT', x: padX + CW - 18, align: 'right' }
+      { label: 'TAX BUCKET', x: padX + 18, hx: padX + 92, align: 'left' },
+      { label: 'AGE 65 BALANCE', x: padX + 380, hx: padX + 335, align: 'right' },
+      { label: '% OF TOTAL', x: padX + 515, hx: padX + 492, align: 'right' },
+      { label: "AGE 65 (TODAY'S $)", x: padX + 720, hx: padX + 670, align: 'right' },
+      { label: "MONTHLY SPEND (TODAY'S $)", x: padX + 960, hx: padX + 900, align: 'right' },
+      { label: 'TAX TREATMENT', x: padX + CW - 18, hx: padX + CW - 76, align: 'right' }
     ];
 
     let by = y + 96;
@@ -897,7 +899,8 @@
     ctx.stroke();
     ctx.fillStyle = pal.muted;
     ctx.font = `700 11px ${FONT}`;
-    bCols.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.label, c.x, by + 16); });
+    ctx.textAlign = 'center';
+    bCols.forEach(c => { ctx.fillText(c.label, c.hx, by + 16); });
     by += 32;
 
     model.age65TaxBuckets.forEach((b, idx) => {
@@ -1413,11 +1416,11 @@
     );
 
     const mCols = [
-      { label: 'TARGET AGE', x: padX + 18, align: 'left' },
-      { label: `COMPANY ${bcLbl} ALONE`, x: padX + 340, align: 'right' },
-      { label: 'BASE RETURN RECIPE', x: padX + 670, align: 'right' },
-      { label: 'AVG EMP %', x: padX + 800, align: 'right' },
-      { label: `CONSERVATIVE (-${bandLbl}) RECIPE`, x: padX + CW - 18, align: 'right' }
+      { label: 'TARGET AGE', x: padX + 18, hx: padX + 76, align: 'left' },
+      { label: `COMPANY ${bcLbl} ALONE`, x: padX + 340, hx: padX + 295, align: 'right' },
+      { label: 'BASE RETURN RECIPE', x: padX + 670, hx: padX + 575, align: 'right' },
+      { label: 'AVG EMP %', x: padX + 800, hx: padX + 776, align: 'right' },
+      { label: `CONSERVATIVE (-${bandLbl}) RECIPE`, x: padX + CW - 18, hx: padX + CW - 140, align: 'right' }
     ];
 
     let ty = y + 56;
@@ -1431,7 +1434,8 @@
 
     ctx.fillStyle = pal.muted;
     ctx.font = `700 11px ${FONT}`;
-    mCols.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.label, c.x, ty + 16); });
+    ctx.textAlign = 'center';
+    mCols.forEach(c => { ctx.fillText(c.label, c.hx, ty + 16); });
     ty += 32;
 
     if (!matrix.length) {
@@ -1634,51 +1638,51 @@
 
     const colSpecs = {
       balances: [
-        { label: 'AGE', x: 48, align: 'left' },
-        { label: 'YEAR', x: 92, align: 'left' },
-        { label: 'TOTAL NET WORTH', x: 252, align: 'right', bold: true },
-        { label: "TODAY'S $", x: 376, align: 'right' },
-        { label: 'TRAD 401(K)', x: 504, align: 'right', ovKey: 'trad401k' },
-        { label: 'ROTH 401(K)', x: 632, align: 'right', ovKey: 'roth401k' },
-        { label: 'IRA', x: 748, align: 'right', ovKey: 'ira' },
-        { label: 'BROKERAGE', x: 880, align: 'right', ovKey: 'brokerage' },
-        { label: 'MBCBP', x: 1008, align: 'right', ovKey: 'mbcbp' },
-        { label: 'CUM. SAVED', x: 1190, align: 'right' }
+        { label: 'AGE', x: 48, hx: 58, align: 'left' },
+        { label: 'YEAR', x: 92, hx: 108, align: 'left' },
+        { label: 'TOTAL NET WORTH', x: 252, hx: 204, align: 'right', bold: true },
+        { label: "TODAY'S $", x: 376, hx: 340, align: 'right' },
+        { label: 'TRAD 401(K)', x: 504, hx: 468, align: 'right', ovKey: 'trad401k' },
+        { label: 'ROTH 401(K)', x: 632, hx: 596, align: 'right', ovKey: 'roth401k' },
+        { label: 'IRA', x: 748, hx: 716, align: 'right', ovKey: 'ira' },
+        { label: 'BROKERAGE', x: 880, hx: 844, align: 'right', ovKey: 'brokerage' },
+        { label: 'MBCBP', x: 1008, hx: 974, align: 'right', ovKey: 'mbcbp' },
+        { label: 'CUM. SAVED', x: 1190, hx: 1148, align: 'right' }
       ],
       contributions: [
-        { label: 'AGE', x: 48, align: 'left' },
-        { label: 'YEAR', x: 92, align: 'left' },
-        { label: 'IRA', x: 208, align: 'right', ovKey: 'ira' },
-        { label: 'EMPLOYEE 401(K)', x: 350, align: 'right', ovKey: 'emp401k' },
-        { label: 'COMPANY TRAD', x: 490, align: 'right', ovKey: 'coTrad' },
-        { label: 'COMPANY ROTH', x: 630, align: 'right', ovKey: 'coRoth' },
-        { label: 'MBCBP SPILL', x: 764, align: 'right', ovKey: 'mbcbp' },
-        { label: 'BROKERAGE', x: 896, align: 'right', ovKey: 'brokerage' },
-        { label: 'TOTAL SAVED', x: 1044, align: 'right', bold: true },
-        { label: 'EMP %', x: 1190, align: 'right' }
+        { label: 'AGE', x: 48, hx: 58, align: 'left' },
+        { label: 'YEAR', x: 92, hx: 108, align: 'left' },
+        { label: 'IRA', x: 208, hx: 184, align: 'right', ovKey: 'ira' },
+        { label: 'EMPLOYEE 401(K)', x: 350, hx: 300, align: 'right', ovKey: 'emp401k' },
+        { label: 'COMPANY TRAD', x: 490, hx: 448, align: 'right', ovKey: 'coTrad' },
+        { label: 'COMPANY ROTH', x: 630, hx: 588, align: 'right', ovKey: 'coRoth' },
+        { label: 'MBCBP SPILL', x: 764, hx: 726, align: 'right', ovKey: 'mbcbp' },
+        { label: 'BROKERAGE', x: 896, hx: 860, align: 'right', ovKey: 'brokerage' },
+        { label: 'TOTAL SAVED', x: 1044, hx: 1004, align: 'right', bold: true },
+        { label: 'EMP %', x: 1190, hx: 1164, align: 'right' }
       ],
       income: [
-        { label: 'AGE', x: 48, align: 'left' },
-        { label: 'YEAR', x: 90, align: 'left' },
-        { label: 'LONGEVITY', x: 144, align: 'left' },
-        { label: 'POSITION', x: 218, align: 'left', ovSeat: true },
-        { label: 'PAY RATE', x: 452, align: 'right' },
-        { label: 'MONTHLY PAY', x: 595, align: 'right' },
-        { label: 'ANNUAL PAY (W/ PS)', x: 780, align: 'right', bold: true },
-        { label: "ANNUAL (TODAY'S $)", x: 978, align: 'right' },
-        { label: 'CUM. EARNINGS', x: 1190, align: 'right' }
+        { label: 'AGE', x: 48, hx: 58, align: 'left' },
+        { label: 'YEAR', x: 90, hx: 106, align: 'left' },
+        { label: 'LONGEVITY', x: 144, hx: 174, align: 'left' },
+        { label: 'POSITION', x: 218, hx: 280, align: 'left', ovSeat: true },
+        { label: 'PAY RATE', x: 452, hx: 422, align: 'right' },
+        { label: 'MONTHLY PAY', x: 595, hx: 554, align: 'right' },
+        { label: 'ANNUAL PAY (W/ PS)', x: 780, hx: 720, align: 'right', bold: true },
+        { label: "ANNUAL (TODAY'S $)", x: 978, hx: 916, align: 'right' },
+        { label: 'CUM. EARNINGS', x: 1190, hx: 1138, align: 'right' }
       ],
       limits: [
-        { label: 'AGE', x: 48, align: 'left' },
-        { label: 'YEAR', x: 92, align: 'left' },
-        { label: 'IRA LIMIT', x: 216, align: 'right' },
-        { label: '415(C)', x: 336, align: 'right' },
-        { label: '402(G)', x: 456, align: 'right' },
-        { label: '50+ CU', x: 574, align: 'right' },
-        { label: '60–63 EXTRA', x: 702, align: 'right' },
-        { label: 'IRA 50+', x: 814, align: 'right' },
-        { label: '401(A)(17)', x: 966, align: 'right' },
-        { label: 'CO. ROTH CAP', x: 1190, align: 'right' }
+        { label: 'AGE', x: 48, hx: 58, align: 'left' },
+        { label: 'YEAR', x: 92, hx: 108, align: 'left' },
+        { label: 'IRA LIMIT', x: 216, hx: 186, align: 'right' },
+        { label: '415(C)', x: 336, hx: 308, align: 'right' },
+        { label: '402(G)', x: 456, hx: 428, align: 'right' },
+        { label: '50+ CU', x: 574, hx: 546, align: 'right' },
+        { label: '60–63 EXTRA', x: 702, hx: 662, align: 'right' },
+        { label: 'IRA 50+', x: 814, hx: 786, align: 'right' },
+        { label: '401(A)(17)', x: 966, hx: 932, align: 'right' },
+        { label: 'CO. ROTH CAP', x: 1190, hx: 1142, align: 'right' }
       ]
     };
     const cols = colSpecs[mode] || colSpecs.balances;
@@ -1694,7 +1698,8 @@
 
     ctx.fillStyle = pal.muted;
     ctx.font = `700 10.5px ${FONT}`;
-    cols.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.label, c.x, ty + 16); });
+    ctx.textAlign = 'center';
+    cols.forEach(c => { ctx.fillText(c.label, c.hx, ty + 16); });
     ty += 32;
 
     if (!displayRows.length) {
@@ -2436,12 +2441,12 @@
     ctx.fillText(`All preset regimes tested with ${allocLbl}, ${timingLbl}, and ${avLabel}`, padX + 18, y + 40);
 
     const tCols = [
-      { label: 'SCENARIO', x: padX + 18, align: 'left' },
-      { label: `AGE ${suite.targetAge} NW (TODAY'S $)`, x: padX + 540, align: 'right' },
-      { label: `MONTHLY SPEND`, x: padX + 730, align: 'right' },
-      { label: 'VS. BASE PLAN', x: padX + 890, align: 'right' },
-      { label: 'MAX REAL DROP', x: padX + 1045, align: 'right' },
-      { label: 'WORST MKT YR', x: padX + CW - 18, align: 'right' }
+      { label: 'SCENARIO', x: padX + 18, hx: padX + 165, align: 'left' },
+      { label: `AGE ${suite.targetAge} NW (TODAY'S $)`, x: padX + 540, hx: padX + 478, align: 'right' },
+      { label: `MONTHLY SPEND`, x: padX + 730, hx: padX + 686, align: 'right' },
+      { label: 'VS. BASE PLAN', x: padX + 890, hx: padX + 848, align: 'right' },
+      { label: 'MAX REAL DROP', x: padX + 1045, hx: padX + 998, align: 'right' },
+      { label: 'WORST MKT YR', x: padX + CW - 18, hx: padX + CW - 62, align: 'right' }
     ];
 
     let ty = y + 56;
@@ -2454,7 +2459,8 @@
     ctx.stroke();
     ctx.fillStyle = pal.muted;
     ctx.font = `700 10.5px ${FONT}`;
-    tCols.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.label, c.x, ty + 16); });
+    ctx.textAlign = 'center';
+    tCols.forEach(c => { ctx.fillText(c.label, c.hx, ty + 16); });
     ty += 32;
 
     const tblRows = [
