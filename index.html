@@ -269,11 +269,36 @@
             </div>
           </div>
           <div class="field">
+            <label for="in-brokerageMode">Brokerage Contribution <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose a percentage of your gross modeled annual airline pay, or enter a fixed annual dollar amount with an optional yearly % increase.">?</span></label>
+            <select id="in-brokerageMode">
+              <option value="pct">% of Income</option>
+              <option value="fixed">Fixed Annual Amount</option>
+            </select>
+          </div>
+          <div class="field" id="wrap-brokeragePct">
             <div class="slider-header">
               <label for="in-brokeragePct">Brokerage Contribution % <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of gross modeled annual airline pay invested into your taxable brokerage account each year.">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-brokeragePct" class="slider-num" min="0" max="100" step="0.5" />
                 <span class="input-suffix">%</span>
+              </div>
+            </div>
+          </div>
+          <div class="field sub-field" id="wrap-brokerageFixed" style="display:none">
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="in-brokerageFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual dollar amount invested into your taxable brokerage account (prorated for remaining months in Year 1).">?</span></label>
+                <div class="input-wrap has-prefix">
+                  <span class="input-prefix">$</span>
+                  <input type="number" id="in-brokerageFixedAmount" min="0" step="500" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="in-brokerageAnnualIncrease">Annual Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to your fixed brokerage contribution (e.g., 3% for inflation or raises).">?</span></label>
+                <div class="input-wrap has-suffix">
+                  <input type="number" id="in-brokerageAnnualIncrease" min="0" max="20" step="0.5" />
+                  <span class="input-suffix">%</span>
+                </div>
               </div>
             </div>
           </div>
@@ -311,20 +336,27 @@
               </select>
             </div>
             <div class="field">
-              <label for="in-spouse401kMode">Spouse Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose Max Employee + Catch-Up (402(g) + age 50+/60–63 catch-up), Max Employee Only (402(g)), or Fixed Annual Amount (manual dollar amount — allowed above 402(g) to include employer match, hard-capped at 415(c) + spouse catch-up).">?</span></label>
+              <label for="in-spouseAllowAbove402g">Include Spouse Employer Match? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose 'No' to strictly cap spouse contributions at the IRS employee deferral limit (402(g) + age 50+/60–63 catch-up) so annual increases never exceed what an employee can defer. Choose 'Yes' if entering a manual total that includes employer match or after-tax contributions (capped at IRS 415(c) + catch-up).">?</span></label>
+              <select id="in-spouseAllowAbove402g">
+                <option value="No">No — Cap at Employee Limit (402(g))</option>
+                <option value="Yes">Yes — Allow Match up to 415(c)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="in-spouse401kMode">Spouse Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose Max Employee + Catch-Up (402(g) + age 50+/60–63 catch-up), Max Employee Only (402(g)), or Fixed Annual Amount (capped at 402(g) + catch-up unless Employer Match is enabled above, up to 415(c) + catch-up).">?</span></label>
               <select id="in-spouse401kMode"></select>
             </div>
             <div id="wrap-spouseFixed" style="display:none;flex-direction:column;gap:8px">
               <div class="field-grid-2">
                 <div class="field">
-                  <label for="in-spouseFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Manual annual spouse 401(k) contribution (may include employer match above 402(g), strictly capped each year at IRS 415(c) + spouse catch-up).">?</span></label>
+                  <label for="in-spouseFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Manual annual spouse contribution. Strictly capped at IRS 402(g) + catch-up unless 'Include Spouse Employer Match?' is set to Yes above (which caps at IRS 415(c) + catch-up).">?</span></label>
                   <div class="input-wrap has-prefix">
                     <span class="input-prefix">$</span>
                     <input type="number" id="in-spouseFixedAmount" min="0" step="500" />
                   </div>
                 </div>
                 <div class="field">
-                  <label for="in-spouseAnnualIncrease">Annual Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to the fixed spouse contribution (e.g., 3% for inflation or annual raises; capped at each year's IRS 415(c) + catch-up limit).">?</span></label>
+                  <label for="in-spouseAnnualIncrease">Annual Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to the fixed spouse contribution (capped each year at either 402(g) or 415(c) + catch-up based on your selection above).">?</span></label>
                   <div class="input-wrap has-suffix">
                     <input type="number" id="in-spouseAnnualIncrease" min="0" max="20" step="0.5" />
                     <span class="input-suffix">%</span>
@@ -879,6 +911,13 @@
               <div class="field" id="wrap-stressBankruptcyFreeze" style="display:none">
                 <label for="in-stressBankruptcyFreeze">Pay Freeze (Yrs) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Years COLA is paused, profit sharing is $0, and future upgrades are delayed during bankruptcy restructuring. Set to 0 to let COLA resume immediately the next year from the reduced rate.">?</span></label>
                 <input type="number" id="in-stressBankruptcyFreeze" min="0" max="15" step="1" />
+              </div>
+              <div class="field" id="wrap-stressBankruptcyEmpPct" style="display:none">
+                <label for="in-stressBankruptcyEmpPct">Post-Cut Emp % <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Your new personal employee savings rate (% of reduced airline pay) from the bankruptcy year onward. Defaults to 0% (stops Employee 401(k), IRA &amp; Brokerage while Company DC continues). Any % above 0% fills Employee 401(k) first up to IRS limits, then IRA, then Brokerage.">?</span></label>
+                <div class="input-wrap has-suffix">
+                  <input type="number" id="in-stressBankruptcyEmpPct" min="0" max="100" step="1" />
+                  <span class="input-suffix">%</span>
+                </div>
               </div>
               <div class="field" id="wrap-stressShockStart">
                 <label for="in-stressShockStart">Start Age (Optional) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Leave blank to align automatically with Crisis / Shock Timing above, or enter a specific age to start the shock independently.">?</span></label>

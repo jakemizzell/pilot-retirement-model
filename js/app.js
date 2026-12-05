@@ -28,6 +28,7 @@
     stressBankruptcyYear: window.PilotData.getLiveDefaults().currentYear + 5,
     stressBankruptcyCut: 35,
     stressBankruptcyFreeze: 3,
+    stressBankruptcyEmpPct: 0,
     stressShockStartAge: '',
     stressMedStartAge: 60,
     stressMedEndAge: '',
@@ -171,6 +172,7 @@
       stressBankruptcyYear: state.stressBankruptcyYear,
       stressBankruptcyCut: state.stressBankruptcyCut,
       stressBankruptcyFreeze: state.stressBankruptcyFreeze,
+      stressBankruptcyEmpPct: state.stressBankruptcyEmpPct,
       stressShockStartAge: state.stressShockStartAge,
       stressMedStartAge: state.stressMedStartAge,
       stressMedEndAge: state.stressMedEndAge,
@@ -191,6 +193,7 @@
     if (Number.isFinite(Number(st.stressBankruptcyYear)) && Number(st.stressBankruptcyYear) >= 2023) state.stressBankruptcyYear = Math.min(2090, Math.round(Number(st.stressBankruptcyYear)));
     if (Number.isFinite(Number(st.stressBankruptcyCut)) && Number(st.stressBankruptcyCut) >= 1) state.stressBankruptcyCut = Math.min(80, Number(st.stressBankruptcyCut));
     if (st.stressBankruptcyFreeze !== undefined && Number.isFinite(Number(st.stressBankruptcyFreeze)) && Number(st.stressBankruptcyFreeze) >= 0) state.stressBankruptcyFreeze = Math.min(20, Number(st.stressBankruptcyFreeze));
+    if (st.stressBankruptcyEmpPct !== undefined && Number.isFinite(Number(st.stressBankruptcyEmpPct)) && Number(st.stressBankruptcyEmpPct) >= 0) state.stressBankruptcyEmpPct = Math.min(100, Number(st.stressBankruptcyEmpPct));
     if (st.stressShockStartAge !== undefined) state.stressShockStartAge = st.stressShockStartAge;
     if (Number.isFinite(Number(st.stressMedStartAge))) state.stressMedStartAge = Number(st.stressMedStartAge);
     if (st.stressMedEndAge !== undefined) state.stressMedEndAge = st.stressMedEndAge;
@@ -209,6 +212,7 @@
     state.stressBankruptcyYear = (Number(state.inputs.currentYear) || new Date().getFullYear()) + 5;
     state.stressBankruptcyCut = 35;
     state.stressBankruptcyFreeze = 3;
+    state.stressBankruptcyEmpPct = 0;
     state.stressShockStartAge = '';
     state.stressMedStartAge = 60;
     state.stressMedEndAge = '';
@@ -346,6 +350,7 @@
     ['in-withdrawalRate', 'withdrawalRate', 'sl-withdrawalRate'],
     ['in-cola', 'cola'],
     ['in-brokeragePct', 'brokeragePct'],
+    ['in-brokerageAnnualIncrease', 'brokerageAnnualIncrease'],
     ['in-spouseAnnualIncrease', 'spouseAnnualIncrease']
   ];
 
@@ -360,6 +365,7 @@
     ['in-balMBCBP', 'balMBCBP'],
     ['in-hoursPerMonth', 'hoursPerMonth', 'sl-hoursPerMonth'],
     ['in-coRothCap', 'coRothCap'],
+    ['in-brokerageFixedAmount', 'brokerageFixedAmount'],
     ['in-spouseBirthYear', 'spouseBirthYear'],
     ['in-spouseRetireYear', 'spouseRetireYear'],
     ['in-spouseFixedAmount', 'spouseFixedAmount'],
@@ -570,10 +576,15 @@
     setSelectWithCustom($('in-iraMode'), inp.iraMode);
     $('in-coRothMode').value = inp.coRothMode || 'under_cap';
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
+    const bMode = inp.brokerageMode === 'fixed' ? 'fixed' : 'pct';
+    $('in-brokerageMode').value = bMode;
+    $('wrap-brokeragePct').style.display = bMode === 'pct' ? '' : 'none';
+    $('wrap-brokerageFixed').style.display = bMode === 'fixed' ? '' : 'none';
     $('in-spouse401kEnabled').value = inp.spouse401kEnabled ? 'Yes' : 'No';
     $('in-spouseBirthMonth').value = String(inp.spouseBirthMonth || inp.birthMonth || 5);
     $('in-spouseRetireMonth').value = String(inp.spouseRetireMonth || inp.spouseBirthMonth || 5);
     $('in-spouse401kType').value = inp.spouse401kType === 'Roth' ? 'Roth' : 'Traditional';
+    $('in-spouseAllowAbove402g').value = inp.spouseAllowAbove402g ? 'Yes' : 'No';
     $('in-spouse401kMode').value = inp.spouse401kMode || 'max_catchup';
     $('wrap-spouse401k').style.display = inp.spouse401kEnabled ? '' : 'none';
     $('wrap-spouseFixed').style.display = (inp.spouse401kEnabled && inp.spouse401kMode === 'fixed') ? 'flex' : 'none';
@@ -616,6 +627,7 @@
     $('in-stressBankruptcyYear').value = state.stressBankruptcyYear;
     $('in-stressBankruptcyCut').value = state.stressBankruptcyCut;
     $('in-stressBankruptcyFreeze').value = state.stressBankruptcyFreeze;
+    $('in-stressBankruptcyEmpPct').value = state.stressBankruptcyEmpPct;
     $('in-stressShockStart').value = state.stressShockStartAge;
     lastValidCurrentYear = Math.round(Number(inp.currentYear) || lastValidCurrentYear);
     $('in-stressMedStart').value = state.stressMedStartAge;
@@ -718,17 +730,21 @@
     }
 
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
+    const bMode = inp.brokerageMode === 'fixed' ? 'fixed' : 'pct';
+    $('wrap-brokeragePct').style.display = bMode === 'pct' ? '' : 'none';
+    $('wrap-brokerageFixed').style.display = bMode === 'fixed' ? '' : 'none';
     $('wrap-spouse401k').style.display = inp.spouse401kEnabled ? '' : 'none';
     $('wrap-spouseFixed').style.display = (inp.spouse401kEnabled && inp.spouse401kMode === 'fixed') ? 'flex' : 'none';
     const spCapHint = $('spouse-cap-hint');
     if (spCapHint && inp.spouse401kEnabled) {
       const cap = m.meta.spouseYr1MaxCap || 0;
       const entered = Number(inp.spouseFixedAmount) || 0;
+      const capName = m.meta.spouseAllowAbove402g ? '415(c) + catch-up' : 'employee 402(g) + catch-up';
       if (entered > cap && cap > 0) {
-        spCapHint.textContent = `${m.meta.startYear} capped at ${fmtDollar(cap)} (415(c) + catch-up); future years auto-unlock as IRS limits grow with inflation.`;
+        spCapHint.textContent = `${m.meta.startYear} capped at ${fmtDollar(cap)} (${capName}); future years auto-unlock as IRS limits grow with inflation.`;
         spCapHint.style.color = 'var(--amber)';
       } else {
-        spCapHint.textContent = `${m.meta.startYear} IRS max (415(c) + catch-up): ${fmtDollar(cap)}`;
+        spCapHint.textContent = `${m.meta.startYear} IRS max (${capName}): ${fmtDollar(cap)}`;
         spCapHint.style.color = '';
       }
     }
@@ -1060,6 +1076,7 @@
     if (!sol || sol.stage === 'passed' || sol.stage === 'unreachable') return;
     state.inputs.emp401kMode = String(sol.emp401kMode);
     state.inputs.iraMode = String(sol.iraMode);
+    state.inputs.brokerageMode = 'pct';
     state.inputs.brokeragePct = Number(sol.brokeragePct) || 0;
     syncDomFromState();
     recalculate();
@@ -1528,6 +1545,7 @@
       bankruptcyYear: state.stressBankruptcyYear,
       bankruptcyCutPct: (Number(state.stressBankruptcyCut) || 35) / 100,
       bankruptcyFreezeYrs: state.stressBankruptcyFreeze,
+      bankruptcyEmpPct: (Number(state.stressBankruptcyEmpPct) || 0) / 100,
       shockCustomAge: state.stressShockStartAge,
       medStartAge: state.stressMedStartAge,
       medEndAge: state.stressMedEndAge,
@@ -1550,7 +1568,8 @@
       const cutPct = Math.round((suite.bankruptcyCutPct || 0.35) * 100);
       const yrTxt = suite.bankruptcyYear ? ` (${suite.bankruptcyYear})` : '';
       const frzTxt = suite.bankruptcyFreezeYrs > 0 ? ` + ${suite.bankruptcyFreezeYrs}-Yr Freeze` : '';
-      return `-${cutPct}% Bankruptcy${yrTxt}${frzTxt}`;
+      const empTxt = `, ${fmtPctLabel(suite.bankruptcyEmpPct || 0)} Emp`;
+      return `-${cutPct}% Bankruptcy${yrTxt}${frzTxt}${empTxt}`;
     }
     if (suite.aviationShock === 'medical') {
       return suite.medEndAge
@@ -1589,14 +1608,15 @@
     const timelineWrap = $('wrap-stressShockTimeline');
     if (state.stressAvShock === 'none') {
       timelineWrap.style.display = 'none';
-      timelineWrap.classList.remove('has-3-fields');
+      timelineWrap.classList.remove('has-4-fields');
     } else {
       timelineWrap.style.display = '';
-      timelineWrap.classList.toggle('has-3-fields', isBankShock);
+      timelineWrap.classList.toggle('has-4-fields', isBankShock);
       $('wrap-stressShockDur').style.display = (isFurlShock || isStagShock) ? '' : 'none';
       $('wrap-stressBankruptcyYear').style.display = isBankShock ? '' : 'none';
       $('wrap-stressBankruptcyCut').style.display = isBankShock ? '' : 'none';
       $('wrap-stressBankruptcyFreeze').style.display = isBankShock ? '' : 'none';
+      $('wrap-stressBankruptcyEmpPct').style.display = isBankShock ? '' : 'none';
       $('wrap-stressShockStart').style.display = (isFurlShock || isStagShock) ? '' : 'none';
       $('wrap-stressMedStart').style.display = isMedShock ? '' : 'none';
       $('wrap-stressMedEnd').style.display = isMedShock ? '' : 'none';
@@ -1615,12 +1635,17 @@
         if (document.activeElement !== $('in-stressBankruptcyYear')) $('in-stressBankruptcyYear').value = state.stressBankruptcyYear;
         if (document.activeElement !== $('in-stressBankruptcyCut')) $('in-stressBankruptcyCut').value = state.stressBankruptcyCut;
         if (document.activeElement !== $('in-stressBankruptcyFreeze')) $('in-stressBankruptcyFreeze').value = state.stressBankruptcyFreeze;
+        if (document.activeElement !== $('in-stressBankruptcyEmpPct')) $('in-stressBankruptcyEmpPct').value = state.stressBankruptcyEmpPct;
         const cutPct = Math.round((suite.bankruptcyCutPct || 0.35) * 100);
         const bkYr = suite.bankruptcyYear || (m.startYear + 5);
         const bkAge = m.startAge + (bkYr - m.startYear);
+        const empPctVal = suite.bankruptcyEmpPct || 0;
+        const empNote = empPctVal > 0
+          ? `Personal savings reset to ${fmtPctLabel(empPctVal)} of reduced pay (401(k) → IRA → Brokerage); Company DC continues.`
+          : `Personal employee contributions drop to 0% (Employee 401(k)/IRA/Brokerage stop; Company DC continues).`;
         $('stress-shock-note').textContent = suite.bankruptcyFreezeYrs > 0
-          ? `${cutPct}% permanent pay cut starting in ${bkYr} (Age ${bkAge}), plus a ${suite.bankruptcyFreezeYrs}-yr COLA freeze, $0 profit sharing & upgrade delay; COLA then compounds from the new reduced rate.`
-          : `${cutPct}% permanent pay cut starting in ${bkYr} (Age ${bkAge}); COLA resumes the very next year compounding from the new reduced pay rate.`;
+          ? `${cutPct}% permanent pay cut starting in ${bkYr} (Age ${bkAge}) with a ${suite.bankruptcyFreezeYrs}-yr COLA freeze, $0 profit sharing & upgrade delay (COLA resumes from the reduced rate). ${empNote}`
+          : `${cutPct}% permanent pay cut starting in ${bkYr} (Age ${bkAge}); COLA resumes the next year from the reduced rate. ${empNote}`;
       } else if (isMedShock) {
         if (document.activeElement !== $('in-stressMedStart')) $('in-stressMedStart').value = state.stressMedStartAge;
         if (document.activeElement !== $('in-stressMedEnd')) $('in-stressMedEnd').value = state.stressMedEndAge;
@@ -2072,6 +2097,12 @@
       $('wrap-coRothCap').style.display = state.inputs.coRothMode === 'under_cap' ? '' : 'none';
       recalculate();
     });
+    $('in-brokerageMode').addEventListener('change', e => {
+      state.inputs.brokerageMode = e.target.value === 'fixed' ? 'fixed' : 'pct';
+      $('wrap-brokeragePct').style.display = state.inputs.brokerageMode === 'pct' ? '' : 'none';
+      $('wrap-brokerageFixed').style.display = state.inputs.brokerageMode === 'fixed' ? '' : 'none';
+      recalculate();
+    });
     $('in-spouse401kEnabled').addEventListener('change', e => {
       state.inputs.spouse401kEnabled = e.target.value === 'Yes';
       $('wrap-spouse401k').style.display = state.inputs.spouse401kEnabled ? '' : 'none';
@@ -2081,6 +2112,15 @@
     $('in-spouseBirthMonth').addEventListener('change', e => { state.inputs.spouseBirthMonth = Number(e.target.value); recalculate(); });
     $('in-spouseRetireMonth').addEventListener('change', e => { state.inputs.spouseRetireMonth = Number(e.target.value); recalculate(); });
     $('in-spouse401kType').addEventListener('change', e => { state.inputs.spouse401kType = e.target.value; recalculate(); });
+    $('in-spouseAllowAbove402g').addEventListener('change', e => {
+      state.inputs.spouseAllowAbove402g = e.target.value === 'Yes';
+      if (state.inputs.spouseAllowAbove402g && state.inputs.spouse401kMode !== 'fixed') {
+        state.inputs.spouse401kMode = 'fixed';
+        $('in-spouse401kMode').value = 'fixed';
+      }
+      $('wrap-spouseFixed').style.display = (state.inputs.spouse401kEnabled && state.inputs.spouse401kMode === 'fixed') ? 'flex' : 'none';
+      recalculate();
+    });
     $('in-spouse401kMode').addEventListener('change', e => {
       state.inputs.spouse401kMode = e.target.value;
       $('wrap-spouseFixed').style.display = (state.inputs.spouse401kEnabled && state.inputs.spouse401kMode === 'fixed') ? 'flex' : 'none';
@@ -2351,6 +2391,14 @@
       const v = parseInt(e.target.value, 10);
       if (Number.isFinite(v) && v >= 0 && v <= 20) {
         state.stressBankruptcyFreeze = v;
+        saveState();
+        renderStressTab();
+      }
+    });
+    $('in-stressBankruptcyEmpPct').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v) && v >= 0 && v <= 100) {
+        state.stressBankruptcyEmpPct = v;
         saveState();
         renderStressTab();
       }

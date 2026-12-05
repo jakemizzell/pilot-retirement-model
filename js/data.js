@@ -644,7 +644,10 @@
     catchup50: true,              // true ('Yes') | false ('No')
     coRothMode: 'never',          // 'never' | 'under_cap' | 'always'
     coRothCap: 218250,            // Today's $ income cap for In-Plan Roth conversion (inflation-indexed)
+    brokerageMode: 'pct',         // 'pct' | 'fixed'
     brokeragePct: 0,
+    brokerageFixedAmount: 0,      // Manual annual $ brokerage contribution (prorated Yr 1)
+    brokerageAnnualIncrease: 0,   // Optional annual % increase for fixed brokerage contribution
 
     // 4B. Optional Spouse 401(k) Contributions
     spouse401kEnabled: false,
@@ -653,8 +656,9 @@
     spouseRetireYear: 2061,
     spouseRetireMonth: 5,
     spouse401kType: 'Traditional',  // 'Traditional' | 'Roth'
+    spouseAllowAbove402g: false,    // false = cap at 402(g)+CU | true = allow employer match up to 415(c)+CU
     spouse401kMode: 'max_catchup',  // 'max_catchup' | 'max' | 'fixed'
-    spouseFixedAmount: 15000,       // Manual annual $ (allowed > 402(g), capped at 415(c) + spouse catch-up)
+    spouseFixedAmount: 15000,       // Manual annual $
     spouseAnnualIncrease: 0,        // Optional annual % increase for Fixed Annual Amount
 
     // 5. Career Seat Milestones (effective year -> seat: 5 yrs 737 FO, 20 yrs 777/787 FO, 777/787 CA at Yr +25)

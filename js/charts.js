@@ -2176,7 +2176,7 @@
       : (suite.aviationShock === 'stagnate5'
         ? `${suite.stagnateYears || 5}-Yr Stagnation${suite.shockCustomAge ? ` (Age ${suite.shockCustomAge})` : ''}`
         : (suite.aviationShock === 'bankruptcy'
-          ? `-${Math.round((suite.bankruptcyCutPct || 0.35) * 100)}% Bankruptcy (${suite.bankruptcyYear || (m.startYear + 5)})${suite.bankruptcyFreezeYrs > 0 ? ` + ${suite.bankruptcyFreezeYrs}-Yr Freeze` : ''}`
+          ? `-${Math.round((suite.bankruptcyCutPct || 0.35) * 100)}% Bankruptcy (${suite.bankruptcyYear || (m.startYear + 5)})${suite.bankruptcyFreezeYrs > 0 ? ` + ${suite.bankruptcyFreezeYrs}-Yr Freeze` : ''}, ${fmtPctLabel(suite.bankruptcyEmpPct || 0)} Emp`
           : (isMedShock
             ? (suite.medEndAge ? `Loss of Medical (Age ${suite.medStartAge}–${suite.medEndAge})` : `Loss of Medical (Age ${suite.medStartAge}–65)`)
             : 'Market Only')));

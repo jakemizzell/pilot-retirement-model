@@ -167,11 +167,25 @@
     return lookupIndexedRate(buildPayScaleIndex(payscales), calYear, seat, longevityStep);
   }
 
+  function computeBrokerageContrib(cfg) {
+    if (hasNumericOverride(cfg.contribOv, 'brokerage')) {
+      return Math.max(0, Number(cfg.contribOv.brokerage));
+    }
+    if (cfg.mode === 'fixed') {
+      const dy = cfg.year - cfg.startYear;
+      const rawAnnual = cfg.fixedAmount * Math.pow(1 + cfg.annualIncrease, dy);
+      return Math.max(0, rawAnnual) * cfg.prorate;
+    }
+    return cfg.annualPay * cfg.pct;
+  }
+
   function computeSpouse401k(cfg) {
-    if (!cfg.enabled) return { contrib: 0, cap415c: 0, prorate: 0 };
+    if (!cfg.enabled) return { contrib: 0, cap415c: 0, maxCap: 0, prorate: 0 };
     const spAge = cfg.year - cfg.birthYear;
     const spCU = (spAge >= 50 ? cfg.lim50 : 0) + ((spAge >= 60 && spAge <= 63) ? cfg.lim6063 : 0);
+    const full402gCap = cfg.lim402g + spCU;
     const full415cCap = cfg.lim415c + spCU;
+    const effectiveCap = cfg.allowAbove402g ? full415cCap : full402gCap;
 
     let spProrate = 0;
     if (cfg.year <= cfg.retireYear) {
@@ -182,20 +196,20 @@
 
     if (hasNumericOverride(cfg.contribOv, 'spouse401k')) {
       const rawOv = Math.max(0, Number(cfg.contribOv.spouse401k));
-      return { contrib: Math.min(rawOv, full415cCap), cap415c: full415cCap, prorate: spProrate };
+      return { contrib: Math.min(rawOv, effectiveCap), cap415c: full415cCap, maxCap: effectiveCap, prorate: spProrate };
     }
-    if (spProrate <= 0) return { contrib: 0, cap415c: full415cCap, prorate: 0 };
+    if (spProrate <= 0) return { contrib: 0, cap415c: full415cCap, maxCap: effectiveCap, prorate: 0 };
 
     if (cfg.mode === 'max_catchup') {
-      return { contrib: (cfg.lim402g + spCU) * spProrate, cap415c: full415cCap, prorate: spProrate };
+      return { contrib: full402gCap * spProrate, cap415c: full415cCap, maxCap: effectiveCap, prorate: spProrate };
     }
     if (cfg.mode === 'max') {
-      return { contrib: cfg.lim402g * spProrate, cap415c: full415cCap, prorate: spProrate };
+      return { contrib: cfg.lim402g * spProrate, cap415c: full415cCap, maxCap: effectiveCap, prorate: spProrate };
     }
-    // 'fixed' (manual input): allowed above 402(g), strictly capped at 415(c) + spouse catch-up
+    // 'fixed' (manual input): capped at 402(g)+CU unless allowAbove402g is true, in which case capped at 415(c)+CU
     const dy = cfg.year - cfg.startYear;
     const rawAnnual = cfg.fixedAmount * Math.pow(1 + cfg.annualIncrease, dy);
-    return { contrib: Math.min(rawAnnual, full415cCap) * spProrate, cap415c: full415cCap, prorate: spProrate };
+    return { contrib: Math.min(rawAnnual, effectiveCap) * spProrate, cap415c: full415cCap, maxCap: effectiveCap, prorate: spProrate };
   }
 
   function runModel(rawInputs, rawPayscales, prebuiltPsIdx) {
@@ -234,13 +248,17 @@
     const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
     const coRothMode = coRothCfg.mode;
     const rothCapBase = coRothCfg.cap;
+    const brokMode = inputs.brokerageMode === 'fixed' ? 'fixed' : 'pct';
     const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
+    const brokFixedAmount = Math.max(0, Number(inputs.brokerageFixedAmount) || 0);
+    const brokAnnualIncrease = Math.max(-0.5, Number(inputs.brokerageAnnualIncrease) || 0);
     const spEnabled = !!inputs.spouse401kEnabled;
     const spBirthYear = Math.round(Number(inputs.spouseBirthYear) || birthYear);
     const spBirthMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseBirthMonth) || birthMonth)));
     const spRetireYear = Math.round(Number(inputs.spouseRetireYear) || (spBirthYear + 65));
     const spRetireMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseRetireMonth) || spBirthMonth)));
     const spType = inputs.spouse401kType === 'Roth' ? 'Roth' : 'Traditional';
+    const spAllowAbove402g = !!inputs.spouseAllowAbove402g;
     const spMode = (inputs.spouse401kMode === 'max' || inputs.spouse401kMode === 'fixed') ? inputs.spouse401kMode : 'max_catchup';
     const spFixedAmount = Math.max(0, Number(inputs.spouseFixedAmount) || 0);
     const spAnnualIncrease = Math.max(-0.5, Number(inputs.spouseAnnualIncrease) || 0);
@@ -459,9 +477,17 @@
       let cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
         ? Math.max(0, Number(contribOv.mbcbp))
         : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
-      let cBrokerage = hasNumericOverride(contribOv, 'brokerage')
-        ? Math.max(0, Number(contribOv.brokerage))
-        : annualPay * brokPct;
+      let cBrokerage = computeBrokerageContrib({
+        mode: brokMode,
+        pct: brokPct,
+        fixedAmount: brokFixedAmount,
+        annualIncrease: brokAnnualIncrease,
+        annualPay,
+        year,
+        startYear,
+        prorate,
+        contribOv
+      });
       const spLim50Yr = resolveIrsLimit('irs50Catchup', lim50_0, year, 500);
       const spLim6063Yr = resolveIrsLimit('irs6063Add', lim6063_0, year, 500);
       const spRes = computeSpouse401k({
@@ -473,6 +499,7 @@
         birthYear: spBirthYear,
         retireYear: spRetireYear,
         retireMonth: spRetireMonth,
+        allowAbove402g: spAllowAbove402g,
         mode: spMode,
         fixedAmount: spFixedAmount,
         annualIncrease: spAnnualIncrease,
@@ -516,7 +543,7 @@
           mbcbp: cMBCBP,
           brokerage: cBrokerage,
           spouse401k: cSpouse401k,
-          spouseMaxCap: spRes.cap415c,
+          spouseMaxCap: spRes.maxCap,
           total: cTotalSaved,
           empPct: empSavingsRate
         },
@@ -685,6 +712,7 @@
         swr,
         spouse401kEnabled: spEnabled,
         spouse401kType: spType,
+        spouseAllowAbove402g: spAllowAbove402g,
         spouse401kMode: spMode,
         spouseBirthYear: spBirthYear,
         spouseBirthMonth: spBirthMonth,
@@ -800,7 +828,7 @@
     });
 
     const evalCfg = (emp401kMode, iraMode, brokeragePct) => {
-      const cfg = Object.assign({}, inpBase, { emp401kMode, iraMode, brokeragePct });
+      const cfg = Object.assign({}, inpBase, { emp401kMode, iraMode, brokerageMode: 'pct', brokeragePct });
       const m = runModel(cfg, payscales, psIdx);
       const met = getMetricsAtAge(m, targetAge, 'base');
       return { m, met, mo: met ? met.realMo : null };
@@ -958,13 +986,17 @@
     const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
     const coRothMode = coRothCfg.mode;
     const rothCapBase = coRothCfg.cap;
+    const brokMode = inputs.brokerageMode === 'fixed' ? 'fixed' : 'pct';
     const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
+    const brokFixedAmount = Math.max(0, Number(inputs.brokerageFixedAmount) || 0);
+    const brokAnnualIncrease = Math.max(-0.5, Number(inputs.brokerageAnnualIncrease) || 0);
     const spEnabled = !!inputs.spouse401kEnabled;
     const spBirthYear = Math.round(Number(inputs.spouseBirthYear) || birthYear);
     const spBirthMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseBirthMonth) || birthMonth)));
     const spRetireYear = Math.round(Number(inputs.spouseRetireYear) || (spBirthYear + 65));
     const spRetireMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseRetireMonth) || spBirthMonth)));
     const spType = inputs.spouse401kType === 'Roth' ? 'Roth' : 'Traditional';
+    const spAllowAbove402g = !!inputs.spouseAllowAbove402g;
     const spMode = (inputs.spouse401kMode === 'max' || inputs.spouse401kMode === 'fixed') ? inputs.spouse401kMode : 'max_catchup';
     const spFixedAmount = Math.max(0, Number(inputs.spouseFixedAmount) || 0);
     const spAnnualIncrease = Math.max(-0.5, Number(inputs.spouseAnnualIncrease) || 0);
@@ -1024,6 +1056,9 @@
     const bankruptcyYear = (opts.bankruptcyYear !== undefined && opts.bankruptcyYear !== null && opts.bankruptcyYear !== '' && Number.isFinite(Number(opts.bankruptcyYear)))
       ? Math.max(startYear, Math.min(startYear + 49, Math.round(Number(opts.bankruptcyYear))))
       : (startYear + 5);
+    const bankruptcyEmpPct = (opts.bankruptcyEmpPct !== undefined && opts.bankruptcyEmpPct !== null && opts.bankruptcyEmpPct !== '' && Number.isFinite(Number(opts.bankruptcyEmpPct)))
+      ? Math.min(1, Math.max(0, Number(opts.bankruptcyEmpPct)))
+      : 0;
     const rawCustomAge = (opts.shockCustomAge !== undefined && opts.shockCustomAge !== null && opts.shockCustomAge !== '')
       ? Math.round(Number(opts.shockCustomAge))
       : null;
@@ -1279,22 +1314,48 @@
           ? Math.max(0, Number(contribOv.mbcbp))
           : annualPay * (onsetDc * 2);
       } else if (!zeroIncomeYr) {
-        if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
-        else if (iraMode === 'Max') cIRA = effIRAMax;
-        else cIRA = Math.min(annualPay * (Number(iraMode) || 0), effIRAMax);
-
         const yrBcRate = getYearBcRate(year);
         const empMax = Math.min(eff402g + effCU, annualPay);
         const eligPay = Math.min(annualPay, eff401a17);
         const eff415cCap = Math.min(eff415c, eligPay);
 
-        if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
-        else if (emp401kMode === 'Max First') cEmp401k = empMax;
-        else if (emp401kMode === 'Max') {
-          const target = Math.max(Math.min(effCU, annualPay), eff415cCap + effCU - eligPay * yrBcRate);
-          cEmp401k = Math.min(target, empMax);
+        if (isBankruptcyCutYr) {
+          // During Bankruptcy Pay Cut years, personal employee savings drop to bankruptcyEmpPct (default 0%):
+          // fills Employee 401(k) -> IRA -> Brokerage if > 0%; Company DC still continues on reduced pay.
+          const postCutBudget = annualPay * bankruptcyEmpPct;
+          const autoEmp401k = Math.min(postCutBudget, empMax);
+          const remAfter401k = Math.max(0, postCutBudget - autoEmp401k);
+          const autoIRA = Math.min(remAfter401k, effIRAMax);
+          const autoBrok = Math.max(0, remAfter401k - autoIRA);
+
+          cEmp401k = hasNumericOverride(contribOv, 'emp401k') ? Math.max(0, Number(contribOv.emp401k)) : autoEmp401k;
+          cIRA = hasNumericOverride(contribOv, 'ira') ? Math.max(0, Number(contribOv.ira)) : autoIRA;
+          cBrokerage = hasNumericOverride(contribOv, 'brokerage') ? Math.max(0, Number(contribOv.brokerage)) : autoBrok;
         } else {
-          cEmp401k = Math.min(annualPay * (Number(emp401kMode) || 0), empMax);
+          if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
+          else if (iraMode === 'Max') cIRA = effIRAMax;
+          else cIRA = Math.min(annualPay * (Number(iraMode) || 0), effIRAMax);
+
+          if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
+          else if (emp401kMode === 'Max First') cEmp401k = empMax;
+          else if (emp401kMode === 'Max') {
+            const target = Math.max(Math.min(effCU, annualPay), eff415cCap + effCU - eligPay * yrBcRate);
+            cEmp401k = Math.min(target, empMax);
+          } else {
+            cEmp401k = Math.min(annualPay * (Number(emp401kMode) || 0), empMax);
+          }
+
+          cBrokerage = computeBrokerageContrib({
+            mode: brokMode,
+            pct: brokPct,
+            fixedAmount: brokFixedAmount,
+            annualIncrease: brokAnnualIncrease,
+            annualPay,
+            year,
+            startYear,
+            prorate,
+            contribOv
+          });
         }
 
         const empNonCU = Math.max(0, cEmp401k - effCU);
@@ -1313,7 +1374,7 @@
         } else {
           indexedRothCap = rothCapBase * cumIrsFromStart;
         }
-        const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + profitSharing)) : annualPay;
+        const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + yrProfitSharing)) : annualPay;
         if (coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap)) {
           cCoRoth = co401kTotal;
         } else {
@@ -1325,9 +1386,6 @@
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
           ? Math.max(0, Number(contribOv.mbcbp))
           : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
-        cBrokerage = hasNumericOverride(contribOv, 'brokerage')
-          ? Math.max(0, Number(contribOv.brokerage))
-          : annualPay * brokPct;
       }
 
       const spLim50Yr = resolveStressIrs('irs50Catchup', lim50_0, year, 500);
@@ -1341,6 +1399,7 @@
         birthYear: spBirthYear,
         retireYear: spRetireYear,
         retireMonth: spRetireMonth,
+        allowAbove402g: spAllowAbove402g,
         mode: spMode,
         fixedAmount: spFixedAmount,
         annualIncrease: spAnnualIncrease,
@@ -1470,6 +1529,7 @@
         bankruptcyCutPct,
         bankruptcyFreezeYrs,
         bankruptcyYear,
+        bankruptcyEmpPct,
         shockCustomAge: hasCustomShockAge ? rawCustomAge : null,
         medStartAge,
         medEndAge: hasMedReturn ? medEndAge : null,
@@ -1525,6 +1585,7 @@
         bankruptcyCutPct: o.bankruptcyCutPct,
         bankruptcyFreezeYrs: o.bankruptcyFreezeYrs,
         bankruptcyYear: o.bankruptcyYear,
+        bankruptcyEmpPct: o.bankruptcyEmpPct,
         shockCustomAge: o.shockCustomAge,
         medStartAge: o.medStartAge,
         medEndAge: o.medEndAge
@@ -1615,6 +1676,9 @@
     const bankruptcyYear = (o.bankruptcyYear !== undefined && o.bankruptcyYear !== null && o.bankruptcyYear !== '' && Number.isFinite(Number(o.bankruptcyYear)))
       ? Math.max(baseModel.meta.startYear, Math.min(baseModel.meta.startYear + 49, Math.round(Number(o.bankruptcyYear))))
       : (baseModel.meta.startYear + 5);
+    const bankruptcyEmpPct = (o.bankruptcyEmpPct !== undefined && o.bankruptcyEmpPct !== null && o.bankruptcyEmpPct !== '' && Number.isFinite(Number(o.bankruptcyEmpPct)))
+      ? Math.min(1, Math.max(0, Number(o.bankruptcyEmpPct)))
+      : 0;
     const shockCustomAge = (o.shockCustomAge !== undefined && o.shockCustomAge !== null && o.shockCustomAge !== '')
       ? Math.round(Number(o.shockCustomAge))
       : null;
@@ -1656,6 +1720,7 @@
         bankruptcyCutPct,
         bankruptcyFreezeYrs,
         bankruptcyYear,
+        bankruptcyEmpPct,
         shockCustomAge,
         medStartAge,
         medEndAge
