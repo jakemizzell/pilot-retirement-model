@@ -167,6 +167,37 @@
     return lookupIndexedRate(buildPayScaleIndex(payscales), calYear, seat, longevityStep);
   }
 
+  function computeSpouse401k(cfg) {
+    if (!cfg.enabled) return { contrib: 0, cap415c: 0, prorate: 0 };
+    const spAge = cfg.year - cfg.birthYear;
+    const spCU = (spAge >= 50 ? cfg.lim50 : 0) + ((spAge >= 60 && spAge <= 63) ? cfg.lim6063 : 0);
+    const full415cCap = cfg.lim415c + spCU;
+
+    let spProrate = 0;
+    if (cfg.year <= cfg.retireYear) {
+      const mStart = cfg.i === 0 ? cfg.currentMonth : 1;
+      const mEnd = cfg.year === cfg.retireYear ? cfg.retireMonth : 12;
+      spProrate = Math.max(0, mEnd - mStart + 1) / 12;
+    }
+
+    if (hasNumericOverride(cfg.contribOv, 'spouse401k')) {
+      const rawOv = Math.max(0, Number(cfg.contribOv.spouse401k));
+      return { contrib: Math.min(rawOv, full415cCap), cap415c: full415cCap, prorate: spProrate };
+    }
+    if (spProrate <= 0) return { contrib: 0, cap415c: full415cCap, prorate: 0 };
+
+    if (cfg.mode === 'max_catchup') {
+      return { contrib: (cfg.lim402g + spCU) * spProrate, cap415c: full415cCap, prorate: spProrate };
+    }
+    if (cfg.mode === 'max') {
+      return { contrib: cfg.lim402g * spProrate, cap415c: full415cCap, prorate: spProrate };
+    }
+    // 'fixed' (manual input): allowed above 402(g), strictly capped at 415(c) + spouse catch-up
+    const dy = cfg.year - cfg.startYear;
+    const rawAnnual = cfg.fixedAmount * Math.pow(1 + cfg.annualIncrease, dy);
+    return { contrib: Math.min(rawAnnual, full415cCap) * spProrate, cap415c: full415cCap, prorate: spProrate };
+  }
+
   function runModel(rawInputs, rawPayscales, prebuiltPsIdx) {
     const inputs = Object.assign({}, root.PilotData ? root.PilotData.DEFAULT_INPUTS : {}, rawInputs);
     const payscales = (rawPayscales && rawPayscales.length)
@@ -204,6 +235,15 @@
     const coRothMode = coRothCfg.mode;
     const rothCapBase = coRothCfg.cap;
     const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
+    const spEnabled = !!inputs.spouse401kEnabled;
+    const spBirthYear = Math.round(Number(inputs.spouseBirthYear) || birthYear);
+    const spBirthMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseBirthMonth) || birthMonth)));
+    const spRetireYear = Math.round(Number(inputs.spouseRetireYear) || (spBirthYear + 65));
+    const spRetireMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseRetireMonth) || spBirthMonth)));
+    const spType = inputs.spouse401kType === 'Roth' ? 'Roth' : 'Traditional';
+    const spMode = (inputs.spouse401kMode === 'max' || inputs.spouse401kMode === 'fixed') ? inputs.spouse401kMode : 'max_catchup';
+    const spFixedAmount = Math.max(0, Number(inputs.spouseFixedAmount) || 0);
+    const spAnnualIncrease = Math.max(-0.5, Number(inputs.spouseAnnualIncrease) || 0);
     const balanceOverrides = inputs.balanceOverrides || {};
     const contribOverrides = inputs.contribOverrides || {};
 
@@ -422,7 +462,28 @@
       let cBrokerage = hasNumericOverride(contribOv, 'brokerage')
         ? Math.max(0, Number(contribOv.brokerage))
         : annualPay * brokPct;
-      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage;
+      const spLim50Yr = resolveIrsLimit('irs50Catchup', lim50_0, year, 500);
+      const spLim6063Yr = resolveIrsLimit('irs6063Add', lim6063_0, year, 500);
+      const spRes = computeSpouse401k({
+        enabled: spEnabled,
+        i,
+        year,
+        startYear,
+        currentMonth,
+        birthYear: spBirthYear,
+        retireYear: spRetireYear,
+        retireMonth: spRetireMonth,
+        mode: spMode,
+        fixedAmount: spFixedAmount,
+        annualIncrease: spAnnualIncrease,
+        lim402g,
+        lim415c,
+        lim50: spLim50Yr,
+        lim6063: spLim6063Yr,
+        contribOv
+      });
+      const cSpouse401k = spRes.contrib;
+      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k;
       const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + cBrokerage) / annualPay;
 
       const rowObj = {
@@ -454,6 +515,8 @@
           coRoth: cCoRoth,
           mbcbp: cMBCBP,
           brokerage: cBrokerage,
+          spouse401k: cSpouse401k,
+          spouseMaxCap: spRes.cap415c,
           total: cTotalSaved,
           empPct: empSavingsRate
         },
@@ -488,14 +551,16 @@
       const gMbcHigh = Math.pow(1 + mbcbpRetHigh, prorate);
 
       ira = ira * gInv + cIRA;
+      const spToRoth = spType === 'Roth' ? cSpouse401k : 0;
+      const spToTrad = spType === 'Roth' ? 0 : cSpouse401k;
       if (empType === 'Roth') {
-        roth401k = roth401k * gInv + cEmp401k + cCoRoth;
-        trad401k = trad401k * gInv + cCoTrad;
+        roth401k = roth401k * gInv + cEmp401k + cCoRoth + spToRoth;
+        trad401k = trad401k * gInv + cCoTrad + spToTrad;
       } else {
         // SECURE 2.0 Roth catch-up routing for high-earner Traditional elections
         const rothCU = Math.max(0, cEmp401k - eff402g, cEmp401k + cCoTrad + cCoRoth - eff415c);
-        roth401k = roth401k * gInv + cCoRoth + rothCU;
-        trad401k = trad401k * gInv + cCoTrad + cEmp401k - rothCU;
+        roth401k = roth401k * gInv + cCoRoth + rothCU + spToRoth;
+        trad401k = trad401k * gInv + cCoTrad + cEmp401k - rothCU + spToTrad;
       }
       brokerage = brokerage * gInv + cBrokerage;
       mbcbp = mbcbp * gMbc + cMBCBP;
@@ -618,6 +683,14 @@
         infl,
         cola,
         swr,
+        spouse401kEnabled: spEnabled,
+        spouse401kType: spType,
+        spouse401kMode: spMode,
+        spouseBirthYear: spBirthYear,
+        spouseBirthMonth: spBirthMonth,
+        spouseRetireYear: spRetireYear,
+        spouseRetireMonth: spRetireMonth,
+        spouseYr1MaxCap: rows.length ? rows[0].contrib.spouseMaxCap : 0,
         lifetimeEarnings65,
         lifetimeEarnings65Real
       },
@@ -886,6 +959,15 @@
     const coRothMode = coRothCfg.mode;
     const rothCapBase = coRothCfg.cap;
     const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
+    const spEnabled = !!inputs.spouse401kEnabled;
+    const spBirthYear = Math.round(Number(inputs.spouseBirthYear) || birthYear);
+    const spBirthMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseBirthMonth) || birthMonth)));
+    const spRetireYear = Math.round(Number(inputs.spouseRetireYear) || (spBirthYear + 65));
+    const spRetireMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseRetireMonth) || spBirthMonth)));
+    const spType = inputs.spouse401kType === 'Roth' ? 'Roth' : 'Traditional';
+    const spMode = (inputs.spouse401kMode === 'max' || inputs.spouse401kMode === 'fixed') ? inputs.spouse401kMode : 'max_catchup';
+    const spFixedAmount = Math.max(0, Number(inputs.spouseFixedAmount) || 0);
+    const spAnnualIncrease = Math.max(-0.5, Number(inputs.spouseAnnualIncrease) || 0);
     const balanceOverrides = inputs.balanceOverrides || {};
     const contribOverrides = inputs.contribOverrides || {};
 
@@ -933,6 +1015,15 @@
     const stagnateYears = Number.isFinite(Number(opts.stagnateYears)) && Number(opts.stagnateYears) > 0
       ? Math.min(30, Math.max(1, Math.round(Number(opts.stagnateYears))))
       : 5;
+    const bankruptcyCutPct = Number.isFinite(Number(opts.bankruptcyCutPct)) && Number(opts.bankruptcyCutPct) > 0
+      ? Math.min(0.80, Math.max(0.01, Number(opts.bankruptcyCutPct)))
+      : 0.35;
+    const bankruptcyFreezeYrs = (opts.bankruptcyFreezeYrs !== undefined && opts.bankruptcyFreezeYrs !== null && opts.bankruptcyFreezeYrs !== '' && Number.isFinite(Number(opts.bankruptcyFreezeYrs)))
+      ? Math.min(20, Math.max(0, Math.round(Number(opts.bankruptcyFreezeYrs))))
+      : 3;
+    const bankruptcyYear = (opts.bankruptcyYear !== undefined && opts.bankruptcyYear !== null && opts.bankruptcyYear !== '' && Number.isFinite(Number(opts.bankruptcyYear)))
+      ? Math.max(startYear, Math.min(startYear + 49, Math.round(Number(opts.bankruptcyYear))))
+      : (startYear + 5);
     const rawCustomAge = (opts.shockCustomAge !== undefined && opts.shockCustomAge !== null && opts.shockCustomAge !== '')
       ? Math.round(Number(opts.shockCustomAge))
       : null;
@@ -961,12 +1052,18 @@
       shockStartIdx = Math.max(0, yearsToTarget - preSpan);
     }
 
-    // Aviation shock start index (defaults to crisis window start, or user's custom start age)
-    const avStartIdx = hasCustomShockAge ? Math.max(0, rawCustomAge - startAge) : shockStartIdx;
+    // Aviation shock start index (Bankruptcy uses explicit calendar year; others use custom age or crisis timing)
+    const avStartIdx = aviationShock === 'bankruptcy'
+      ? Math.max(0, bankruptcyYear - startYear)
+      : (hasCustomShockAge ? Math.max(0, rawCustomAge - startAge) : shockStartIdx);
 
     // Apply optional aviation career delay to seat milestones after aviation shock year
     const avShockCalYear = startYear + avStartIdx;
-    const careerDelayYears = aviationShock === 'furlough2' ? furloughYears : (aviationShock === 'stagnate5' ? stagnateYears : 0);
+    const careerDelayYears = aviationShock === 'furlough2'
+      ? furloughYears
+      : (aviationShock === 'stagnate5'
+        ? stagnateYears
+        : (aviationShock === 'bankruptcy' ? bankruptcyFreezeYrs : 0));
     const effectiveMilestones = (inputs.seatMilestones || []).map(m => {
       if (!m) return m;
       const my = Number(m.year);
@@ -1057,10 +1154,13 @@
       // Aviation shock flags for year i
       const isFurloughYr = aviationShock === 'furlough2' && i >= avStartIdx && i < avStartIdx + furloughYears;
       const isStagnateYr = aviationShock === 'stagnate5' && i >= avStartIdx && i < avStartIdx + stagnateYears;
+      const isBankruptcyCutYr = aviationShock === 'bankruptcy' && i >= avStartIdx;
+      const isBankruptcyFreezeYr = aviationShock === 'bankruptcy' && i >= avStartIdx && i < avStartIdx + bankruptcyFreezeYrs;
+      const isBankruptcyWindowYr = aviationShock === 'bankruptcy' && i >= avStartIdx && i < avStartIdx + Math.max(1, bankruptcyFreezeYrs);
       const isMedicalLtdYr = aviationShock === 'medical' && age >= medStartAge && age < medEndAge;
       const isMedicalRetiredYr = aviationShock === 'medical' && !hasMedReturn && age >= 65;
       const zeroIncomeYr = isFurloughYr || isMedicalRetiredYr;
-      if (isStagnateYr && year > latestContractYear + 2) {
+      if ((isStagnateYr || isBankruptcyFreezeYr) && year > latestContractYear + 2) {
         pausedColaYears++;
       }
 
@@ -1070,7 +1170,7 @@
       const effLongevity = Math.max(1, (year - yearHired + 1) - furloughLost);
       const activeSeat = resolveSeatForYear(year, effectiveMilestones, inputs.seatOverrides);
 
-      // 1. Income (active flying vs. UPA23 § 24-H LTD)
+      // 1. Income (active flying vs. Bankruptcy pay cut vs. UPA23 § 24-H LTD)
       const prevRate = lookupIndexedRate(psIdx, year, activeSeat, effLongevity - 1);
       const currRate = lookupIndexedRate(psIdx, year, activeSeat, effLongevity);
       let blendedBase;
@@ -1081,12 +1181,14 @@
         blendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
       }
       const colaYears = Math.max(0, year - latestContractYear - 2 - pausedColaYears);
-      const activePayRate = blendedBase * Math.pow(1 + cola, colaYears);
+      const cutMult = isBankruptcyCutYr ? (1 - bankruptcyCutPct) : 1;
+      const activePayRate = blendedBase * Math.pow(1 + cola, colaYears) * cutMult;
 
       let seat = activeSeat;
       let payRate = zeroIncomeYr ? 0 : activePayRate;
       let monthlyPay = payRate * hours;
-      let annualPay = zeroIncomeYr ? 0 : (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + profitSharing);
+      const yrProfitSharing = isBankruptcyFreezeYr ? 0 : profitSharing;
+      let annualPay = zeroIncomeYr ? 0 : (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + yrProfitSharing);
       if (isMedicalLtdYr) {
         // UPA 23.3 § 24-H-3 & § 24-H-3-a: Blended hourly rate, monthly LTD cap, and 2× Section 22-A-1-a DC rate
         // are all locked as determined on the Pilot's date of disability.
@@ -1228,7 +1330,28 @@
           : annualPay * brokPct;
       }
 
-      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage;
+      const spLim50Yr = resolveStressIrs('irs50Catchup', lim50_0, year, 500);
+      const spLim6063Yr = resolveStressIrs('irs6063Add', lim6063_0, year, 500);
+      const spRes = computeSpouse401k({
+        enabled: spEnabled,
+        i,
+        year,
+        startYear,
+        currentMonth,
+        birthYear: spBirthYear,
+        retireYear: spRetireYear,
+        retireMonth: spRetireMonth,
+        mode: spMode,
+        fixedAmount: spFixedAmount,
+        annualIncrease: spAnnualIncrease,
+        lim402g,
+        lim415c,
+        lim50: spLim50Yr,
+        lim6063: spLim6063Yr,
+        contribOv
+      });
+      const cSpouse401k = spRes.contrib;
+      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k;
 
       const rowObj = {
         idx: i,
@@ -1238,13 +1361,23 @@
         annualPay,
         annualPayReal,
         histYear: histUsedYear,
-        inShock: !!hRow || isFurloughYr || isStagnateYr || isMedicalLtdYr || isMedicalRetiredYr,
-        shockFlags: { furlough: isFurloughYr, stagnate: isStagnateYr, medicalLtd: isMedicalLtdYr, medicalRetired: isMedicalRetiredYr, medicalOut: isMedicalLtdYr || isMedicalRetiredYr },
+        inShock: !!hRow || isFurloughYr || isStagnateYr || isBankruptcyWindowYr || isMedicalLtdYr || isMedicalRetiredYr,
+        shockFlags: {
+          furlough: isFurloughYr,
+          stagnate: isStagnateYr,
+          bankruptcy: isBankruptcyCutYr,
+          bankruptcyFreeze: isBankruptcyFreezeYr,
+          bankruptcyCutPct: isBankruptcyCutYr ? bankruptcyCutPct : 0,
+          medicalLtd: isMedicalLtdYr,
+          medicalRetired: isMedicalRetiredYr,
+          medicalOut: isMedicalLtdYr || isMedicalRetiredYr
+        },
         mktRet: yearInvRet,
         mbcRet: yearMbcRet,
         cpi: yearInfl,
         contribTotal: cTotalSaved,
         contribMbc: cMBCBP,
+        contribSpouse: cSpouse401k,
         bal: {
           totalNW,
           realNW,
@@ -1264,13 +1397,15 @@
       const gMbc = Math.pow(Math.max(0.01, 1 + yearMbcRet), prorate);
 
       ira = Math.max(0, ira * gInv + cIRA);
+      const spToRoth = spType === 'Roth' ? cSpouse401k : 0;
+      const spToTrad = spType === 'Roth' ? 0 : cSpouse401k;
       if (empType === 'Roth') {
-        roth401k = Math.max(0, roth401k * gInv + cEmp401k + cCoRoth);
-        trad401k = Math.max(0, trad401k * gInv + cCoTrad);
+        roth401k = Math.max(0, roth401k * gInv + cEmp401k + cCoRoth + spToRoth);
+        trad401k = Math.max(0, trad401k * gInv + cCoTrad + spToTrad);
       } else {
         const rothCU = Math.max(0, cEmp401k - eff402g, cEmp401k + cCoTrad + cCoRoth - eff415c);
-        roth401k = Math.max(0, roth401k * gInv + cCoRoth + rothCU);
-        trad401k = Math.max(0, trad401k * gInv + cCoTrad + cEmp401k - rothCU);
+        roth401k = Math.max(0, roth401k * gInv + cCoRoth + rothCU + spToRoth);
+        trad401k = Math.max(0, trad401k * gInv + cCoTrad + cEmp401k - rothCU + spToTrad);
       }
       brokerage = Math.max(0, brokerage * gInv + cBrokerage);
       mbcbp = Math.max(0, mbcbp * gMbc + cMBCBP);
@@ -1332,6 +1467,9 @@
         aviationShock,
         furloughYears,
         stagnateYears,
+        bankruptcyCutPct,
+        bankruptcyFreezeYrs,
+        bankruptcyYear,
         shockCustomAge: hasCustomShockAge ? rawCustomAge : null,
         medStartAge,
         medEndAge: hasMedReturn ? medEndAge : null,
@@ -1384,6 +1522,9 @@
         aviationShock,
         furloughYears: o.furloughYears,
         stagnateYears: o.stagnateYears,
+        bankruptcyCutPct: o.bankruptcyCutPct,
+        bankruptcyFreezeYrs: o.bankruptcyFreezeYrs,
+        bankruptcyYear: o.bankruptcyYear,
         shockCustomAge: o.shockCustomAge,
         medStartAge: o.medStartAge,
         medEndAge: o.medEndAge
@@ -1465,6 +1606,15 @@
     const stagnateYears = Number.isFinite(Number(o.stagnateYears)) && Number(o.stagnateYears) > 0
       ? Math.min(30, Math.max(1, Math.round(Number(o.stagnateYears))))
       : 5;
+    const bankruptcyCutPct = Number.isFinite(Number(o.bankruptcyCutPct)) && Number(o.bankruptcyCutPct) > 0
+      ? Math.min(0.80, Math.max(0.01, Number(o.bankruptcyCutPct)))
+      : 0.35;
+    const bankruptcyFreezeYrs = (o.bankruptcyFreezeYrs !== undefined && o.bankruptcyFreezeYrs !== null && o.bankruptcyFreezeYrs !== '' && Number.isFinite(Number(o.bankruptcyFreezeYrs)))
+      ? Math.min(20, Math.max(0, Math.round(Number(o.bankruptcyFreezeYrs))))
+      : 3;
+    const bankruptcyYear = (o.bankruptcyYear !== undefined && o.bankruptcyYear !== null && o.bankruptcyYear !== '' && Number.isFinite(Number(o.bankruptcyYear)))
+      ? Math.max(baseModel.meta.startYear, Math.min(baseModel.meta.startYear + 49, Math.round(Number(o.bankruptcyYear))))
+      : (baseModel.meta.startYear + 5);
     const shockCustomAge = (o.shockCustomAge !== undefined && o.shockCustomAge !== null && o.shockCustomAge !== '')
       ? Math.round(Number(o.shockCustomAge))
       : null;
@@ -1488,7 +1638,11 @@
     const comparisons = scenarios.map(sc => {
       const isCustom = sc.id === 'custom_cohort';
       const isLinear = sc.useHistorical === false;
-      const careerSpan = aviationShock === 'furlough2' ? furloughYears : (aviationShock === 'stagnate5' ? stagnateYears : 5);
+      const careerSpan = aviationShock === 'furlough2'
+        ? furloughYears
+        : (aviationShock === 'stagnate5'
+          ? stagnateYears
+          : (aviationShock === 'bankruptcy' ? Math.max(1, bankruptcyFreezeYrs) : 5));
       const sim = runStressScenario(rawInputs, psRaw, {
         useHistorical: !isLinear,
         startHistYear: isCustom ? customStartYear : sc.startHistYear,
@@ -1499,6 +1653,9 @@
         aviationShock,
         furloughYears,
         stagnateYears,
+        bankruptcyCutPct,
+        bankruptcyFreezeYrs,
+        bankruptcyYear,
         shockCustomAge,
         medStartAge,
         medEndAge
@@ -1521,6 +1678,8 @@
       aviationShock,
       furloughYears,
       stagnateYears,
+      bankruptcyCutPct,
+      bankruptcyFreezeYrs,
       shockCustomAge,
       medStartAge,
       medEndAge
@@ -1537,6 +1696,8 @@
       aviationShock,
       furloughYears,
       stagnateYears,
+      bankruptcyCutPct,
+      bankruptcyFreezeYrs,
       shockCustomAge,
       medStartAge,
       medEndAge,

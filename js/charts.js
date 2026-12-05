@@ -1358,8 +1358,9 @@
       });
 
       // 3 Meta Rows
+      const spLbl = m.spouse401kEnabled ? ' + Spouse 401(k)' : '';
       const metaRows = [
-        [`Company ${bcLbl} + Current Bal. Alone`, passed ? '—' : `${fmtDollarDash(sol.compOnlyMo)}/mo`],
+        [`Company ${bcLbl}${spLbl} + Current Bal. Alone`, passed ? '—' : `${fmtDollarDash(sol.compOnlyMo)}/mo`],
         ['Avg Employee Savings Rate (to Target Age)', passed ? '—' : `${(sol.avgEmpPct * 100).toFixed(1)}%`],
         ['Year 1 Monthly Out-of-Pocket', passed ? '—' : `${fmtDollarDash(sol.yr1PersonalMo)}/mo`]
       ];
@@ -1419,9 +1420,10 @@
       padX + 18, y + 40
     );
 
+    const spHdrLbl = m.spouse401kEnabled ? ' + SPOUSE' : '';
     const mCols = [
       { label: 'TARGET AGE', hx: padX + 82 },
-      { label: `COMPANY ${bcLbl} ALONE`, hx: padX + 275 },
+      { label: `COMPANY ${bcLbl}${spHdrLbl} ALONE`, hx: padX + 275 },
       { label: 'BASE RETURN RECIPE', hx: padX + 545 },
       { label: 'AVG EMP %', hx: padX + 755 },
       { label: `CONSERVATIVE (-${bandLbl}) RECIPE`, hx: padX + CW - 165 }
@@ -1653,7 +1655,19 @@
         { label: 'MBCBP', hx: 960, ovKey: 'mbcbp' },
         { label: 'CUM. SAVED', hx: 1110 }
       ],
-      contributions: [
+      contributions: m.spouse401kEnabled ? [
+        { label: 'AGE', hx: 56 },
+        { label: 'YEAR', hx: 102 },
+        { label: 'IRA', hx: 174, ovKey: 'ira' },
+        { label: 'EMP 401(K)', hx: 274, ovKey: 'emp401k' },
+        { label: 'CO. TRAD', hx: 386, ovKey: 'coTrad' },
+        { label: 'CO. ROTH', hx: 498, ovKey: 'coRoth' },
+        { label: 'MBCBP', hx: 608, ovKey: 'mbcbp' },
+        { label: 'BROKERAGE', hx: 722, ovKey: 'brokerage' },
+        { label: 'SPOUSE 401(K)', hx: 848, ovKey: 'spouse401k' },
+        { label: 'TOTAL SAVED', hx: 984, bold: true },
+        { label: 'EMP %', hx: 1126 }
+      ] : [
         { label: 'AGE', hx: 58 },
         { label: 'YEAR', hx: 108 },
         { label: 'IRA', hx: 188, ovKey: 'ira' },
@@ -1736,7 +1750,14 @@
             fmtDollarDash(r.bal.mbcbp), fmtDollarDash(r.bal.cumSaved)
           ];
         } else if (mode === 'contributions') {
-          vals = [
+          vals = m.spouse401kEnabled ? [
+            String(r.age), String(r.year),
+            fmtDollarDash(r.contrib.ira), fmtDollarDash(r.contrib.emp401k),
+            fmtDollarDash(r.contrib.coTrad), fmtDollarDash(r.contrib.coRoth),
+            fmtDollarDash(r.contrib.mbcbp), fmtDollarDash(r.contrib.brokerage),
+            fmtDollarDash(r.contrib.spouse401k || 0),
+            fmtDollarDash(r.contrib.total), `${(r.contrib.empPct * 100).toFixed(1)}%`
+          ] : [
             String(r.age), String(r.year),
             fmtDollarDash(r.contrib.ira), fmtDollarDash(r.contrib.emp401k),
             fmtDollarDash(r.contrib.coTrad), fmtDollarDash(r.contrib.coRoth),
@@ -1975,8 +1996,9 @@
       const histTag = d.histYear ? `Replaying ${d.histYear}` : 'Base Assumptions';
       const shockTag = d.shockFlags && d.shockFlags.furlough ? ' · FURLOUGH'
         : (d.shockFlags && d.shockFlags.stagnate ? ' · PAY FREEZE'
+        : (d.shockFlags && d.shockFlags.bankruptcy ? ` · BANKRUPTCY (-${Math.round((d.shockFlags.bankruptcyCutPct || 0.35) * 100)}%)`
         : (d.shockFlags && d.shockFlags.medicalLtd ? ' · LOSS OF MEDICAL (LTD)'
-        : (d.shockFlags && d.shockFlags.medicalRetired ? ' · RETIRED (AGE 65+)' : '')));
+        : (d.shockFlags && d.shockFlags.medicalRetired ? ' · RETIRED (AGE 65+)' : ''))));
       const retCol = d.mktRet < 0 ? '#FCA5A5' : '#6EE7B7';
 
       let ltdHtml = '';
@@ -2144,16 +2166,20 @@
       ? `Full Replay from ${suite.customStartYear}`
       : (isLinearOnly && isMedShock
         ? (suite.medEndAge ? `Ages ${suite.medStartAge}–${suite.medEndAge - 1}` : `Age ${suite.medStartAge}–65`)
-        : (isLinearOnly && suite.shockCustomAge
-          ? `Starts Age ${suite.shockCustomAge}`
-          : (suite.timing === 'start' ? 'At Career Start' : (suite.timing === 'mid' ? 'Mid-Career' : `Before Age ${suite.targetAge}`))));
+        : (isLinearOnly && suite.aviationShock === 'bankruptcy'
+          ? `Starts ${suite.bankruptcyYear || (m.startYear + 5)}`
+          : (isLinearOnly && suite.shockCustomAge
+            ? `Starts Age ${suite.shockCustomAge}`
+            : (suite.timing === 'start' ? 'At Career Start' : (suite.timing === 'mid' ? 'Mid-Career' : `Before Age ${suite.targetAge}`)))));
     const avLabel = suite.aviationShock === 'furlough2'
       ? `${suite.furloughYears || 2}-Yr Furlough${suite.shockCustomAge ? ` (Age ${suite.shockCustomAge})` : ''}`
       : (suite.aviationShock === 'stagnate5'
         ? `${suite.stagnateYears || 5}-Yr Stagnation${suite.shockCustomAge ? ` (Age ${suite.shockCustomAge})` : ''}`
-        : (isMedShock
-          ? (suite.medEndAge ? `Loss of Medical (Age ${suite.medStartAge}–${suite.medEndAge})` : `Loss of Medical (Age ${suite.medStartAge}–65)`)
-          : 'Market Only'));
+        : (suite.aviationShock === 'bankruptcy'
+          ? `-${Math.round((suite.bankruptcyCutPct || 0.35) * 100)}% Bankruptcy (${suite.bankruptcyYear || (m.startYear + 5)})${suite.bankruptcyFreezeYrs > 0 ? ` + ${suite.bankruptcyFreezeYrs}-Yr Freeze` : ''}`
+          : (isMedShock
+            ? (suite.medEndAge ? `Loss of Medical (Age ${suite.medStartAge}–${suite.medEndAge})` : `Loss of Medical (Age ${suite.medStartAge}–65)`)
+            : 'Market Only')));
     const summaryStr = [
       `Scenario: ${sel.label}`,
       `Timing: ${timingLbl}`,

@@ -142,7 +142,7 @@
               <input type="number" id="in-balMBCBP" min="0" step="1000" />
             </div>
           </div>
-          <p class="hint-text">Include TSP, 403(b), 457(b), or other similar employer-sponsored retirement vehicles in your 401(k) balances.</p>
+          <p class="hint-text">Include TSP, 403(b), 457(b), or your spouse's 401(k) balance (if modeling spouse contributions) in your 401(k) balances.</p>
         </div>
       </details>
 
@@ -275,6 +275,63 @@
                 <input type="number" id="in-brokeragePct" class="slider-num" min="0" max="100" step="0.5" />
                 <span class="input-suffix">%</span>
               </div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="in-spouse401kEnabled">Does Your Spouse Contribute to a 401(k)? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional: Add your spouse's annual contributions to a 401(k) or any similar employer-sponsored plan (TSP, 403(b), 457(b), etc.) through their target retirement month/year. Compounds into your household Traditional or Roth 401(k) balance and keeps running during airline career shocks.">?</span></label>
+            <select id="in-spouse401kEnabled">
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
+            </select>
+          </div>
+          <div class="field sub-field" id="wrap-spouse401k" style="display:none">
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="in-spouseBirthYear">Spouse Birth Yr <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Tracks your spouse's own Age 50+ and Age 60–63 super catch-up eligibility under IRS rules.">?</span></label>
+                <input type="number" id="in-spouseBirthYear" min="1950" max="2025" step="1" />
+              </div>
+              <div class="field">
+                <label for="in-spouseBirthMonth">Spouse Birth Mo</label>
+                <select id="in-spouseBirthMonth"></select>
+              </div>
+              <div class="field">
+                <label for="in-spouseRetireYear">Spouse Retire Yr <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Calendar year your spouse stops contributing to their 401(k). Final year is prorated through their Retirement Month.">?</span></label>
+                <input type="number" id="in-spouseRetireYear" min="2023" max="2090" step="1" />
+              </div>
+              <div class="field">
+                <label for="in-spouseRetireMonth">Spouse Retire Mo</label>
+                <select id="in-spouseRetireMonth"></select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="in-spouse401kType">Spouse 401(k) Tax Type</label>
+              <select id="in-spouse401kType">
+                <option value="Traditional">Traditional (Pre-Tax)</option>
+                <option value="Roth">Roth (Tax-Free)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="in-spouse401kMode">Spouse Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose Max Employee + Catch-Up (402(g) + age 50+/60–63 catch-up), Max Employee Only (402(g)), or Fixed Annual Amount (manual dollar amount — allowed above 402(g) to include employer match, hard-capped at 415(c) + spouse catch-up).">?</span></label>
+              <select id="in-spouse401kMode"></select>
+            </div>
+            <div id="wrap-spouseFixed" style="display:none;flex-direction:column;gap:8px">
+              <div class="field-grid-2">
+                <div class="field">
+                  <label for="in-spouseFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Manual annual spouse 401(k) contribution (may include employer match above 402(g), strictly capped each year at IRS 415(c) + spouse catch-up).">?</span></label>
+                  <div class="input-wrap has-prefix">
+                    <span class="input-prefix">$</span>
+                    <input type="number" id="in-spouseFixedAmount" min="0" step="500" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="in-spouseAnnualIncrease">Annual Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to the fixed spouse contribution (e.g., 3% for inflation or annual raises; capped at each year's IRS 415(c) + catch-up limit).">?</span></label>
+                  <div class="input-wrap has-suffix">
+                    <input type="number" id="in-spouseAnnualIncrease" min="0" max="20" step="0.5" />
+                    <span class="input-suffix">%</span>
+                  </div>
+                </div>
+              </div>
+              <p class="hint-text" id="spouse-cap-hint"></p>
             </div>
           </div>
         </div>
@@ -563,7 +620,7 @@
             <div class="ps-controls">
               <input type="number" id="in-new-ps-year" style="width:82px" value="2028" min="2023" max="2060" title="New contract effective year" />
               <div class="input-wrap has-suffix" style="width:86px">
-                <input type="number" id="in-new-ps-raise" value="2" step="0.25" min="-20" max="50" title="% raise over latest table (defaults to your Post-Contract COLA)" />
+                <input type="number" id="in-new-ps-raise" value="2" step="0.25" min="-60" max="50" title="% raise over latest table (defaults to your Post-Contract COLA)" />
                 <span class="input-suffix">%</span>
               </div>
               <button type="button" class="btn btn-primary btn-sm" id="btn-add-ps-year">+ Add Contract Year</button>
@@ -772,7 +829,7 @@
 
             <div class="stress-controls-grid">
               <div class="field">
-                <label for="in-stressAvShock">Aviation Career Shock <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional airline-industry shock (customizable timeline below): Furlough ($0 pay + longevity &amp; upgrade delay), Industry Stagnation (pay freeze &amp; upgrade delay), or Loss of Medical under UPA 23.3 § 24-H LTD (42.75 hrs/mo up to disability-date cap + 2× Company DC paid into MBCBP until Age 65 or Return-to-Flying Age).">?</span></label>
+                <label for="in-stressAvShock">Aviation Career Shock <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional airline-industry shock (customizable timeline below): Furlough ($0 pay + longevity &amp; upgrade delay), Industry Stagnation (pay freeze &amp; upgrade delay), Bankruptcy / Pay Cut (permanent pay cut % + optional freeze/upgrade delay with COLA compounding from the new reduced rate), or Loss of Medical under UPA 23.3 § 24-H LTD (42.75 hrs/mo up to disability-date cap + 2× Company DC paid into MBCBP until Age 65 or Return-to-Flying Age).">?</span></label>
                 <select id="in-stressAvShock"></select>
               </div>
               <div class="field">
@@ -808,8 +865,23 @@
                 <label for="in-stressShockDur"><span id="lbl-stressShockDur">Furlough Length (Yrs)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Number of years the furlough or industry stagnation lasts (defaults: 2 years for Furlough, 5 years for Industry Stagnation). Also delays future seat upgrades by the same number of years.">?</span></label>
                 <input type="number" id="in-stressShockDur" min="1" max="30" step="1" />
               </div>
+              <div class="field" id="wrap-stressBankruptcyYear" style="display:none">
+                <label for="in-stressBankruptcyYear">Year <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Calendar year the bankruptcy pay cut takes effect (defaults to 5 years from your Current Year).">?</span></label>
+                <input type="number" id="in-stressBankruptcyYear" min="2023" max="2090" step="1" required />
+              </div>
+              <div class="field" id="wrap-stressBankruptcyCut" style="display:none">
+                <label for="in-stressBankruptcyCut">Pay Cut % <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage reduction applied to your active pay scale rate starting in the bankruptcy year (e.g., 35% cuts pay to 65% of scheduled rates; future COLA compounds from the new reduced rate).">?</span></label>
+                <div class="input-wrap has-suffix">
+                  <input type="number" id="in-stressBankruptcyCut" min="5" max="60" step="5" />
+                  <span class="input-suffix">%</span>
+                </div>
+              </div>
+              <div class="field" id="wrap-stressBankruptcyFreeze" style="display:none">
+                <label for="in-stressBankruptcyFreeze">Pay Freeze (Yrs) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Years COLA is paused, profit sharing is $0, and future upgrades are delayed during bankruptcy restructuring. Set to 0 to let COLA resume immediately the next year from the reduced rate.">?</span></label>
+                <input type="number" id="in-stressBankruptcyFreeze" min="0" max="15" step="1" />
+              </div>
               <div class="field" id="wrap-stressShockStart">
-                <label for="in-stressShockStart">Start Age (Optional) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Leave blank to align automatically with Crisis / Shock Timing above, or enter a specific age to start the furlough or stagnation independently.">?</span></label>
+                <label for="in-stressShockStart">Start Age (Optional) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Leave blank to align automatically with Crisis / Shock Timing above, or enter a specific age to start the shock independently.">?</span></label>
                 <input type="number" id="in-stressShockStart" min="20" max="65" step="1" placeholder="Auto (Timing)" />
               </div>
               <div class="field" id="wrap-stressMedStart" style="display:none">
@@ -928,7 +1000,7 @@
             <ul>
               <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; Pay Scale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month; Post-Contract COLA starts 2 years after the newest Pay Scale contract year.</li>
               <li><strong>Return Sensitivity Bands (±1% / ±1.5% / ±2%):</strong> Shifts 401(k), IRA, Brokerage, and MBCBP returns.</li>
-              <li><strong>Historical Stress Test:</strong> Use the <strong>Stress Test</strong> tab to model historical crashes, stagflation, and customizable airline career shocks (Furlough, Industry Stagnation, or UPA23 Loss of Medical LTD)—together or Career Shock Only—against your current plan.</li>
+              <li><strong>Historical Stress Test:</strong> Use the <strong>Stress Test</strong> tab to model historical crashes, stagflation, and customizable airline career shocks (Furlough, Industry Stagnation, Bankruptcy / Pay Cut, or UPA23 Loss of Medical LTD)—together or Career Shock Only—against your current plan.</li>
             </ul>
           </div>
 
@@ -942,8 +1014,9 @@
           </div>
 
           <div class="rule-card" id="card-backup">
-            <h3>Privacy, Screenshots &amp; Data Backup</h3>
+            <h3>Privacy, Open-Source Audit &amp; Data Backup</h3>
             <p>Everything—including PNG screenshot exports—runs 100% inside your browser. Your balances and settings are stored only in your device's <code>localStorage</code> and are never sent to any server.</p>
+            <p>Want to verify the math or inspect the code? View the open-source repository on <a href="https://github.com/jakemizzell/pilot-retirement-model" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
               <button type="button" class="btn btn-sm" id="btn-download-json">Download Settings Backup (.json)</button>
               <label class="btn btn-sm" style="cursor:pointer">
@@ -951,6 +1024,16 @@
                 <input type="file" id="in-import-json" accept=".json" style="display:none" />
               </label>
             </div>
+          </div>
+        </div>
+
+        <div class="rule-card support-card">
+          <h3>Support This Project (Optional)</h3>
+          <p>This calculator is 100% free with zero ads, accounts, or subscriptions. If it helped you plan your career or saved you some spreadsheet time, a voluntary coffee or beer tip is always appreciated (never expected).</p>
+          <div class="support-links">
+            <a class="btn btn-sm" href="https://venmo.com/u/JakeMizzell" target="_blank" rel="noopener noreferrer">Venmo</a>
+            <a class="btn btn-sm" href="https://cash.app/$JakeMizzell" target="_blank" rel="noopener noreferrer">Cash App</a>
+            <a class="btn btn-sm" href="https://www.paypal.me/jakemizzell1" target="_blank" rel="noopener noreferrer">PayPal</a>
           </div>
         </div>
 

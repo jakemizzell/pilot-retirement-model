@@ -331,10 +331,36 @@
     }
   };
 
-  function getIrsForYear(year) {
+  function getIrsForYear(year, infl) {
     const y = Math.round(Number(year) || 2027);
     if (IRS_LIMITS_BY_YEAR[y]) return IRS_LIMITS_BY_YEAR[y];
-    return y < 2023 ? IRS_LIMITS_BY_YEAR[2023] : IRS_LIMITS_BY_YEAR[2027];
+    if (y < 2023) return IRS_LIMITS_BY_YEAR[2023];
+    const b27 = IRS_LIMITS_BY_YEAR[2027];
+    if (infl === undefined || infl === null || !Number.isFinite(Number(infl))) {
+      return b27;
+    }
+    const r = Math.max(-0.5, Number(infl));
+    const mult = Math.pow(1 + r, y - 2027);
+    const flr = (v, step) => Math.floor((v + 1e-9) / step) * step;
+    const projBrackets = {};
+    if (b27.brackets) {
+      for (const k of Object.keys(b27.brackets)) {
+        projBrackets[k] = Math.round((b27.brackets[k] * mult) / 25) * 25;
+      }
+    }
+    return {
+      notice: `Projected ${y} IRS Limits`,
+      revProc: `Projected from 2027`,
+      bcRate: b27.bcRate,
+      irs401a17: flr(b27.irs401a17 * mult, 5000),
+      irs415c: flr(b27.irs415c * mult, 500),
+      irs402g: flr(b27.irs402g * mult, 500),
+      irsIRA: flr(b27.irsIRA * mult, 500),
+      irs50Catchup: flr(b27.irs50Catchup * mult, 500),
+      irs6063Add: flr(b27.irs6063Add * mult, 500),
+      irs50IRA: flr(b27.irs50IRA * mult, 100),
+      brackets: projBrackets
+    };
   }
 
   function getRothPresetsForYear(year) {
@@ -571,10 +597,17 @@
   }
 
   const AVIATION_SHOCKS = [
-    { value: 'none',      label: 'None (Market Sequence Only)' },
-    { value: 'furlough2', label: 'Furlough' },
-    { value: 'stagnate5', label: 'Industry Stagnation' },
-    { value: 'medical',   label: 'Loss of Medical' }
+    { value: 'none',       label: 'None (Market Sequence Only)' },
+    { value: 'furlough2',  label: 'Furlough' },
+    { value: 'stagnate5',  label: 'Industry Stagnation' },
+    { value: 'bankruptcy', label: 'Bankruptcy / Pay Cut' },
+    { value: 'medical',    label: 'Loss of Medical' }
+  ];
+
+  const SPOUSE_401K_MODES = [
+    { value: 'max_catchup', label: 'Max Employee + Catch-Up' },
+    { value: 'max',         label: 'Max Employee Only' },
+    { value: 'fixed',       label: 'Fixed Annual Amount (Manual)' }
   ];
 
   const DEFAULT_INPUTS = {
@@ -612,6 +645,17 @@
     coRothMode: 'never',          // 'never' | 'under_cap' | 'always'
     coRothCap: 218250,            // Today's $ income cap for In-Plan Roth conversion (inflation-indexed)
     brokeragePct: 0,
+
+    // 4B. Optional Spouse 401(k) Contributions
+    spouse401kEnabled: false,
+    spouseBirthYear: 1996,
+    spouseBirthMonth: 5,
+    spouseRetireYear: 2061,
+    spouseRetireMonth: 5,
+    spouse401kType: 'Traditional',  // 'Traditional' | 'Roth'
+    spouse401kMode: 'max_catchup',  // 'max_catchup' | 'max' | 'fixed'
+    spouseFixedAmount: 15000,       // Manual annual $ (allowed > 402(g), capped at 415(c) + spouse catch-up)
+    spouseAnnualIncrease: 0,        // Optional annual % increase for Fixed Annual Amount
 
     // 5. Career Seat Milestones (effective year -> seat: 5 yrs 737 FO, 20 yrs 777/787 FO, 777/787 CA at Yr +25)
     seatMilestones: [
@@ -701,6 +745,7 @@
     LTD_MONTHLY_CAP_BY_YEAR,
     getLtdMonthlyCap,
     AVIATION_SHOCKS,
+    SPOUSE_401K_MODES,
     DEFAULT_INPUTS,
     cloneDefaults,
     getLiveDefaults,
