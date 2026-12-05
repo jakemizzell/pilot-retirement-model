@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Airlines Retirement & Earnings Model v27.0 — Interactive UI Controller
+   Airline Pilot Earnings & Retirement Model v27.0 — Interactive UI Controller
    ========================================================================== */
 (function () {
   'use strict';
@@ -1752,7 +1752,7 @@
         r.bal.totalNWLow.toFixed(2), r.bal.totalNWHigh.toFixed(2)
       ].join(','));
     }
-    downloadFile('Airlines_Retirement_Model_v27.csv', lines.join('\n'), 'text/csv');
+    downloadFile('Airline_Pilot_Earnings_Retirement_Model_v27.csv', lines.join('\n'), 'text/csv');
   }
 
   function exportOverviewScreenshot(btnEl) {
@@ -1844,7 +1844,7 @@
       payscales: state.payscales,
       stress: getStressSnapshot()
     }, null, 2);
-    downloadFile('pilot-retirement-backup-v27.json', payload, 'application/json');
+    downloadFile('pilot-earnings-retirement-backup-v27.json', payload, 'application/json');
   }
 
   function downloadFile(filename, content, mime) {

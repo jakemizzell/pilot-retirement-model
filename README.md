@@ -1,6 +1,6 @@
-# Retirement & Earnings Model
+# Earnings & Retirement Model
 
-A lightweight, client-side retirement and savings projection tool built with plain HTML, CSS, and JavaScript. Everything runs locally in the browser with no servers, accounts, or tracking.
+A lightweight, client-side earnings and retirement projection tool built with plain HTML, CSS, and JavaScript. Everything runs locally in the browser with no servers, accounts, or tracking.
 
 **Live App:** https://pilot-retirement-model.pages.dev
 

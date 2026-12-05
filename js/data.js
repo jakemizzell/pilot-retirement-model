@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Airlines Retirement & Earnings Model v27.0 — Default Data & Constants
-   Matches Airlines Retirement & Earnings Model v27.0 (Shared)
+   Airline Pilot Earnings & Retirement Model v27.0 — Default Data & Constants
+   Matches Airline Pilot Earnings & Retirement Model v27.0 (Shared)
    ========================================================================== */
 (function (root) {
   'use strict';

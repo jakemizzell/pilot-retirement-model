@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Airlines Retirement & Earnings Model v27.0 — Responsive SVG Charts
+   Airline Pilot Earnings & Retirement Model v27.0 — Responsive SVG Charts
    Zero external chart library dependencies; interactive hover crosshair
    ========================================================================== */
 (function (root) {
@@ -345,10 +345,10 @@
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 20px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airlines Retirement & Earnings Model', padX, 30);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model', padX, 30);
 
     // Version pill
-    const titleW = ctx.measureText('Airlines Retirement & Earnings Model').width;
+    const titleW = ctx.measureText('Airline Pilot Earnings & Retirement Model').width;
     rrPath(ctx, padX + titleW + 10, 19, 48, 22, 11);
     ctx.fillStyle = 'rgba(76,139,245,0.28)';
     ctx.fill();
@@ -956,7 +956,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airlines Retirement & Earnings Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -994,7 +994,7 @@
     const canvas = document.createElement('canvas');
     const info = renderOverviewCanvas(canvas, model, opts);
     if (!info) return;
-    downloadCanvasPNG(canvas, 'Airlines_Retirement_Overview', onDone);
+    downloadCanvasPNG(canvas, 'Airline_Pilot_Earnings_Retirement_Overview', onDone);
   }
 
   /* ---- High-DPI (2x Retina) Goal Solver PNG Screenshot Renderer ---- */
@@ -1105,9 +1105,9 @@
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 20px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airlines Retirement & Earnings Model', padX, 30);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model', padX, 30);
 
-    const titleW = ctx.measureText('Airlines Retirement & Earnings Model').width;
+    const titleW = ctx.measureText('Airline Pilot Earnings & Retirement Model').width;
     rrPath(ctx, padX + titleW + 10, 19, 48, 22, 11);
     ctx.fillStyle = 'rgba(76,139,245,0.28)';
     ctx.fill();
@@ -1484,7 +1484,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airlines Retirement & Earnings Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -1496,7 +1496,7 @@
     const canvas = document.createElement('canvas');
     const info = renderGoalSolverCanvas(canvas, goalRes, opts);
     if (!info) return;
-    downloadCanvasPNG(canvas, 'Airlines_Retirement_Goal_Solver', onDone);
+    downloadCanvasPNG(canvas, 'Airline_Pilot_Earnings_Retirement_Goal_Solver', onDone);
   }
 
   /* ---- High-DPI (2x Retina) Year-by-Year PNG Screenshot Renderer ---- */
@@ -1563,9 +1563,9 @@
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 20px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airlines Retirement & Earnings Model', padX, 30);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model', padX, 30);
 
-    const titleW = ctx.measureText('Airlines Retirement & Earnings Model').width;
+    const titleW = ctx.measureText('Airline Pilot Earnings & Retirement Model').width;
     rrPath(ctx, padX + titleW + 10, 19, 48, 22, 11);
     ctx.fillStyle = 'rgba(76,139,245,0.28)';
     ctx.fill();
@@ -1795,7 +1795,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airlines Retirement & Earnings Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -1809,7 +1809,7 @@
     if (!info) return;
     const mode = (opts && opts.ledgerMode) || 'balances';
     const slugMap = { balances: 'Balances', contributions: 'Contributions', income: 'Income_Seats', limits: 'IRS_Limits' };
-    downloadCanvasPNG(canvas, `Airlines_Retirement_YearByYear_${slugMap[mode] || 'Balances'}`, onDone);
+    downloadCanvasPNG(canvas, `Airline_Pilot_Earnings_Retirement_YearByYear_${slugMap[mode] || 'Balances'}`, onDone);
   }
 
   /* ---- Interactive SVG Stress Test Chart (Stressed vs. Linear Base + 1928-2025 Percentile Band) ---- */
@@ -2110,9 +2110,9 @@
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 20px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airlines Retirement & Earnings Model', padX, 30);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model', padX, 30);
 
-    const titleW = ctx.measureText('Airlines Retirement & Earnings Model').width;
+    const titleW = ctx.measureText('Airline Pilot Earnings & Retirement Model').width;
     rrPath(ctx, padX + titleW + 10, 19, 48, 22, 11);
     ctx.fillStyle = 'rgba(76,139,245,0.28)';
     ctx.fill();
@@ -2517,7 +2517,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airlines Retirement & Earnings Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('Historical returns (1928–2025) are illustrative only — not financial advice', W - padX, y + 22);
 
@@ -2529,7 +2529,7 @@
     const canvas = document.createElement('canvas');
     const info = renderStressCanvas(canvas, suite, opts);
     if (!info) return;
-    downloadCanvasPNG(canvas, 'Airlines_Retirement_Stress_Test', onDone);
+    downloadCanvasPNG(canvas, 'Airline_Pilot_Earnings_Retirement_Stress_Test', onDone);
   }
 
   root.PilotCharts = {
