@@ -1745,6 +1745,8 @@
       stagnateYears,
       bankruptcyCutPct,
       bankruptcyFreezeYrs,
+      bankruptcyYear,
+      bankruptcyEmpPct,
       shockCustomAge,
       medStartAge,
       medEndAge
@@ -1763,6 +1765,8 @@
       stagnateYears,
       bankruptcyCutPct,
       bankruptcyFreezeYrs,
+      bankruptcyYear,
+      bankruptcyEmpPct,
       shockCustomAge,
       medStartAge,
       medEndAge,
