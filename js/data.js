@@ -646,7 +646,7 @@
     d.currentYear = yr;
     d.currentMonth = mo;
     d.yearHired = Math.min(yr, 2024);
-    d.hireMonth = mo;
+    d.hireMonth = 2;
     d.seatMilestones = [
       { year: yr, seat: '737 FO' },
       { year: yr + 5, seat: '777/787 FO' },

@@ -1042,7 +1042,7 @@
     return n;
   }
 
-  function renderEditableCell(kind, yr, idx, field, numVal, ovMap) {
+  function renderEditableCell(kind, yr, idx, field, numVal, ovMap, extraCls) {
     const ovRow = ovMap && ovMap[String(yr)];
     const hasOv = idx > 0 && ovRow && ovRow[field] !== undefined && ovRow[field] !== '';
     const ovRaw = hasOv ? ovRow[field] : null;
@@ -1057,7 +1057,7 @@
         : (kind === 'bal'
           ? 'Click to override balance, or prefix with + or - to add/subtract a one-time adjustment (e.g., windfall or expense).'
           : 'Click to override this year\'s contribution.'));
-    const cls = `ledger-num-input${hasOv ? ' is-overridden' : ''}`;
+    const cls = `ledger-num-input${extraCls ? ' ' + extraCls : ''}${hasOv ? ' is-overridden' : ''}`;
     return `<td><input type="text" inputmode="numeric" class="${cls}" data-kind="${kind}" data-yr="${yr}" data-idx="${idx}" data-field="${field}" data-disp="${dispVal}" data-edit="${editVal}" value="${dispVal}" title="${tipTxt}" aria-label="${field} ${yr}" /></td>`;
   }
 
@@ -1218,10 +1218,30 @@
       return;
     }
 
+    const ledgerTable = $('ledger-table');
+    if (ledgerTable) {
+      ledgerTable.classList.toggle('ledger-compact', mode === 'balances' || mode === 'contributions');
+    }
+
+    function colSizeClass(maxVal, isContrib) {
+      if (maxVal < 0.5) return 'is-col-zero';
+      if (maxVal < 100000) return 'is-col-sm';
+      if (maxVal < 1000000) return 'is-col-md';
+      return isContrib ? 'is-col-md' : 'is-col-lg';
+    }
+
     if (mode === 'balances') {
+      const maxCol = key => displayRows.reduce((mx, r) => Math.max(mx, Number(r.bal[key]) || 0), 0);
+      const clsMap = {
+        trad401k: colSizeClass(maxCol('trad401k'), false),
+        roth401k: colSizeClass(maxCol('roth401k'), false),
+        ira: colSizeClass(maxCol('ira'), false),
+        brokerage: colSizeClass(maxCol('brokerage'), false),
+        mbcbp: colSizeClass(maxCol('mbcbp'), false)
+      };
       thead.innerHTML = `<tr>
-        <th>Age</th><th>Year</th><th>Total Net Worth</th><th>Today's $</th>
-        <th>Traditional 401(k)</th><th>Roth 401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th><th>Cum. Saved</th>
+        <th>Age</th><th>Year</th><th>Total<br>Net Worth</th><th>Today's $</th>
+        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th><th>Cum.<br>Saved</th>
       </tr>`;
       const ovMap = state.inputs.balanceOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
@@ -1230,31 +1250,40 @@
           <td>${r.age}</td><td>${r.year}</td>
           <td><strong>${fmtDollar(r.bal.totalNW)}</strong></td>
           <td>${fmtDollar(r.bal.realNW)}</td>
-          ${renderEditableCell('bal', r.year, r.idx, 'trad401k', r.bal.trad401k, ovMap)}
-          ${renderEditableCell('bal', r.year, r.idx, 'roth401k', r.bal.roth401k, ovMap)}
-          ${renderEditableCell('bal', r.year, r.idx, 'ira', r.bal.ira, ovMap)}
-          ${renderEditableCell('bal', r.year, r.idx, 'brokerage', r.bal.brokerage, ovMap)}
-          ${renderEditableCell('bal', r.year, r.idx, 'mbcbp', r.bal.mbcbp, ovMap)}
+          ${renderEditableCell('bal', r.year, r.idx, 'trad401k', r.bal.trad401k, ovMap, clsMap.trad401k)}
+          ${renderEditableCell('bal', r.year, r.idx, 'roth401k', r.bal.roth401k, ovMap, clsMap.roth401k)}
+          ${renderEditableCell('bal', r.year, r.idx, 'ira', r.bal.ira, ovMap, clsMap.ira)}
+          ${renderEditableCell('bal', r.year, r.idx, 'brokerage', r.bal.brokerage, ovMap, clsMap.brokerage)}
+          ${renderEditableCell('bal', r.year, r.idx, 'mbcbp', r.bal.mbcbp, ovMap, clsMap.mbcbp)}
           <td>${fmtDollar(r.bal.cumSaved)}</td>
         </tr>`;
       }).join('');
       wireLedgerInputs(tbody);
     } else if (mode === 'contributions') {
+      const maxCol = key => displayRows.reduce((mx, r) => Math.max(mx, Number(r.contrib[key]) || 0), 0);
+      const clsMap = {
+        ira: colSizeClass(maxCol('ira'), true),
+        emp401k: colSizeClass(maxCol('emp401k'), true),
+        coTrad: colSizeClass(maxCol('coTrad'), true),
+        coRoth: colSizeClass(maxCol('coRoth'), true),
+        mbcbp: colSizeClass(maxCol('mbcbp'), true),
+        brokerage: colSizeClass(maxCol('brokerage'), true)
+      };
       thead.innerHTML = `<tr>
-        <th>Age</th><th>Year</th><th>IRA</th><th>Employee 401(k)</th>
-        <th>Company Trad</th><th>Company Roth</th><th>MBCBP Spill</th><th>Brokerage</th><th>Total Saved</th><th>Emp %</th>
+        <th>Age</th><th>Year</th><th>IRA</th><th>Employee<br>401(k)</th>
+        <th>Company<br>Trad</th><th>Company<br>Roth</th><th>MBCBP<br>Spill</th><th>Brokerage</th><th>Total<br>Saved</th><th>Emp %</th>
       </tr>`;
       const ovMap = state.inputs.contribOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}</td>
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'ira', r.contrib.ira, ovMap)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'emp401k', r.contrib.emp401k, ovMap)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coTrad', r.contrib.coTrad, ovMap)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coRoth', r.contrib.coRoth, ovMap)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'ira', r.contrib.ira, ovMap, clsMap.ira)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'emp401k', r.contrib.emp401k, ovMap, clsMap.emp401k)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coTrad', r.contrib.coTrad, ovMap, clsMap.coTrad)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coRoth', r.contrib.coRoth, ovMap, clsMap.coRoth)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap, clsMap.mbcbp)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap, clsMap.brokerage)}
           <td><strong>${fmtDollar(r.contrib.total)}</strong></td>
           <td>${fmtPct1(r.contrib.empPct)}</td>
         </tr>`;
