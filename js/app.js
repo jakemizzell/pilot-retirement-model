@@ -95,6 +95,9 @@
       else if (cap >= 5e8) { merged.coRothMode = 'always'; merged.coRothCap = 999999999; }
       else { merged.coRothMode = 'under_cap'; merged.coRothCap = cap; }
     }
+    if (parsedInputs && parsedInputs.brokerageMode === undefined && Number(parsedInputs.brokeragePct) > 0) {
+      merged.brokerageMode = 'pct';
+    }
     if (Array.isArray(merged.seatMilestones)) {
       merged.seatMilestones = merged.seatMilestones.map(m =>
         m ? Object.assign({}, m, { seat: normSeat(m.seat) }) : m
@@ -576,7 +579,7 @@
     setSelectWithCustom($('in-iraMode'), inp.iraMode);
     $('in-coRothMode').value = inp.coRothMode || 'under_cap';
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
-    const bMode = inp.brokerageMode === 'fixed' ? 'fixed' : 'pct';
+    const bMode = inp.brokerageMode === 'pct' ? 'pct' : 'fixed';
     $('in-brokerageMode').value = bMode;
     $('wrap-brokeragePct').style.display = bMode === 'pct' ? '' : 'none';
     $('wrap-brokerageFixed').style.display = bMode === 'fixed' ? '' : 'none';
@@ -730,7 +733,7 @@
     }
 
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
-    const bMode = inp.brokerageMode === 'fixed' ? 'fixed' : 'pct';
+    const bMode = inp.brokerageMode === 'pct' ? 'pct' : 'fixed';
     $('wrap-brokeragePct').style.display = bMode === 'pct' ? '' : 'none';
     $('wrap-brokerageFixed').style.display = bMode === 'fixed' ? '' : 'none';
     $('wrap-spouse401k').style.display = inp.spouse401kEnabled ? '' : 'none';
@@ -1076,8 +1079,14 @@
     if (!sol || sol.stage === 'passed' || sol.stage === 'unreachable') return;
     state.inputs.emp401kMode = String(sol.emp401kMode);
     state.inputs.iraMode = String(sol.iraMode);
-    state.inputs.brokerageMode = 'pct';
-    state.inputs.brokeragePct = Number(sol.brokeragePct) || 0;
+    const solvedBrokPct = Number(sol.brokeragePct) || 0;
+    if (solvedBrokPct > 0) {
+      state.inputs.brokerageMode = 'pct';
+      state.inputs.brokeragePct = solvedBrokPct;
+    } else {
+      state.inputs.brokeragePct = 0;
+      state.inputs.brokerageFixedAmount = 0;
+    }
     syncDomFromState();
     recalculate();
     if (btnEl) {
@@ -2098,7 +2107,7 @@
       recalculate();
     });
     $('in-brokerageMode').addEventListener('change', e => {
-      state.inputs.brokerageMode = e.target.value === 'fixed' ? 'fixed' : 'pct';
+      state.inputs.brokerageMode = e.target.value === 'pct' ? 'pct' : 'fixed';
       $('wrap-brokeragePct').style.display = state.inputs.brokerageMode === 'pct' ? '' : 'none';
       $('wrap-brokerageFixed').style.display = state.inputs.brokerageMode === 'fixed' ? '' : 'none';
       recalculate();

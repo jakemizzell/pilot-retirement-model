@@ -644,7 +644,7 @@
     catchup50: true,              // true ('Yes') | false ('No')
     coRothMode: 'never',          // 'never' | 'under_cap' | 'always'
     coRothCap: 218250,            // Today's $ income cap for In-Plan Roth conversion (inflation-indexed)
-    brokerageMode: 'pct',         // 'pct' | 'fixed'
+    brokerageMode: 'fixed',       // 'fixed' | 'pct'
     brokeragePct: 0,
     brokerageFixedAmount: 0,      // Manual annual $ brokerage contribution (prorated Yr 1)
     brokerageAnnualIncrease: 0,   // Optional annual % increase for fixed brokerage contribution

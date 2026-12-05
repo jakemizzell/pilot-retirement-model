@@ -269,13 +269,13 @@
             </div>
           </div>
           <div class="field">
-            <label for="in-brokerageMode">Brokerage Contribution <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose a percentage of your gross modeled annual airline pay, or enter a fixed annual dollar amount with an optional yearly % increase.">?</span></label>
+            <label for="in-brokerageMode">Brokerage Contribution <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Enter a fixed annual dollar amount with an optional yearly % increase, or choose a percentage of your gross modeled annual airline pay.">?</span></label>
             <select id="in-brokerageMode">
-              <option value="pct">% of Income</option>
               <option value="fixed">Fixed Annual Amount</option>
+              <option value="pct">% of Income</option>
             </select>
           </div>
-          <div class="field" id="wrap-brokeragePct">
+          <div class="field" id="wrap-brokeragePct" style="display:none">
             <div class="slider-header">
               <label for="in-brokeragePct">Brokerage Contribution % <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of gross modeled annual airline pay invested into your taxable brokerage account each year.">?</span></label>
               <div class="input-wrap has-suffix">
@@ -284,7 +284,7 @@
               </div>
             </div>
           </div>
-          <div class="field sub-field" id="wrap-brokerageFixed" style="display:none">
+          <div class="field sub-field" id="wrap-brokerageFixed">
             <div class="field-grid-2">
               <div class="field">
                 <label for="in-brokerageFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual dollar amount invested into your taxable brokerage account (prorated for remaining months in Year 1).">?</span></label>

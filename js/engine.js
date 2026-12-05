@@ -41,6 +41,13 @@
     return { mode: 'under_cap', cap: Number.isFinite(cap) ? Math.max(0, cap) : 218250 };
   }
 
+  function resolveBrokerageMode(rawInputs, mergedInputs) {
+    if (rawInputs && rawInputs.brokerageMode === undefined && Number(rawInputs.brokeragePct) > 0) {
+      return 'pct';
+    }
+    return mergedInputs.brokerageMode === 'pct' ? 'pct' : 'fixed';
+  }
+
   function applyBalanceOverride(curr, ovVal) {
     if (ovVal === undefined || ovVal === null || ovVal === '') return curr;
     if (typeof ovVal === 'string' && /^[+-]/.test(ovVal.trim())) {
@@ -248,7 +255,7 @@
     const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
     const coRothMode = coRothCfg.mode;
     const rothCapBase = coRothCfg.cap;
-    const brokMode = inputs.brokerageMode === 'fixed' ? 'fixed' : 'pct';
+    const brokMode = resolveBrokerageMode(rawInputs, inputs);
     const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
     const brokFixedAmount = Math.max(0, Number(inputs.brokerageFixedAmount) || 0);
     const brokAnnualIncrease = Math.max(-0.5, Number(inputs.brokerageAnnualIncrease) || 0);
@@ -986,7 +993,7 @@
     const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
     const coRothMode = coRothCfg.mode;
     const rothCapBase = coRothCfg.cap;
-    const brokMode = inputs.brokerageMode === 'fixed' ? 'fixed' : 'pct';
+    const brokMode = resolveBrokerageMode(rawInputs, inputs);
     const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
     const brokFixedAmount = Math.max(0, Number(inputs.brokerageFixedAmount) || 0);
     const brokAnnualIncrease = Math.max(-0.5, Number(inputs.brokerageAnnualIncrease) || 0);
