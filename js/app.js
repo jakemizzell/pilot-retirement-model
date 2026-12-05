@@ -1,0 +1,1484 @@
+/* ==========================================================================
+   Airlines Retirement & Earnings Model v27.0 — Interactive UI Controller
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'pilot_retirement_model_v27_state';
+  const THEME_KEY = 'pilot_retirement_model_theme';
+
+  let state = {
+    inputs: window.PilotData.getLiveDefaults(),
+    payscales: window.PilotData.clonePayScales(),
+    heroAge: 65,
+    goalMonthly: 15000,
+    goalAge: 60,
+    chartMode: 'real',     // 'real' | 'nominal'
+    showBands: true,
+    activeTab: 'overview',
+    activeLedger: 'balances'
+  };
+
+  let lastModel = null;
+  let lastGoalResult = null;
+
+  /* ---- Formatting Helpers ---- */
+  const $ = id => document.getElementById(id);
+
+  function fmtDollar(n) {
+    if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+    return '$' + Math.round(n).toLocaleString('en-US');
+  }
+
+  function fmtCompact(n) {
+    if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+    const abs = Math.abs(n);
+    if (abs >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
+    if (abs >= 1e3) return '$' + Math.round(n / 1e3).toLocaleString('en-US') + 'k';
+    return '$' + Math.round(n).toLocaleString('en-US');
+  }
+
+  function fmtPctLabel(v) {
+    const pct = v * 100;
+    return Math.abs(Math.round(pct) - pct) < 0.05 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`;
+  }
+
+  function fmtPct1(v) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+    return (v * 100).toFixed(1) + '%';
+  }
+
+  /* ---- Persistence ---- */
+  function isLegacyUntouchedDateSnapshot(parsed) {
+    if (!parsed || parsed.userModified || !parsed.inputs) return false;
+    const i = parsed.inputs;
+    return (
+      Number(i.currentYear) === 2027 &&
+      Number(i.currentMonth) === 1 &&
+      Number(i.yearHired) === 2027 &&
+      Number(i.hireMonth) === 2 &&
+      Number(i.balIRA || 0) === 0 &&
+      Number(i.balRoth401k || 0) === 0 &&
+      Number(i.balTrad401k || 0) === 0 &&
+      Number(i.balBrokerage || 0) === 0 &&
+      Number(i.balMBCBP || 0) === 0
+    );
+  }
+
+  function migrateLegacyInputs(parsedInputs, liveDef) {
+    const merged = Object.assign({}, liveDef, parsedInputs);
+    if (parsedInputs && parsedInputs.maxRothBracket && parsedInputs.coRothMode === undefined && parsedInputs.coRothCap === undefined) {
+      const found = (window.PilotData.MFJ_TAX_BRACKETS || []).find(b => b.label === parsedInputs.maxRothBracket);
+      const cap = found ? found.cap : 218250;
+      if (cap <= 0) { merged.coRothMode = 'never'; merged.coRothCap = 0; }
+      else if (cap >= 5e8) { merged.coRothMode = 'always'; merged.coRothCap = 999999999; }
+      else { merged.coRothMode = 'under_cap'; merged.coRothCap = cap; }
+    }
+    if (!merged.seatOverrides || typeof merged.seatOverrides !== 'object') merged.seatOverrides = {};
+    if (!merged.balanceOverrides || typeof merged.balanceOverrides !== 'object') merged.balanceOverrides = {};
+    if (!merged.contribOverrides || typeof merged.contribOverrides !== 'object') merged.contribOverrides = {};
+    // Snap any legacy Profit Sharing % (e.g. 3% or 9%) to nearest 2% step (0%..10%)
+    const psValid = (window.PilotData.PROFIT_SHARING_OPTIONS || []).map(o => o.value);
+    if (psValid.length && !psValid.some(v => Math.abs(v - Number(merged.profitSharing)) < 1e-6)) {
+      const snapped = Math.min(0.10, Math.max(0, Math.round((Number(merged.profitSharing) || 0) / 0.02) * 0.02));
+      merged.profitSharing = Number(snapped.toFixed(2));
+    }
+    return merged;
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const liveDef = window.PilotData.getLiveDefaults();
+        if (parsed && parsed.inputs) {
+          if (isLegacyUntouchedDateSnapshot(parsed)) {
+            state.inputs = migrateLegacyInputs(Object.assign({}, parsed.inputs, {
+              currentYear: liveDef.currentYear,
+              currentMonth: liveDef.currentMonth,
+              yearHired: liveDef.yearHired,
+              hireMonth: liveDef.hireMonth,
+              seatMilestones: liveDef.seatMilestones
+            }), liveDef);
+          } else {
+            state.inputs = migrateLegacyInputs(parsed.inputs, liveDef);
+          }
+        }
+        if (parsed && Array.isArray(parsed.payscales) && parsed.payscales.length) {
+          state.payscales = parsed.payscales;
+        }
+        if (parsed.heroAge) state.heroAge = parsed.heroAge;
+        if (parsed.goalMonthly) state.goalMonthly = parsed.goalMonthly;
+        if (parsed.goalAge) state.goalAge = parsed.goalAge;
+        if (parsed.chartMode) state.chartMode = parsed.chartMode;
+        if (typeof parsed.showBands === 'boolean') state.showBands = parsed.showBands;
+      }
+    } catch (e) {
+      // ignore storage errors
+    }
+
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    if (savedTheme === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+    updateThemeIcon();
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        userModified: true,
+        inputs: state.inputs,
+        payscales: state.payscales,
+        heroAge: state.heroAge,
+        goalMonthly: state.goalMonthly,
+        goalAge: state.goalAge,
+        chartMode: state.chartMode,
+        showBands: state.showBands
+      }));
+    } catch (e) {
+      // ignore quota/private-mode errors
+    }
+  }
+
+  function updateThemeIcon() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const btn = $('btn-theme');
+    if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+  }
+
+  /* ---- Populate Static Dropdowns ---- */
+  function populateDropdowns() {
+    const { MONTH_NAMES, PROFIT_SHARING_OPTIONS, EMP_401K_MODES, IRA_MODES, CO_ROTH_MODES } = window.PilotData;
+
+    ['in-currentMonth', 'in-hireMonth', 'in-birthMonth'].forEach(id => {
+      const sel = $(id);
+      sel.innerHTML = MONTH_NAMES.map((m, i) => `<option value="${i + 1}">${i + 1} — ${m}</option>`).join('');
+    });
+
+    $('in-profitSharing').innerHTML = PROFIT_SHARING_OPTIONS
+      .map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+
+    $('in-emp401kMode').innerHTML = EMP_401K_MODES
+      .map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+
+    $('in-iraMode').innerHTML = IRA_MODES
+      .map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+
+    $('in-coRothMode').innerHTML = CO_ROTH_MODES
+      .map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+  }
+
+  /* ---- Sync Inputs <-> DOM ---- */
+  const PCT_FIELDS = [
+    ['in-bcRate', 'bcRate'],
+    ['in-inflationRate', 'inflationRate', 'sl-inflationRate'],
+    ['in-investmentReturn', 'investmentReturn', 'sl-investmentReturn'],
+    ['in-mbcbpReturn', 'mbcbpReturn', 'sl-mbcbpReturn'],
+    ['in-withdrawalRate', 'withdrawalRate', 'sl-withdrawalRate'],
+    ['in-cola', 'cola'],
+    ['in-brokeragePct', 'brokeragePct']
+  ];
+
+  const NUM_FIELDS = [
+    ['in-currentYear', 'currentYear'],
+    ['in-yearHired', 'yearHired'],
+    ['in-birthYear', 'birthYear'],
+    ['in-balIRA', 'balIRA'],
+    ['in-balRoth401k', 'balRoth401k'],
+    ['in-balTrad401k', 'balTrad401k'],
+    ['in-balBrokerage', 'balBrokerage'],
+    ['in-balMBCBP', 'balMBCBP'],
+    ['in-hoursPerMonth', 'hoursPerMonth', 'sl-hoursPerMonth'],
+    ['in-coRothCap', 'coRothCap'],
+    ['in-irs401a17', 'irs401a17'],
+    ['in-irs415c', 'irs415c'],
+    ['in-irs402g', 'irs402g'],
+    ['in-irsIRA', 'irsIRA'],
+    ['in-irs50Catchup', 'irs50Catchup'],
+    ['in-irs6063Add', 'irs6063Add'],
+    ['in-irs50IRA', 'irs50IRA']
+  ];
+
+  function setSelectWithCustom(selectEl, value) {
+    const strVal = String(value);
+    Array.from(selectEl.querySelectorAll('option[data-custom="1"]')).forEach(o => o.remove());
+    const hasNative = Array.from(selectEl.options).some(o => o.value === strVal);
+    if (!hasNative) {
+      const num = Number(strVal);
+      const opt = document.createElement('option');
+      opt.value = strVal;
+      opt.dataset.custom = '1';
+      opt.textContent = Number.isFinite(num) ? `${(num * 100).toFixed(1)}% (Goal Solver)` : strVal;
+      selectEl.appendChild(opt);
+    }
+    selectEl.value = strVal;
+  }
+
+  function syncDomFromState() {
+    const inp = state.inputs;
+    for (const [id, key, slId] of PCT_FIELDS) {
+      const pctVal = +(inp[key] * 100).toFixed(2);
+      $(id).value = pctVal;
+      if (slId && $(slId)) $(slId).value = pctVal;
+    }
+    for (const [id, key, slId] of NUM_FIELDS) {
+      $(id).value = inp[key];
+      if (slId && $(slId)) $(slId).value = inp[key];
+    }
+    $('in-currentMonth').value = String(inp.currentMonth);
+    $('in-hireMonth').value = String(inp.hireMonth);
+    $('in-birthMonth').value = String(inp.birthMonth);
+    $('in-profitSharing').value = String(inp.profitSharing);
+    $('in-empContribType').value = inp.empContribType;
+    $('in-catchup50').value = inp.catchup50 ? 'Yes' : 'No';
+    setSelectWithCustom($('in-emp401kMode'), inp.emp401kMode);
+    setSelectWithCustom($('in-iraMode'), inp.iraMode);
+    $('in-coRothMode').value = inp.coRothMode || 'under_cap';
+    $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
+    document.querySelectorAll('[data-roth-cap]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.rothCap) === Number(inp.coRothCap));
+    });
+
+    // Sync Goal Solver controls
+    $('in-goalMonthly').value = state.goalMonthly;
+    $('sl-goalMonthly').value = Math.min(50000, Math.max(3000, state.goalMonthly));
+    $('in-goalAge').value = state.goalAge;
+    $('sl-goalAge').value = Math.min(67, Math.max(45, state.goalAge));
+    document.querySelectorAll('[data-goal-mo]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.goalMo) === Number(state.goalMonthly));
+    });
+    document.querySelectorAll('[data-goal-age]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.goalAge) === Number(state.goalAge));
+    });
+
+    // Sync IRA quick preset highlight
+    $('btn-ira-married').classList.toggle('active', Number(inp.irsIRA) === 15000);
+    $('btn-ira-single').classList.toggle('active', Number(inp.irsIRA) === 7500);
+
+    // Sync chart controls, sensitivity band & hero age buttons
+    $('chk-show-bands').checked = state.showBands;
+    const activeBand = Number(inp.sensitivityBand) || 0.015;
+    document.querySelectorAll('[data-sens-band]').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.sensBand) - activeBand) < 0.0005);
+    });
+    document.querySelectorAll('[data-chart-mode]').forEach(b => {
+      b.classList.toggle('active', b.dataset.chartMode === state.chartMode);
+    });
+    document.querySelectorAll('[data-hero-age]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.heroAge) === state.heroAge);
+    });
+
+    renderSeatMilestones();
+  }
+
+  function renderSeatMilestones() {
+    const listEl = $('seat-milestones-list');
+    const seats = window.PilotData.SEAT_LIST;
+    const ms = state.inputs.seatMilestones || [];
+    listEl.innerHTML = ms.map((m, idx) => `
+      <div class="seat-row" data-seat-idx="${idx}">
+        <input type="number" class="seat-yr-in" value="${m.year}" min="1980" max="2080" step="1" aria-label="Effective year" />
+        <select class="seat-name-in" aria-label="Aircraft seat">
+          ${seats.map(s => `<option value="${s}" ${s === m.seat ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+        <button type="button" class="icon-btn seat-del-btn" title="Remove seat change" ${ms.length <= 1 ? 'disabled style="opacity:.35;cursor:not-allowed"' : ''}>×</button>
+      </div>`).join('');
+
+    listEl.querySelectorAll('.seat-row').forEach(row => {
+      const idx = Number(row.dataset.seatIdx);
+      row.querySelector('.seat-yr-in').addEventListener('input', e => {
+        const val = parseInt(e.target.value, 10);
+        if (Number.isFinite(val)) {
+          state.inputs.seatMilestones[idx].year = val;
+          recalculate();
+        }
+      });
+      row.querySelector('.seat-name-in').addEventListener('change', e => {
+        state.inputs.seatMilestones[idx].seat = e.target.value;
+        recalculate();
+      });
+      const del = row.querySelector('.seat-del-btn');
+      if (del && ms.length > 1) {
+        del.addEventListener('click', () => {
+          state.inputs.seatMilestones.splice(idx, 1);
+          renderSeatMilestones();
+          recalculate();
+        });
+      }
+    });
+  }
+
+  /* ---- Render Outputs ---- */
+  function recalculate(opts) {
+    if (!opts || !opts.skipSave) saveState();
+    lastModel = window.PilotEngine.runModel(state.inputs, state.payscales);
+    renderSidebarSummaries(lastModel);
+    renderOverview(lastModel);
+    if (state.activeTab === 'goal') renderGoalSolver();
+    if (state.activeTab === 'ledger') renderLedger(lastModel);
+    if (state.activeTab === 'payscale') renderPayScaleTab(lastModel);
+  }
+
+  function renderWealthChartOnly() {
+    if (!lastModel) return;
+    window.PilotCharts.renderWealthChart(
+      $('wealth-svg'),
+      $('wealth-tooltip'),
+      lastModel,
+      { useReal: state.chartMode === 'real', showBands: state.showBands }
+    );
+  }
+
+  function renderSidebarSummaries(m) {
+    const inp = state.inputs;
+    $('meta-age-summary').textContent = `Age ${m.meta.startAge}`;
+    const balTot = m.currently.nw;
+    $('meta-bal-total').textContent = fmtCompact(balTot);
+    $('meta-real-ret').textContent = `${((inp.investmentReturn - inp.inflationRate) * 100).toFixed(1)}% Real`;
+    $('meta-hours-ps').textContent = `${inp.hoursPerMonth} hrs · ${Math.round(inp.profitSharing * 100)}% PS`;
+
+    const sorted = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
+    if (sorted.length >= 2) {
+      $('meta-seat-path').textContent = `${sorted[0].seat} → ${sorted[sorted.length - 1].seat}`;
+    } else if (sorted.length === 1) {
+      $('meta-seat-path').textContent = sorted[0].seat;
+    }
+
+    $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
+    document.querySelectorAll('[data-roth-cap]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.rothCap) === Number(inp.coRothCap));
+    });
+    $('btn-ira-married').classList.toggle('active', Number(inp.irsIRA) === 15000);
+    $('btn-ira-single').classList.toggle('active', Number(inp.irsIRA) === 7500);
+  }
+
+  function renderOverview(m) {
+    // 1. Hero KPIs for chosen target age (60 / 65 / 67)
+    const targetMs = m.milestones.find(x => x.age === state.heroAge) || m.milestones[m.milestones.length - 1];
+    $('kpi-nw-label').textContent = `Age ${state.heroAge} Net Worth (Today's $)`;
+    $('kpi-spend-label').textContent = `Age ${state.heroAge} Monthly Spend (Today's $)`;
+
+    if (targetMs && !targetMs.passed) {
+      $('kpi-nw-val').textContent = fmtCompact(targetMs.realNW);
+      $('kpi-nw-sub').textContent = `Future $: ${fmtCompact(targetMs.nw)} (${fmtDollar(targetMs.nw)})`;
+      $('kpi-spend-val').textContent = fmtDollar(targetMs.realMo) + '/mo';
+      $('kpi-spend-sub').textContent = `Future: ${fmtDollar(targetMs.mo)}/mo · ${fmtPctLabel(m.meta.swr)} SWR`;
+    } else {
+      $('kpi-nw-val').textContent = 'Passed';
+      $('kpi-nw-sub').textContent = `Currently: ${fmtCompact(m.currently.nw)}`;
+      $('kpi-spend-val').textContent = fmtDollar(m.currently.realMo) + '/mo';
+      $('kpi-spend-sub').textContent = `Based on current balances`;
+    }
+
+    $('kpi-earn-val').textContent = fmtCompact(m.meta.lifetimeEarnings65);
+    $('kpi-earn-sub').textContent = `Today's $: ${fmtCompact(m.meta.lifetimeEarnings65Real)}`;
+
+    // Tax-Free Share at Age 65 (Roth 401k + IRA if Roth)
+    const bRoth = m.age65TaxBuckets.find(b => b.key === 'roth401k');
+    const bIRA = m.age65TaxBuckets.find(b => b.key === 'ira');
+    const bMBC = m.age65TaxBuckets.find(b => b.key === 'mbcbp');
+    if (bRoth && bRoth.pct !== null) {
+      const rothOnly = bRoth.pct * 100;
+      const withIRA = (bRoth.pct + (bIRA ? bIRA.pct : 0)) * 100;
+      $('kpi-roth-val').textContent = `${withIRA.toFixed(1)}%`;
+      $('kpi-roth-sub').textContent = `Roth 401(k): ${rothOnly.toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%`;
+    } else {
+      $('kpi-roth-val').textContent = '—';
+      $('kpi-roth-sub').textContent = 'Age 65 already passed';
+    }
+
+    // 2. Wealth Chart + Legend (dynamic sensitivity band)
+    const bandLbl = fmtPctLabel(m.meta.sensBand);
+    $('chart-sub').textContent = `Hover or tap any year to inspect account breakdown & ±${bandLbl} return sensitivity`;
+    $('lbl-show-bands').textContent = `Show ±${bandLbl} Cone`;
+    $('sens-low-badge').textContent = `-${bandLbl} Return`;
+    $('sens-high-badge').textContent = `+${bandLbl} Return`;
+
+    const legendEl = $('wealth-legend');
+    let legHtml = window.PilotCharts.SERIES.map(s =>
+      `<span class="legend-item"><span class="legend-swatch" style="background:${s.color}"></span>${s.label}</span>`
+    ).join('');
+    if (state.showBands) {
+      legHtml += `<span class="legend-item"><span class="legend-line" style="border-color:#10B981"></span>+${bandLbl} Return</span>`;
+      legHtml += `<span class="legend-item"><span class="legend-line" style="border-color:#F59E0B"></span>-${bandLbl} Return</span>`;
+    }
+    legendEl.innerHTML = legHtml;
+
+    window.PilotCharts.renderWealthChart(
+      $('wealth-svg'),
+      $('wealth-tooltip'),
+      m,
+      { useReal: state.chartMode === 'real', showBands: state.showBands }
+    );
+
+    // 3. Milestone Report Table
+    const bmName = window.PilotData.MONTH_NAMES[m.meta.birthMonth - 1];
+    $('milestone-sub').textContent = `Interpolated to your exact ${bmName} birthday · ${fmtPctLabel(m.meta.realReturnBase)} Real Return (${fmtPctLabel(m.meta.nomReturnBase)} Nominal, ${fmtPctLabel(m.meta.infl)} Inflation)`;
+
+    const msRows = [];
+    msRows.push(`
+      <tr class="row-current">
+        <td>Currently (Age ${m.meta.startAge})</td>
+        <td>${fmtDollar(m.currently.nw)}</td>
+        <td>${fmtDollar(m.currently.awd)}</td>
+        <td>${fmtDollar(m.currently.mo)}</td>
+        <td>${fmtDollar(m.currently.realMo)}</td>
+        <td>${fmtDollar(m.currently.realNW)}</td>
+      </tr>`);
+
+    for (const ms of m.milestones) {
+      if (ms.passed) continue;
+      const cls = ms.age === 60 ? 'row-age-60' : (ms.age === 65 ? 'row-age-65' : (ms.age === 67 ? 'row-age-67' : ''));
+      msRows.push(`
+        <tr class="${cls}">
+          <td>Age ${ms.age}</td>
+          <td>${fmtDollar(ms.nw)}</td>
+          <td>${fmtDollar(ms.awd)}</td>
+          <td>${fmtDollar(ms.mo)}</td>
+          <td>${fmtDollar(ms.realMo)}</td>
+          <td>${fmtDollar(ms.realNW)}</td>
+        </tr>`);
+    }
+    $('tbody-milestones').innerHTML = msRows.join('');
+
+    // 4. +/-2% Return Sensitivity Tables
+    $('sens-low-sub').textContent = `${fmtPctLabel(m.meta.realReturnLow)} Real Return (${fmtPctLabel(m.meta.nomReturnLow)} Nominal · ${fmtPctLabel(m.meta.infl)} Inflation · ${fmtPctLabel(m.meta.cola)} COLA)`;
+    $('sens-high-sub').textContent = `${fmtPctLabel(m.meta.realReturnHigh)} Real Return (${fmtPctLabel(m.meta.nomReturnHigh)} Nominal · ${fmtPctLabel(m.meta.infl)} Inflation · ${fmtPctLabel(m.meta.cola)} COLA)`;
+
+    function renderSensRows(list) {
+      const future = list.filter(ms => !ms.passed);
+      if (!future.length) {
+        return `<tr><td colspan="4" style="text-align:center;color:var(--text-muted)">Scenario ages (57–65) already passed</td></tr>`;
+      }
+      return future.map(ms => {
+        const cls = ms.age === 60 ? 'row-age-60' : (ms.age === 65 ? 'row-age-65' : '');
+        return `<tr class="${cls}">
+          <td>Age ${ms.age}</td>
+          <td>${fmtDollar(ms.nw)}</td>
+          <td>${fmtDollar(ms.realMo)}</td>
+          <td>${fmtDollar(ms.realNW)}</td>
+        </tr>`;
+      }).join('');
+    }
+    $('tbody-sens-low').innerHTML = renderSensRows(m.sensitivityLow);
+    $('tbody-sens-high').innerHTML = renderSensRows(m.sensitivityHigh);
+
+    // 5. Age 65 Tax-Bucket Breakdown
+    window.PilotCharts.renderBucketBar($('bucket-bar'), m.age65TaxBuckets);
+    $('tbody-buckets').innerHTML = m.age65TaxBuckets.map(b => {
+      const pillCls = b.tax === 'Tax-Free' ? 'tax-free'
+        : (b.tax === 'Capital Gains' ? 'tax-cap'
+        : (b.tax.includes('Roth') ? 'tax-ira' : 'tax-ord'));
+      return `<tr>
+        <td><span class="legend-swatch" style="background:${b.color};margin-right:7px;vertical-align:middle"></span><strong>${b.name}</strong></td>
+        <td>${fmtDollar(b.bal)}</td>
+        <td>${fmtPct1(b.pct)}</td>
+        <td>${fmtDollar(b.real)}</td>
+        <td>${fmtDollar(b.realMo)}</td>
+        <td><span class="tax-pill ${pillCls}">${b.tax}</span></td>
+      </tr>`;
+    }).join('');
+  }
+
+  /* ---- Tab 1B: Retirement Goal Solver ---- */
+  function fmtModeStep(val, kind) {
+    if (val === '0' || val === 0) return '0% (None needed)';
+    if (val === 'Max First') return 'Max First (Full 402(g))';
+    if (val === 'Max') return kind === 'ira' ? 'Max (Full IRA)' : 'Max';
+    const num = Number(val);
+    if (Number.isFinite(num)) return `${(num * 100).toFixed(1)}% of Pay`;
+    return String(val);
+  }
+
+  function fmtCompactRecipe(sol, bcLbl) {
+    if (!sol || sol.stage === 'passed') return 'Age passed';
+    if (sol.stage === 'company_only') return `0% personal (Company ${bcLbl || '18%'} enough!)`;
+    if (sol.stage === '401k_only') {
+      const k = sol.emp401kMode === 'Max First' ? 'Max 401(k)' : `${(Number(sol.emp401kMode) * 100).toFixed(1)}% 401(k)`;
+      return k;
+    }
+    if (sol.stage === '401k_ira') {
+      const i = sol.iraMode === 'Max' ? 'Max IRA' : `${(Number(sol.iraMode) * 100).toFixed(1)}% IRA`;
+      return `Max 401(k) + ${i}`;
+    }
+    if (sol.stage === '401k_ira_brok') {
+      return `Max 401(k) + Max IRA + ${(sol.brokeragePct * 100).toFixed(1)}% Brok.`;
+    }
+    return `Short (${fmtDollar(sol.achievedRealMo)}/mo max)`;
+  }
+
+  function fmtEarliestAge(e) {
+    if (!e) return 'Beyond 50-yr horizon';
+    if (e.alreadyMet) return `Already met (Age ${e.ageYears})`;
+    if (e.extraMonths > 0) return `Age ${e.ageYears} yrs ${e.extraMonths} mos (${e.year})`;
+    return `Age ${e.ageYears} (${e.year})`;
+  }
+
+  function renderRecipeCard(prefix, sol, realRet, nomRet, targetMo, targetAge, applyBtnId) {
+    const badgeEl = $(`goal-${prefix}-badge`);
+    const subEl = $(`goal-${prefix}-sub`);
+    const stepsEl = $(`goal-${prefix}-steps`);
+    const compEl = $(`goal-${prefix}-comp`);
+    const avgEl = $(`goal-${prefix}-avg`);
+    const yr1El = $(`goal-${prefix}-yr1`);
+    const footEl = $(`goal-${prefix}-foot`);
+    const btnEl = $(applyBtnId);
+
+    subEl.textContent = `${fmtPctLabel(realRet)} Real Return (${fmtPctLabel(nomRet)} Nominal)`;
+
+    if (!sol || sol.stage === 'passed') {
+      badgeEl.className = 'tax-pill tax-cap';
+      badgeEl.textContent = 'Age Passed';
+      stepsEl.innerHTML = `<div class="recipe-step"><span>Select a target age above your current age</span><span class="recipe-step-val">—</span></div>`;
+      compEl.textContent = '—';
+      avgEl.textContent = '—';
+      yr1El.textContent = '—';
+      footEl.textContent = '';
+      btnEl.disabled = true;
+      return;
+    }
+
+    let badgeCls = 'tax-free';
+    let badgeTxt = 'Goal Achievable';
+    if (sol.stage === 'company_only') {
+      badgeCls = 'tax-free';
+      badgeTxt = '0% Personal Needed';
+    } else if (sol.stage === '401k_only') {
+      badgeCls = 'tax-free';
+      badgeTxt = '401(k) Only';
+    } else if (sol.stage === '401k_ira') {
+      badgeCls = 'tax-ira';
+      badgeTxt = '401(k) + IRA';
+    } else if (sol.stage === '401k_ira_brok') {
+      badgeCls = 'tax-cap';
+      badgeTxt = '401(k) + IRA + Brok.';
+    } else if (sol.stage === 'unreachable') {
+      badgeCls = 'tax-ord';
+      badgeTxt = 'Exceeds 100% Pay';
+    }
+    badgeEl.className = `tax-pill ${badgeCls}`;
+    badgeEl.textContent = badgeTxt;
+
+    const brokTxt = sol.brokeragePct > 0 ? `${(sol.brokeragePct * 100).toFixed(1)}% of Pay` : '0% (None needed)';
+    stepsEl.innerHTML = `
+      <div class="recipe-step">
+        <span>1. Employee 401(k)</span>
+        <span class="recipe-step-val tnum ${sol.emp401kMode !== '0' ? 'highlight' : ''}">${fmtModeStep(sol.emp401kMode, '401k')}</span>
+      </div>
+      <div class="recipe-step">
+        <span>2. IRA Contribution</span>
+        <span class="recipe-step-val tnum ${sol.iraMode !== '0' ? 'highlight' : ''}">${fmtModeStep(sol.iraMode, 'ira')}</span>
+      </div>
+      <div class="recipe-step">
+        <span>3. Taxable Brokerage</span>
+        <span class="recipe-step-val tnum ${sol.brokeragePct > 0 ? 'highlight' : ''}">${brokTxt}</span>
+      </div>`;
+
+    compEl.textContent = `${fmtDollar(sol.compOnlyMo)}/mo`;
+    avgEl.textContent = fmtPct1(sol.avgEmpPct);
+    yr1El.textContent = `${fmtDollar(sol.yr1PersonalMo)}/mo`;
+
+    if (sol.stage === 'unreachable') {
+      footEl.textContent = `Max possible at Age ${targetAge}: ${fmtDollar(sol.achievedRealMo)}/mo (try later age or lower spend)`;
+      btnEl.disabled = true;
+    } else {
+      footEl.textContent = `Delivers ${fmtDollar(sol.achievedRealMo)}/mo (${fmtCompact(sol.achievedRealNW)} Today's $) at Age ${targetAge}`;
+      btnEl.disabled = false;
+    }
+  }
+
+  function renderGoalSolver() {
+    const targetMo = Math.max(500, Number(state.goalMonthly) || 15000);
+    const targetAge = Math.max(25, Math.min(85, Math.round(Number(state.goalAge) || 60)));
+
+    const res = window.PilotEngine.solveRetirementGoal(state.inputs, state.payscales, targetMo, targetAge);
+    lastGoalResult = res;
+
+    // Update active quick-select pills
+    document.querySelectorAll('[data-goal-mo]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.goalMo) === targetMo);
+    });
+    document.querySelectorAll('[data-goal-age]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.goalAge) === targetAge);
+    });
+
+    // Required nest egg box
+    $('goal-req-nw').textContent = fmtCompact(res.requiredRealNW);
+    $('goal-req-sub').textContent = `${fmtDollar(targetMo * 12)}/yr at ${fmtPctLabel(res.swr)} SWR`;
+
+    const bandLbl = fmtPctLabel(res.meta.sensBand);
+    const bcLbl = fmtPctLabel(res.meta.bcRate);
+    $('goal-base-comp-lbl').textContent = `Company ${bcLbl} + Current Bal. Alone`;
+    $('goal-low-comp-lbl').textContent = `Company ${bcLbl} + Current Bal. Alone`;
+    $('goal-low-badge-chip').textContent = `-${bandLbl} Return`;
+    $('goal-matrix-comp-th').textContent = `Company ${bcLbl} Alone`;
+    $('goal-matrix-low-th').textContent = `Conservative (-${bandLbl}) Recipe`;
+    const applyLowBtn = $('btn-apply-low');
+    if (applyLowBtn && applyLowBtn.textContent !== 'Applied ✓') {
+      applyLowBtn.textContent = `Apply -${bandLbl} Recipe`;
+      applyLowBtn.dataset.origLabel = `Apply -${bandLbl} Recipe`;
+    }
+
+    // Current plan status banner
+    const bannerEl = $('goal-status-banner');
+    if (!res.currentAtTarget) {
+      bannerEl.className = 'goal-status-banner needs-more';
+      $('goal-status-title').textContent = `Age ${targetAge} is outside your projection range (currently Age ${res.meta.startAge}).`;
+      $('goal-status-detail').textContent = `Pick a target retirement age higher than ${res.meta.startAge} to solve your required savings rate.`;
+    } else {
+      const diff = res.currentAtTarget.realMo - targetMo;
+      const onTrack = diff >= -0.5;
+      bannerEl.className = `goal-status-banner ${onTrack ? 'on-track' : 'needs-more'}`;
+      if (onTrack) {
+        $('goal-status-title').textContent = `On Track! Your current sidebar plan delivers ${fmtDollar(res.currentAtTarget.realMo)}/mo at Age ${targetAge} (+${fmtDollar(diff)}/mo surplus).`;
+      } else {
+        $('goal-status-title').textContent = `Current plan projects ${fmtDollar(res.currentAtTarget.realMo)}/mo at Age ${targetAge} (${fmtDollar(Math.abs(diff))}/mo short of ${fmtDollar(targetMo)}/mo).`;
+      }
+      const lowMoTxt = res.currentAtTargetLow ? fmtDollar(res.currentAtTargetLow.realMo) + '/mo' : '—';
+      $('goal-status-detail').textContent = `At -${bandLbl} conservative return, your current plan delivers ${lowMoTxt} at Age ${targetAge}. See exact recipes below to hit ${fmtDollar(targetMo)}/mo cleanly.`;
+    }
+
+    $('goal-earliest-val').textContent = fmtEarliestAge(res.earliestBase);
+    $('goal-earliest-low').textContent = `-${bandLbl} Return: ${fmtEarliestAge(res.earliestLow)}`;
+
+    // Side-by-side recipe cards
+    renderRecipeCard('base', res.baseSol, res.meta.realReturnBase, res.meta.nomReturnBase, targetMo, targetAge, 'btn-apply-base');
+    renderRecipeCard('low', res.lowSol, res.meta.realReturnLow, res.meta.nomReturnLow, targetMo, targetAge, 'btn-apply-low');
+
+    // Age comparison matrix
+    $('goal-matrix-sub').textContent = `Minimum savings waterfall needed to generate ${fmtDollar(targetMo)}/mo (${fmtCompact(res.requiredRealNW)} Today's $ at ${fmtPctLabel(res.swr)} SWR) at each age`;
+    $('tbody-goal-matrix').innerHTML = res.matrix.map(row => {
+      const isSelected = row.age === targetAge;
+      const cls = isSelected ? 'row-age-60' : (row.age === 65 ? 'row-age-65' : '');
+      return `<tr class="${cls}">
+        <td><strong>Age ${row.age}</strong></td>
+        <td>${fmtDollar(row.base.compOnlyMo)}/mo</td>
+        <td><strong>${fmtCompactRecipe(row.base, bcLbl)}</strong></td>
+        <td>${fmtPct1(row.base.avgEmpPct)}</td>
+        <td>${fmtCompactRecipe(row.low, bcLbl)}</td>
+        <td><button type="button" class="btn btn-sm goal-pick-age" data-pick-age="${row.age}" ${isSelected ? 'disabled style="opacity:.45"' : ''}>${isSelected ? 'Selected' : 'Select'}</button></td>
+      </tr>`;
+    }).join('');
+
+    $('tbody-goal-matrix').querySelectorAll('.goal-pick-age').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const a = Number(btn.dataset.pickAge);
+        state.goalAge = a;
+        $('in-goalAge').value = a;
+        $('sl-goalAge').value = Math.min(67, Math.max(45, a));
+        saveState();
+        renderGoalSolver();
+      });
+    });
+  }
+
+  function applyRecipe(sol, btnEl) {
+    if (!sol || sol.stage === 'passed' || sol.stage === 'unreachable') return;
+    state.inputs.emp401kMode = String(sol.emp401kMode);
+    state.inputs.iraMode = String(sol.iraMode);
+    state.inputs.brokeragePct = Number(sol.brokeragePct) || 0;
+    syncDomFromState();
+    recalculate();
+    if (btnEl) {
+      const orig = btnEl.dataset.origLabel || btnEl.textContent;
+      btnEl.dataset.origLabel = orig;
+      btnEl.textContent = 'Applied ✓';
+      setTimeout(() => { btnEl.textContent = orig; }, 1800);
+    }
+  }
+
+  /* ---- Tab 2: Year-by-Year Ledger (capped at Age 67 + inline Balance & Contribution overrides) ---- */
+  const BAL_TO_START_KEY = {
+    trad401k: 'balTrad401k',
+    roth401k: 'balRoth401k',
+    ira: 'balIRA',
+    brokerage: 'balBrokerage',
+    mbcbp: 'balMBCBP'
+  };
+
+  function countNestedOverrides(map) {
+    let n = 0;
+    if (!map || typeof map !== 'object') return 0;
+    for (const yr of Object.keys(map)) {
+      const row = map[yr];
+      if (row && typeof row === 'object') {
+        n += Object.keys(row).filter(k => row[k] !== undefined && row[k] !== '').length;
+      }
+    }
+    return n;
+  }
+
+  function renderEditableCell(kind, yr, idx, field, numVal, ovMap) {
+    const ovRow = ovMap && ovMap[String(yr)];
+    const hasOv = idx > 0 && ovRow && ovRow[field] !== undefined && ovRow[field] !== '';
+    const ovRaw = hasOv ? ovRow[field] : null;
+    const isDelta = hasOv && typeof ovRaw === 'string' && /^[+-]/.test(ovRaw.trim());
+    const dispVal = fmtDollar(numVal);
+    const editVal = hasOv ? String(ovRaw) : String(Math.round(numVal || 0));
+    const deltaSign = isDelta ? (ovRaw.trim().startsWith('-') ? '−' : '+') : '';
+    const tipTxt = isDelta
+      ? `Manual adjustment (${deltaSign}${fmtDollar(Math.abs(Number(ovRaw)))}). Click to edit or clear to restore auto.`
+      : (hasOv
+        ? 'Manual override. Click to edit or clear cell to restore auto-calculation.'
+        : (kind === 'bal'
+          ? 'Click to override balance (or type +250000 for an expected inheritance/windfall).'
+          : 'Click to override this year\'s contribution.'));
+    const cls = `ledger-num-input${hasOv ? ' is-overridden' : ''}`;
+    return `<td><input type="text" inputmode="numeric" class="${cls}" data-kind="${kind}" data-yr="${yr}" data-idx="${idx}" data-field="${field}" data-disp="${dispVal}" data-edit="${editVal}" value="${dispVal}" title="${tipTxt}" aria-label="${field} ${yr}" /></td>`;
+  }
+
+  function commitLedgerInput(inp) {
+    const raw = inp.value.trim();
+    const orig = inp.dataset.origVal;
+    if (raw === orig) {
+      inp.value = inp.dataset.disp;
+      return;
+    }
+    const kind = inp.dataset.kind;
+    const yr = String(inp.dataset.yr);
+    const idx = Number(inp.dataset.idx);
+    const field = inp.dataset.field;
+    const cleaned = raw.replace(/[$,\s]/g, '');
+
+    if (kind === 'bal') {
+      if (idx === 0) {
+        // Year 0 starting balance maps directly to sidebar Current Balances
+        const startKey = BAL_TO_START_KEY[field];
+        if (!startKey) { inp.value = inp.dataset.disp; return; }
+        let nextVal;
+        if (cleaned === '') {
+          nextVal = 0;
+        } else if (/^[+-]\d+(\.\d+)?$/.test(cleaned)) {
+          nextVal = Math.max(0, (Number(state.inputs[startKey]) || 0) + Number(cleaned));
+        } else {
+          const parsed = Number(cleaned);
+          if (!Number.isFinite(parsed) || parsed < 0) { inp.value = inp.dataset.disp; return; }
+          nextVal = parsed;
+        }
+        state.inputs[startKey] = Math.round(nextVal);
+        syncDomFromState();
+        recalculate();
+        return;
+      }
+
+      if (!state.inputs.balanceOverrides) state.inputs.balanceOverrides = {};
+      if (cleaned === '') {
+        if (state.inputs.balanceOverrides[yr]) {
+          delete state.inputs.balanceOverrides[yr][field];
+          if (Object.keys(state.inputs.balanceOverrides[yr]).length === 0) {
+            delete state.inputs.balanceOverrides[yr];
+          }
+        }
+        recalculate();
+        return;
+      }
+
+      if (/^[+-]\d+(\.\d+)?$/.test(cleaned)) {
+        const sign = cleaned[0];
+        const mag = Math.round(Math.abs(Number(cleaned)));
+        if (!state.inputs.balanceOverrides[yr]) state.inputs.balanceOverrides[yr] = {};
+        state.inputs.balanceOverrides[yr][field] = sign + String(mag);
+        recalculate();
+        return;
+      }
+
+      const parsed = Number(cleaned);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        inp.value = inp.dataset.disp;
+        return;
+      }
+      if (!state.inputs.balanceOverrides[yr]) state.inputs.balanceOverrides[yr] = {};
+      state.inputs.balanceOverrides[yr][field] = Math.round(parsed);
+      recalculate();
+      return;
+    }
+
+    if (kind === 'contrib') {
+      if (!state.inputs.contribOverrides) state.inputs.contribOverrides = {};
+      if (cleaned === '') {
+        if (state.inputs.contribOverrides[yr]) {
+          delete state.inputs.contribOverrides[yr][field];
+          if (Object.keys(state.inputs.contribOverrides[yr]).length === 0) {
+            delete state.inputs.contribOverrides[yr];
+          }
+        }
+        recalculate();
+        return;
+      }
+      let nextVal;
+      if (/^[+-]\d+(\.\d+)?$/.test(cleaned)) {
+        const baseVal = Number(inp.dataset.edit) || 0;
+        nextVal = Math.max(0, baseVal + Number(cleaned));
+      } else {
+        const parsed = Number(cleaned);
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          inp.value = inp.dataset.disp;
+          return;
+        }
+        nextVal = parsed;
+      }
+      if (!state.inputs.contribOverrides[yr]) state.inputs.contribOverrides[yr] = {};
+      state.inputs.contribOverrides[yr][field] = Math.round(nextVal);
+      recalculate();
+    }
+  }
+
+  function wireLedgerInputs(tbody) {
+    tbody.querySelectorAll('.ledger-num-input').forEach(inp => {
+      inp.addEventListener('focus', () => {
+        inp.dataset.origVal = inp.dataset.edit;
+        inp.value = inp.dataset.edit;
+        inp.select();
+      });
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          inp.blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          inp.value = inp.dataset.origVal;
+          inp.blur();
+        }
+      });
+      inp.addEventListener('blur', () => commitLedgerInput(inp));
+    });
+  }
+
+  function renderLedger(m) {
+    const mode = state.activeLedger;
+    const thead = $('ledger-thead');
+    const tbody = $('ledger-tbody');
+    const hintEl = $('ledger-hint');
+    const clearBtn = $('btn-clear-overrides');
+    const seats = window.PilotData.SEAT_LIST;
+    const displayRows = m.rows.filter(r => r.age <= 67);
+
+    const balCount = countNestedOverrides(state.inputs.balanceOverrides);
+    const contribCount = countNestedOverrides(state.inputs.contribOverrides);
+    const seatCount = Object.keys(state.inputs.seatOverrides || {}).length;
+
+    if (mode === 'balances') {
+      clearBtn.style.display = balCount > 0 ? 'inline-flex' : 'none';
+      clearBtn.textContent = `Clear Balance Overrides (${balCount})`;
+      hintEl.textContent = 'Tip: Click any balance cell to enter a custom value—or type +250000 to add an expected inheritance/windfall. Clear a cell to restore auto-calculation. Shown through Age 67.';
+    } else if (mode === 'contributions') {
+      clearBtn.style.display = contribCount > 0 ? 'inline-flex' : 'none';
+      clearBtn.textContent = `Clear Contrib Overrides (${contribCount})`;
+      hintEl.textContent = 'Tip: Click any contribution cell to set a custom annual dollar amount (e.g., lower early-career contributions). Clear a cell to restore auto-calculation. Shown through Age 67.';
+    } else if (mode === 'income') {
+      clearBtn.style.display = seatCount > 0 ? 'inline-flex' : 'none';
+      clearBtn.textContent = `Clear Seat Overrides (${seatCount})`;
+      hintEl.textContent = 'Tip: Change any row\'s Position dropdown to override a single year\'s aircraft seat without altering your sidebar milestones. Shown through Age 67.';
+    } else {
+      clearBtn.style.display = 'none';
+      hintEl.textContent = 'Annual IRS limits automatically index by your Inflation Rate and floor to statutory IRS increments. Shown through Age 67.';
+    }
+
+    if (!displayRows.length) {
+      thead.innerHTML = '<tr><th>Year-by-Year Schedule</th></tr>';
+      tbody.innerHTML = '<tr><td style="text-align:center;color:var(--text-muted);padding:18px">Current age is already above Age 67.</td></tr>';
+      return;
+    }
+
+    if (mode === 'balances') {
+      thead.innerHTML = `<tr>
+        <th>Age</th><th>Year</th><th>Total Net Worth</th><th>Today's $</th>
+        <th>Traditional 401(k)</th><th>Roth 401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th><th>Cum. Saved</th>
+      </tr>`;
+      const ovMap = state.inputs.balanceOverrides || {};
+      tbody.innerHTML = displayRows.map(r => {
+        const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
+        return `<tr class="${cls}">
+          <td>${r.age}</td><td>${r.year}</td>
+          <td><strong>${fmtDollar(r.bal.totalNW)}</strong></td>
+          <td>${fmtDollar(r.bal.realNW)}</td>
+          ${renderEditableCell('bal', r.year, r.idx, 'trad401k', r.bal.trad401k, ovMap)}
+          ${renderEditableCell('bal', r.year, r.idx, 'roth401k', r.bal.roth401k, ovMap)}
+          ${renderEditableCell('bal', r.year, r.idx, 'ira', r.bal.ira, ovMap)}
+          ${renderEditableCell('bal', r.year, r.idx, 'brokerage', r.bal.brokerage, ovMap)}
+          ${renderEditableCell('bal', r.year, r.idx, 'mbcbp', r.bal.mbcbp, ovMap)}
+          <td>${fmtDollar(r.bal.cumSaved)}</td>
+        </tr>`;
+      }).join('');
+      wireLedgerInputs(tbody);
+    } else if (mode === 'contributions') {
+      thead.innerHTML = `<tr>
+        <th>Age</th><th>Year</th><th>IRA</th><th>Employee 401(k)</th>
+        <th>Company Trad</th><th>Company Roth</th><th>MBCBP Spill</th><th>Brokerage</th><th>Total Saved</th><th>Emp %</th>
+      </tr>`;
+      const ovMap = state.inputs.contribOverrides || {};
+      tbody.innerHTML = displayRows.map(r => {
+        const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
+        return `<tr class="${cls}">
+          <td>${r.age}</td><td>${r.year}</td>
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'ira', r.contrib.ira, ovMap)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'emp401k', r.contrib.emp401k, ovMap)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coTrad', r.contrib.coTrad, ovMap)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coRoth', r.contrib.coRoth, ovMap)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap)}
+          <td><strong>${fmtDollar(r.contrib.total)}</strong></td>
+          <td>${fmtPct1(r.contrib.empPct)}</td>
+        </tr>`;
+      }).join('');
+      wireLedgerInputs(tbody);
+    } else if (mode === 'income') {
+      thead.innerHTML = `<tr>
+        <th>Age</th><th>Year</th><th>Longevity</th><th>Position</th>
+        <th>Pay Rate</th><th>Monthly Pay</th><th>Annual Pay (w/ PS)</th><th>Annual (Today's $)</th><th>Cum. Earnings</th>
+      </tr>`;
+      tbody.innerHTML = displayRows.map(r => {
+        const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
+        const isOverridden = !!(state.inputs.seatOverrides && state.inputs.seatOverrides[String(r.year)]);
+        return `<tr class="${cls}">
+          <td>${r.age}</td><td>${r.year}</td><td>Yr ${r.longevity}</td>
+          <td>
+            <select class="ledger-seat-select" data-yr="${r.year}" style="${isOverridden ? 'border-color:var(--amber)' : ''}">
+              ${seats.map(s => `<option value="${s}" ${s === r.seat ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </td>
+          <td>$${r.payRate.toFixed(2)}</td>
+          <td>${fmtDollar(r.monthlyPay)}</td>
+          <td><strong>${fmtDollar(r.annualPay)}</strong></td>
+          <td>${fmtDollar(r.annualPayReal)}</td>
+          <td>${fmtDollar(r.cumEarnings)}</td>
+        </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('.ledger-seat-select').forEach(sel => {
+        sel.addEventListener('change', e => {
+          const yr = e.target.dataset.yr;
+          if (!state.inputs.seatOverrides) state.inputs.seatOverrides = {};
+          state.inputs.seatOverrides[yr] = e.target.value;
+          recalculate();
+        });
+      });
+    } else if (mode === 'limits') {
+      thead.innerHTML = `<tr>
+        <th>Age</th><th>Year</th><th>IRA Limit</th><th>415(c) Limit</th>
+        <th>402(g) Limit</th><th>50+ Catch-Up</th><th>60–63 Extra</th><th>IRA 50+</th><th>401(a)(17) Cap</th><th>Co. Roth Cap</th>
+      </tr>`;
+      tbody.innerHTML = displayRows.map(r => {
+        const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
+        const rothCapTxt = m.meta.coRothMode === 'never'
+          ? 'Never ($0)'
+          : (m.meta.coRothMode === 'always' || r.limits.rothCap >= 5e8 ? 'Always (All)' : fmtDollar(r.limits.rothCap));
+        return `<tr class="${cls}">
+          <td>${r.age}</td><td>${r.year}</td>
+          <td>${fmtDollar(r.limits.ira)}</td>
+          <td>${fmtDollar(r.limits.c415)}</td>
+          <td>${fmtDollar(r.limits.c402g)}</td>
+          <td>${fmtDollar(r.limits.c50)}</td>
+          <td>${fmtDollar(r.limits.c6063)}</td>
+          <td>${fmtDollar(r.limits.ira50)}</td>
+          <td>${fmtDollar(r.limits.c401a17)}</td>
+          <td>${rothCapTxt}</td>
+        </tr>`;
+      }).join('');
+    }
+  }
+
+  /* ---- Tab 3: Stacked Multi-Year PayScale Editor ---- */
+  function renderPayScaleTab(m) {
+    const latest = m.meta.latestContractYear;
+    $('ps-meta').textContent = `Latest Contract Year: ${latest} · Post-contract COLA (${fmtPctLabel(m.meta.cola)}) begins 2 years later (${latest + 2})`;
+    $('in-new-ps-year').value = latest + 1;
+
+    const yearsSet = new Set(state.payscales.map(r => r.year));
+    const canDeleteYear = yearsSet.size > 1;
+
+    $('tbody-payscale').innerHTML = state.payscales.map((row, rIdx) => {
+      const isFirstOfYr = rIdx === 0 || state.payscales[rIdx - 1].year !== row.year;
+      const cells = row.rates.map((rate, cIdx) =>
+        `<td><input type="number" class="ps-rate-input" data-r="${rIdx}" data-c="${cIdx}" value="${rate.toFixed(2)}" step="0.50" min="0" /></td>`
+      ).join('');
+      const delBtn = (isFirstOfYr && canDeleteYear)
+        ? `<button type="button" class="icon-btn ps-del-yr" data-yr="${row.year}" title="Delete all ${row.year} rows">×</button>`
+        : '';
+      return `<tr ${isFirstOfYr && rIdx > 0 ? 'style="border-top:2px solid var(--border-strong)"' : ''}>
+        <td><strong>${row.year}</strong></td>
+        <td><strong>${row.seat}</strong></td>
+        ${cells}
+        <td>${delBtn}</td>
+      </tr>`;
+    }).join('');
+
+    $('tbody-payscale').querySelectorAll('.ps-rate-input').forEach(inp => {
+      inp.addEventListener('change', e => {
+        const r = Number(e.target.dataset.r);
+        const c = Number(e.target.dataset.c);
+        const val = parseFloat(e.target.value);
+        if (Number.isFinite(val) && val >= 0) {
+          state.payscales[r].rates[c] = val;
+          recalculate();
+        }
+      });
+    });
+
+    $('tbody-payscale').querySelectorAll('.ps-del-yr').forEach(btn => {
+      btn.addEventListener('click', e => {
+        const yr = Number(e.target.dataset.yr);
+        state.payscales = state.payscales.filter(r => Number(r.year) !== yr);
+        recalculate();
+      });
+    });
+  }
+
+  /* ---- Export CSV & JSON Backup ---- */
+  function exportCSV() {
+    if (!lastModel) return;
+    const bandTag = fmtPctLabel(lastModel.meta.sensBand).replace('%', 'Pct');
+    const headers = [
+      'Age', 'Year', 'Longevity', 'Seat', 'PayRate', 'AnnualPay', 'AnnualPay_Todays$',
+      'IRA_Contrib', 'Emp401k_Contrib', 'CoTrad_Contrib', 'CoRoth_Contrib', 'MBCBP_Spill', 'Brok_Contrib', 'TotalSaved',
+      'TotalNW', 'TotalNW_Todays$', 'Trad401k_Bal', 'Roth401k_Bal', 'IRA_Bal', 'Brokerage_Bal', 'MBCBP_Bal',
+      `NW_Minus${bandTag}`, `NW_Plus${bandTag}`
+    ];
+    const lines = [headers.join(',')];
+    const rowsToExport = lastModel.rows.filter(r => r.age <= 67);
+    const list = rowsToExport.length ? rowsToExport : lastModel.rows;
+    for (const r of list) {
+      lines.push([
+        r.age, r.year, r.longevity, `"${r.seat}"`, r.payRate.toFixed(2), r.annualPay.toFixed(2), r.annualPayReal.toFixed(2),
+        r.contrib.ira.toFixed(2), r.contrib.emp401k.toFixed(2), r.contrib.coTrad.toFixed(2), r.contrib.coRoth.toFixed(2),
+        r.contrib.mbcbp.toFixed(2), r.contrib.brokerage.toFixed(2), r.contrib.total.toFixed(2),
+        r.bal.totalNW.toFixed(2), r.bal.realNW.toFixed(2), r.bal.trad401k.toFixed(2), r.bal.roth401k.toFixed(2),
+        r.bal.ira.toFixed(2), r.bal.brokerage.toFixed(2), r.bal.mbcbp.toFixed(2),
+        r.bal.totalNWLow.toFixed(2), r.bal.totalNWHigh.toFixed(2)
+      ].join(','));
+    }
+    downloadFile('Airlines_Retirement_Model_v27.csv', lines.join('\n'), 'text/csv');
+  }
+
+  function exportOverviewScreenshot(btnEl) {
+    if (!lastModel || !window.PilotCharts || !window.PilotCharts.exportOverviewPNG) return;
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    window.PilotCharts.exportOverviewPNG(lastModel, {
+      inputs: state.inputs,
+      heroAge: state.heroAge,
+      useReal: state.chartMode === 'real',
+      showBands: state.showBands,
+      isDark,
+      monthNames: window.PilotData.MONTH_NAMES
+    }, () => {
+      if (btnEl) {
+        const orig = btnEl.dataset.origLabel || btnEl.textContent;
+        btnEl.dataset.origLabel = orig;
+        btnEl.textContent = 'Saved PNG ✓';
+        setTimeout(() => { btnEl.textContent = orig; }, 1800);
+      }
+    });
+  }
+
+  function exportGoalSolverScreenshot(btnEl) {
+    if (!window.PilotCharts || !window.PilotCharts.exportGoalSolverPNG) return;
+    const targetMo = Math.max(500, Number(state.goalMonthly) || 15000);
+    const targetAge = Math.max(25, Math.min(85, Math.round(Number(state.goalAge) || 60)));
+    const goalRes = lastGoalResult || window.PilotEngine.solveRetirementGoal(state.inputs, state.payscales, targetMo, targetAge);
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    window.PilotCharts.exportGoalSolverPNG(goalRes, {
+      inputs: state.inputs,
+      currentNW: lastModel ? lastModel.currently.nw : 0,
+      isDark
+    }, () => {
+      if (btnEl) {
+        const orig = btnEl.dataset.origLabel || btnEl.textContent;
+        btnEl.dataset.origLabel = orig;
+        btnEl.textContent = 'Saved PNG ✓';
+        setTimeout(() => { btnEl.textContent = orig; }, 1800);
+      }
+    });
+  }
+
+  function downloadJSON() {
+    const payload = JSON.stringify({ version: '27.0', inputs: state.inputs, payscales: state.payscales }, null, 2);
+    downloadFile('pilot-retirement-backup-v27.json', payload, 'application/json');
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  /* ---- Wire Events ---- */
+  function bindEvents() {
+    for (const [id, key, slId] of PCT_FIELDS) {
+      $(id).addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) {
+          state.inputs[key] = v / 100;
+          if (slId && $(slId)) $(slId).value = v;
+          recalculate();
+        }
+      });
+      if (slId && $(slId)) {
+        $(slId).addEventListener('input', e => {
+          const v = parseFloat(e.target.value);
+          state.inputs[key] = v / 100;
+          $(id).value = v;
+          recalculate();
+        });
+      }
+    }
+
+    for (const [id, key, slId] of NUM_FIELDS) {
+      $(id).addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) {
+          state.inputs[key] = v;
+          if (slId && $(slId)) $(slId).value = v;
+          recalculate();
+        }
+      });
+      if (slId && $(slId)) {
+        $(slId).addEventListener('input', e => {
+          const v = parseFloat(e.target.value);
+          state.inputs[key] = v;
+          $(id).value = v;
+          recalculate();
+        });
+      }
+    }
+
+    $('in-currentMonth').addEventListener('change', e => { state.inputs.currentMonth = Number(e.target.value); recalculate(); });
+    $('in-hireMonth').addEventListener('change', e => { state.inputs.hireMonth = Number(e.target.value); recalculate(); });
+    $('in-birthMonth').addEventListener('change', e => { state.inputs.birthMonth = Number(e.target.value); recalculate(); });
+    $('in-profitSharing').addEventListener('change', e => { state.inputs.profitSharing = Number(e.target.value); recalculate(); });
+    $('in-empContribType').addEventListener('change', e => { state.inputs.empContribType = e.target.value; recalculate(); });
+    $('in-catchup50').addEventListener('change', e => { state.inputs.catchup50 = e.target.value === 'Yes'; recalculate(); });
+    $('in-emp401kMode').addEventListener('change', e => {
+      state.inputs.emp401kMode = e.target.value;
+      Array.from(e.target.querySelectorAll('option[data-custom="1"]')).forEach(o => { if (o.value !== e.target.value) o.remove(); });
+      recalculate();
+    });
+    $('in-iraMode').addEventListener('change', e => {
+      state.inputs.iraMode = e.target.value;
+      Array.from(e.target.querySelectorAll('option[data-custom="1"]')).forEach(o => { if (o.value !== e.target.value) o.remove(); });
+      recalculate();
+    });
+    $('in-coRothMode').addEventListener('change', e => {
+      state.inputs.coRothMode = e.target.value;
+      $('wrap-coRothCap').style.display = state.inputs.coRothMode === 'under_cap' ? '' : 'none';
+      recalculate();
+    });
+    document.querySelectorAll('[data-roth-cap]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cap = Number(btn.dataset.rothCap);
+        state.inputs.coRothMode = 'under_cap';
+        state.inputs.coRothCap = cap;
+        $('in-coRothMode').value = 'under_cap';
+        $('in-coRothCap').value = cap;
+        $('wrap-coRothCap').style.display = '';
+        recalculate();
+      });
+    });
+
+    // Goal Solver inputs, sliders, presets, and Apply buttons
+    $('in-goalMonthly').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v) && v >= 500) {
+        state.goalMonthly = v;
+        $('sl-goalMonthly').value = Math.min(50000, Math.max(3000, v));
+        saveState();
+        renderGoalSolver();
+      }
+    });
+    $('sl-goalMonthly').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      state.goalMonthly = v;
+      $('in-goalMonthly').value = v;
+      saveState();
+      renderGoalSolver();
+    });
+    $('in-goalAge').addEventListener('input', e => {
+      const v = parseInt(e.target.value, 10);
+      if (Number.isFinite(v) && v >= 25 && v <= 85) {
+        state.goalAge = v;
+        $('sl-goalAge').value = Math.min(67, Math.max(45, v));
+        saveState();
+        renderGoalSolver();
+      }
+    });
+    $('sl-goalAge').addEventListener('input', e => {
+      const v = parseInt(e.target.value, 10);
+      state.goalAge = v;
+      $('in-goalAge').value = v;
+      saveState();
+      renderGoalSolver();
+    });
+    document.querySelectorAll('[data-goal-mo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = Number(btn.dataset.goalMo);
+        state.goalMonthly = v;
+        $('in-goalMonthly').value = v;
+        $('sl-goalMonthly').value = v;
+        saveState();
+        renderGoalSolver();
+      });
+    });
+    document.querySelectorAll('[data-goal-age]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = Number(btn.dataset.goalAge);
+        state.goalAge = v;
+        $('in-goalAge').value = v;
+        $('sl-goalAge').value = v;
+        saveState();
+        renderGoalSolver();
+      });
+    });
+    $('btn-apply-base').addEventListener('click', () => {
+      if (lastGoalResult) applyRecipe(lastGoalResult.baseSol, $('btn-apply-base'));
+    });
+    $('btn-apply-low').addEventListener('click', () => {
+      if (lastGoalResult) applyRecipe(lastGoalResult.lowSol, $('btn-apply-low'));
+    });
+
+    $('btn-ira-married').addEventListener('click', () => { state.inputs.irsIRA = 15000; $('in-irsIRA').value = 15000; recalculate(); });
+    $('btn-ira-single').addEventListener('click', () => { state.inputs.irsIRA = 7500; $('in-irsIRA').value = 7500; recalculate(); });
+
+    $('btn-add-seat').addEventListener('click', () => {
+      const ms = state.inputs.seatMilestones;
+      const last = ms[ms.length - 1] || { year: state.inputs.currentYear, seat: 'NB FO' };
+      const nextSeatIdx = Math.min(window.PilotData.SEAT_LIST.length - 1, window.PilotData.SEAT_LIST.indexOf(last.seat) + 1);
+      ms.push({ year: Number(last.year) + 4, seat: window.PilotData.SEAT_LIST[nextSeatIdx] });
+      renderSeatMilestones();
+      recalculate();
+    });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + state.activeTab));
+        $('hero-age-bar').style.display = state.activeTab === 'overview' ? 'inline-flex' : 'none';
+        if (lastModel) {
+          if (state.activeTab === 'overview') renderWealthChartOnly();
+          if (state.activeTab === 'goal') renderGoalSolver();
+          if (state.activeTab === 'ledger') renderLedger(lastModel);
+          if (state.activeTab === 'payscale') renderPayScaleTab(lastModel);
+        }
+      });
+    });
+
+    // Hero KPI focus age
+    document.querySelectorAll('[data-hero-age]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.heroAge = Number(btn.dataset.heroAge);
+        document.querySelectorAll('[data-hero-age]').forEach(b => b.classList.toggle('active', b === btn));
+        recalculate();
+      });
+    });
+
+    // Chart mode, sensitivity band & cone toggle
+    document.querySelectorAll('[data-sens-band]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.inputs.sensitivityBand = Number(btn.dataset.sensBand);
+        document.querySelectorAll('[data-sens-band]').forEach(b => b.classList.toggle('active', b === btn));
+        recalculate();
+      });
+    });
+    document.querySelectorAll('[data-chart-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.chartMode = btn.dataset.chartMode;
+        document.querySelectorAll('[data-chart-mode]').forEach(b => b.classList.toggle('active', b === btn));
+        recalculate();
+      });
+    });
+    $('chk-show-bands').addEventListener('change', e => {
+      state.showBands = e.target.checked;
+      recalculate();
+    });
+
+    // Ledger subnav
+    document.querySelectorAll('[data-ledger]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeLedger = btn.dataset.ledger;
+        document.querySelectorAll('[data-ledger]').forEach(b => b.classList.toggle('active', b === btn));
+        if (lastModel) renderLedger(lastModel);
+      });
+    });
+    $('btn-clear-overrides').addEventListener('click', () => {
+      if (state.activeLedger === 'balances') state.inputs.balanceOverrides = {};
+      else if (state.activeLedger === 'contributions') state.inputs.contribOverrides = {};
+      else if (state.activeLedger === 'income') state.inputs.seatOverrides = {};
+      recalculate();
+    });
+
+    // PayScale add contract year & reset
+    $('btn-add-ps-year').addEventListener('click', () => {
+      const newYr = parseInt($('in-new-ps-year').value, 10);
+      const raisePct = parseFloat($('in-new-ps-raise').value) || 0;
+      if (!Number.isFinite(newYr)) return;
+      if (state.payscales.some(r => Number(r.year) === newYr)) {
+        alert(`Year ${newYr} already exists in PayScale. Edit its rates directly or pick another year.`);
+        return;
+      }
+      const latestYr = window.PilotEngine.getLatestContractYear(state.payscales);
+      const baseRows = state.payscales.filter(r => Number(r.year) === latestYr);
+      const mult = 1 + raisePct / 100;
+      for (const r of baseRows) {
+        state.payscales.push({
+          year: newYr,
+          seat: r.seat,
+          rates: r.rates.map(x => +(x * mult).toFixed(2))
+        });
+      }
+      state.payscales.sort((a, b) => a.year - b.year);
+      recalculate();
+    });
+    $('btn-reset-ps').addEventListener('click', () => {
+      state.payscales = window.PilotData.clonePayScales();
+      recalculate();
+    });
+
+    // Header actions
+    $('btn-export-png').addEventListener('click', () => {
+      if (state.activeTab === 'goal') exportGoalSolverScreenshot($('btn-export-png'));
+      else exportOverviewScreenshot($('btn-export-png'));
+    });
+    $('btn-overview-png').addEventListener('click', () => exportOverviewScreenshot($('btn-overview-png')));
+    $('btn-goal-png').addEventListener('click', () => exportGoalSolverScreenshot($('btn-goal-png')));
+    $('btn-export-csv').addEventListener('click', exportCSV);
+    $('btn-ledger-csv').addEventListener('click', exportCSV);
+    $('btn-download-json').addEventListener('click', downloadJSON);
+    $('btn-backup').addEventListener('click', () => {
+      document.querySelector('.tab-btn[data-tab="rules"]').click();
+    });
+    $('in-import-json').addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (parsed.inputs) state.inputs = migrateLegacyInputs(parsed.inputs, window.PilotData.getLiveDefaults());
+          if (Array.isArray(parsed.payscales) && parsed.payscales.length) state.payscales = parsed.payscales;
+          syncDomFromState();
+          recalculate();
+        } catch (err) {
+          alert('Could not read backup JSON file.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    $('btn-reset').addEventListener('click', () => {
+      if (!confirm('Reset all inputs, seat progression, and PayScale to defaults?')) return;
+      state.inputs = window.PilotData.getLiveDefaults();
+      state.payscales = window.PilotData.clonePayScales();
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      syncDomFromState();
+      recalculate({ skipSave: true });
+    });
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (state.activeTab === 'overview') renderWealthChartOnly();
+      }, 90);
+    });
+
+    $('btn-theme').addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (isDark) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem(THEME_KEY, 'light');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem(THEME_KEY, 'dark');
+      }
+      updateThemeIcon();
+    });
+  }
+
+  /* ---- Floating Help Note Popovers ---- */
+  function bindHelpPopovers() {
+    const pop = $('help-popover');
+    if (!pop) return;
+    let activeDot = null;
+
+    function showPop(dot) {
+      const tip = dot.getAttribute('data-tip');
+      if (!tip) return;
+      activeDot = dot;
+      pop.textContent = tip;
+      pop.classList.add('visible');
+      pop.setAttribute('aria-hidden', 'false');
+
+      const r = dot.getBoundingClientRect();
+      const pw = pop.offsetWidth || 260;
+      const ph = pop.offsetHeight || 60;
+      const margin = 10;
+
+      let left = r.left + r.width / 2 - pw / 2;
+      left = Math.max(margin, Math.min(window.innerWidth - pw - margin, left));
+
+      let top = r.top - ph - 9;
+      if (top < margin) top = r.bottom + 9;
+      top = Math.max(margin, Math.min(window.innerHeight - ph - margin, top));
+
+      pop.style.left = Math.round(left) + 'px';
+      pop.style.top = Math.round(top) + 'px';
+    }
+
+    function hidePop() {
+      activeDot = null;
+      pop.classList.remove('visible');
+      pop.setAttribute('aria-hidden', 'true');
+    }
+
+    document.addEventListener('mouseover', e => {
+      const dot = e.target.closest && e.target.closest('.help-dot[data-tip]');
+      if (dot) showPop(dot);
+    });
+    document.addEventListener('mouseout', e => {
+      const dot = e.target.closest && e.target.closest('.help-dot[data-tip]');
+      if (dot && dot === activeDot) hidePop();
+    });
+    document.addEventListener('focusin', e => {
+      const dot = e.target.closest && e.target.closest('.help-dot[data-tip]');
+      if (dot) showPop(dot);
+    });
+    document.addEventListener('focusout', e => {
+      const dot = e.target.closest && e.target.closest('.help-dot[data-tip]');
+      if (dot && dot === activeDot) hidePop();
+    });
+    document.addEventListener('click', e => {
+      const dot = e.target.closest && e.target.closest('.help-dot[data-tip]');
+      if (dot) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (activeDot === dot && pop.classList.contains('visible')) hidePop();
+        else showPop(dot);
+      } else if (activeDot) {
+        hidePop();
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && activeDot) hidePop();
+    });
+    window.addEventListener('scroll', () => { if (activeDot) hidePop(); }, true);
+  }
+
+  /* ---- Boot ---- */
+  document.addEventListener('DOMContentLoaded', () => {
+    populateDropdowns();
+    loadState();
+    syncDomFromState();
+    bindEvents();
+    bindHelpPopovers();
+    recalculate({ skipSave: true });
+  });
+})();
