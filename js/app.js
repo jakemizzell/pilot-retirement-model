@@ -19,10 +19,15 @@
     activeLedger: 'balances',
     psYearFilter: 'all',   // 'all' | '2026' | '2027' | ...
     psRoleFilter: 'all',   // 'all' | 'FO' | 'CA'
-    stressScenario: 'gfc_2008',
+    stressScenario: 'linear_only',
     stressTiming: 'pre_retire',
     stressAlloc: 1.0,
-    stressAvShock: 'none',
+    stressAvShock: 'medical',
+    stressFurloughYrs: 2,
+    stressStagnateYrs: 5,
+    stressShockStartAge: '',
+    stressMedStartAge: 60,
+    stressMedEndAge: '',
     stressTargetAge: 65,
     stressHistYear: 1966,
     stressShowBand: true
@@ -308,19 +313,46 @@
     selectEl.value = strVal;
   }
 
+  function escapeHtmlAttr(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function parseSeatRole(seat) {
+    const s = String(seat || '').trim();
+    const m = s.match(/^(.*)\s+(FO|CA)$/);
+    if (m) return { aircraft: m[1], role: m[2] };
+    return { aircraft: s, role: '' };
+  }
+
+  function getActiveSeatList() {
+    const seen = new Set();
+    const list = [];
+    for (const r of (state.payscales || [])) {
+      if (r && r.seat && !seen.has(r.seat)) {
+        seen.add(r.seat);
+        list.push(r.seat);
+      }
+    }
+    return list.length ? list : (window.PilotData.SEAT_LIST || []);
+  }
+
   function buildSeatOptionsHtml(selectedSeat) {
-    const seats = window.PilotData.SEAT_LIST || [];
+    const seats = getActiveSeatList();
     const norm = window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(selectedSeat) : selectedSeat;
     const foSeats = seats.filter(s => s.endsWith(' FO'));
     const caSeats = seats.filter(s => s.endsWith(' CA'));
     const otherSeats = seats.filter(s => !s.endsWith(' FO') && !s.endsWith(' CA'));
-    const optHtml = s => `<option value="${s}" ${s === norm ? 'selected' : ''}>${s}</option>`;
+    const optHtml = s => `<option value="${escapeHtmlAttr(s)}" ${s === norm ? 'selected' : ''}>${escapeHtmlAttr(s)}</option>`;
     let html = '';
     if (norm && !seats.includes(norm)) {
-      html += `<option value="${norm}" selected>${norm}</option>`;
+      html += `<option value="${escapeHtmlAttr(norm)}" selected>${escapeHtmlAttr(norm)}</option>`;
     }
-    html += `<optgroup label="First Officer">${foSeats.map(optHtml).join('')}</optgroup>`;
-    html += `<optgroup label="Captain">${caSeats.map(optHtml).join('')}</optgroup>`;
+    if (foSeats.length) html += `<optgroup label="First Officer">${foSeats.map(optHtml).join('')}</optgroup>`;
+    if (caSeats.length) html += `<optgroup label="Captain">${caSeats.map(optHtml).join('')}</optgroup>`;
     if (otherSeats.length) {
       html += `<optgroup label="Other">${otherSeats.map(optHtml).join('')}</optgroup>`;
     }
@@ -328,28 +360,81 @@
   }
 
   function suggestNextSeat(currentSeat) {
-    const s = window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(currentSeat) : (currentSeat || '737 FO');
+    const seats = getActiveSeatList();
+    const s = window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(currentSeat) : (currentSeat || seats[0] || '737 FO');
     const wbFams = ['767-400', '777/787', 'A330/A350', 'A380'];
     const isFO = s.endsWith(' FO');
     const isWB = wbFams.some(f => s.startsWith(f + ' '));
-    if (isFO && !isWB) return '777/787 FO';
-    if (isFO && isWB) return '737 CA';
-    if (!isFO && !isWB) return '777/787 CA';
-    return s === '777/787 CA' ? 'A330/A350 CA' : '777/787 CA';
+    let cand;
+    if (isFO && !isWB) cand = '777/787 FO';
+    else if (isFO && isWB) cand = '737 CA';
+    else if (!isFO && !isWB) cand = '777/787 CA';
+    else cand = s === '777/787 CA' ? 'A330/A350 CA' : '777/787 CA';
+    if (seats.includes(cand)) return cand;
+    const caSeats = seats.filter(x => x.endsWith(' CA'));
+    if (isFO && caSeats.length) return caSeats[0];
+    const idx = seats.indexOf(s);
+    if (idx >= 0 && idx + 1 < seats.length) return seats[idx + 1];
+    return seats[0] || cand;
+  }
+
+  function renameAircraftInPayScales(origSeat, rawNewName) {
+    const trimmed = String(rawNewName || '').trim();
+    if (!trimmed) return false;
+    const parsed = parseSeatRole(origSeat);
+    const oldAir = parsed.aircraft;
+    const role = parsed.role;
+    const renameMap = {};
+
+    if (role) {
+      const cleaned = trimmed.replace(/\s+(?:FO|CA)$/i, '').trim();
+      if (!cleaned || cleaned === oldAir) return false;
+      const lowerNew = cleaned.toLowerCase();
+      const lowerOld = oldAir.toLowerCase();
+      const conflict = state.payscales.some(r => {
+        if (!r || !r.seat) return false;
+        const p = parseSeatRole(r.seat);
+        return p.role && p.aircraft.toLowerCase() === lowerNew && p.aircraft.toLowerCase() !== lowerOld;
+      });
+      if (conflict) {
+        alert(`Aircraft "${cleaned}" already exists in the Pay Scale. Pick a unique name.`);
+        return false;
+      }
+      renameMap[`${oldAir} FO`] = `${cleaned} FO`;
+      renameMap[`${oldAir} CA`] = `${cleaned} CA`;
+      renameMap[origSeat] = `${cleaned} ${role}`;
+    } else {
+      if (trimmed === origSeat) return false;
+      const lowerNew = trimmed.toLowerCase();
+      const conflict = state.payscales.some(r => r && r.seat && r.seat !== origSeat && r.seat.toLowerCase() === lowerNew);
+      if (conflict) {
+        alert(`Aircraft "${trimmed}" already exists in the Pay Scale. Pick a unique name.`);
+        return false;
+      }
+      renameMap[origSeat] = trimmed;
+    }
+
+    for (const r of state.payscales) {
+      if (r && renameMap[r.seat]) r.seat = renameMap[r.seat];
+    }
+    if (Array.isArray(state.inputs.seatMilestones)) {
+      for (const m of state.inputs.seatMilestones) {
+        if (m && renameMap[m.seat]) m.seat = renameMap[m.seat];
+      }
+    }
+    if (state.inputs.seatOverrides && typeof state.inputs.seatOverrides === 'object') {
+      for (const yr of Object.keys(state.inputs.seatOverrides)) {
+        const sv = state.inputs.seatOverrides[yr];
+        if (renameMap[sv]) state.inputs.seatOverrides[yr] = renameMap[sv];
+      }
+    }
+    renderSeatMilestones();
+    recalculate();
+    return true;
   }
 
   function syncYearDependentUI(year) {
     const yr = Math.round(Number(year) || 2027);
-    const brandSub = $('brand-sub');
-    if (brandSub) {
-      if (yr >= 2023 && yr <= 2025) {
-        brandSub.textContent = `${yr}–2027 UPA23 & IRS Limits (17%→18% DC in 2026)`;
-      } else if (yr === 2026) {
-        brandSub.textContent = '2026–2027 IRS Limits (Notice 2025-67 & 2026-66)';
-      } else {
-        brandSub.textContent = '2027 IRS Notice 2026-66';
-      }
-    }
     const irsTitle = $('irs-card-title');
     if (irsTitle) {
       irsTitle.textContent = `6. Current Year IRS Limits (${yr})`;
@@ -425,10 +510,6 @@
       b.classList.toggle('active', Number(b.dataset.goalAge) === Number(state.goalAge));
     });
 
-    // Sync IRA quick preset highlight
-    $('btn-ira-married').classList.toggle('active', Number(inp.irsIRA) === 15000);
-    $('btn-ira-single').classList.toggle('active', Number(inp.irsIRA) === 7500);
-
     // Sync chart controls, sensitivity band & hero age buttons
     $('chk-show-bands').checked = state.showBands;
     const activeBand = Number(inp.sensitivityBand) || 0.015;
@@ -442,7 +523,7 @@
       b.classList.toggle('active', Number(b.dataset.heroAge) === state.heroAge);
     });
 
-    // Sync PayScale new-contract raise % default to Post-Contract COLA
+    // Sync Pay Scale new-contract raise % default to Post-Contract COLA
     const psRaiseEl = $('in-new-ps-raise');
     if (psRaiseEl) psRaiseEl.value = +(inp.cola * 100).toFixed(2);
 
@@ -450,6 +531,10 @@
     $('in-stressTiming').value = state.stressTiming;
     $('in-stressAlloc').value = String(state.stressAlloc);
     $('in-stressAvShock').value = state.stressAvShock;
+    $('in-stressShockDur').value = state.stressAvShock === 'stagnate5' ? state.stressStagnateYrs : state.stressFurloughYrs;
+    $('in-stressShockStart').value = state.stressShockStartAge;
+    $('in-stressMedStart').value = state.stressMedStartAge;
+    $('in-stressMedEnd').value = state.stressMedEndAge;
     $('in-stressHistYear').value = state.stressHistYear;
     $('sl-stressHistYear').value = state.stressHistYear;
     $('chk-stress-band').checked = state.stressShowBand;
@@ -640,9 +725,9 @@
     }
     $('tbody-milestones').innerHTML = msRows.join('');
 
-    // 4. +/-2% Return Sensitivity Tables
-    $('sens-low-sub').textContent = `${fmtPctLabel(m.meta.realReturnLow)} Real Return (${fmtPctLabel(m.meta.nomReturnLow)} Nominal · ${fmtPctLabel(m.meta.infl)} Inflation · ${fmtPctLabel(m.meta.cola)} COLA)`;
-    $('sens-high-sub').textContent = `${fmtPctLabel(m.meta.realReturnHigh)} Real Return (${fmtPctLabel(m.meta.nomReturnHigh)} Nominal · ${fmtPctLabel(m.meta.infl)} Inflation · ${fmtPctLabel(m.meta.cola)} COLA)`;
+    // 4. Return Sensitivity Tables (shifts 401(k), IRA, Brokerage, and MBCBP)
+    $('sens-low-sub').textContent = `${fmtPctLabel(m.meta.realReturnLow)} Real Return (${fmtPctLabel(m.meta.nomReturnLow)} Nom · ${fmtPctLabel(m.meta.mbcbpReturnLow)} MBCBP · ${fmtPctLabel(m.meta.infl)} Infl · ${fmtPctLabel(m.meta.cola)} COLA)`;
+    $('sens-high-sub').textContent = `${fmtPctLabel(m.meta.realReturnHigh)} Real Return (${fmtPctLabel(m.meta.nomReturnHigh)} Nom · ${fmtPctLabel(m.meta.mbcbpReturnHigh)} MBCBP · ${fmtPctLabel(m.meta.infl)} Infl · ${fmtPctLabel(m.meta.cola)} COLA)`;
 
     function renderSensRows(list) {
       const future = list.filter(ms => !ms.passed);
@@ -920,7 +1005,7 @@
       : (hasOv
         ? 'Manual override. Click to edit or clear cell to restore auto-calculation.'
         : (kind === 'bal'
-          ? 'Click to override balance (or type +250000 for an expected inheritance/windfall).'
+          ? 'Click to override balance, or prefix with + or - to add/subtract a one-time adjustment (e.g., windfall or expense).'
           : 'Click to override this year\'s contribution.'));
     const cls = `ledger-num-input${hasOv ? ' is-overridden' : ''}`;
     return `<td><input type="text" inputmode="numeric" class="${cls}" data-kind="${kind}" data-yr="${yr}" data-idx="${idx}" data-field="${field}" data-disp="${dispVal}" data-edit="${editVal}" value="${dispVal}" title="${tipTxt}" aria-label="${field} ${yr}" /></td>`;
@@ -1058,7 +1143,7 @@
     if (mode === 'balances') {
       clearBtn.style.display = balCount > 0 ? 'inline-flex' : 'none';
       clearBtn.textContent = `Clear Balance Overrides (${balCount})`;
-      hintEl.textContent = 'Tip: Click any balance cell to enter a custom value—or type +250000 to add an expected inheritance/windfall. Clear a cell to restore auto-calculation. Shown through Age 67.';
+      hintEl.textContent = 'Tip: Click any balance cell to enter a custom value, or prefix with + or - to add or subtract a one-time adjustment (such as a windfall or major expense). Clear a cell to restore auto-calculation. Shown through Age 67.';
     } else if (mode === 'contributions') {
       clearBtn.style.display = contribCount > 0 ? 'inline-flex' : 'none';
       clearBtn.textContent = `Clear Contrib Overrides (${contribCount})`;
@@ -1181,7 +1266,7 @@
     }
   }
 
-  /* ---- Tab 3: Stacked Multi-Year PayScale Editor ---- */
+  /* ---- Tab 3: Stacked Multi-Year Pay Scale Editor ---- */
   function renderPayScaleTab(m) {
     const latest = m.meta.latestContractYear;
     const allYears = [...new Set(state.payscales.map(r => Number(r.year)))].sort((a, b) => a - b);
@@ -1233,6 +1318,7 @@
 
     $('tbody-payscale').innerHTML = filtered.map(({ row, rIdx }, visIdx) => {
       const isFirstOfYr = visIdx === 0 || filtered[visIdx - 1].row.year !== row.year;
+      const parsed = parseSeatRole(row.seat);
       const cells = row.rates.map((rate, cIdx) =>
         `<td><input type="number" class="ps-rate-input" data-r="${rIdx}" data-c="${cIdx}" value="${rate.toFixed(2)}" step="0.50" min="0" /></td>`
       ).join('');
@@ -1241,11 +1327,34 @@
         : '';
       return `<tr ${isFirstOfYr && visIdx > 0 ? 'style="border-top:2px solid var(--border-strong)"' : ''}>
         <td><strong>${row.year}</strong></td>
-        <td><strong>${row.seat}</strong></td>
+        <td>
+          <div class="ps-aircraft-cell">
+            <input type="text" class="ps-aircraft-input" data-orig-seat="${escapeHtmlAttr(row.seat)}" data-orig-air="${escapeHtmlAttr(parsed.aircraft)}" value="${escapeHtmlAttr(parsed.aircraft)}" title="Click to rename aircraft across all contract years (FO &amp; CA)" aria-label="Aircraft name for ${escapeHtmlAttr(row.seat)}" />
+            ${parsed.role ? `<span class="ps-role-badge">${parsed.role}</span>` : ''}
+          </div>
+        </td>
         ${cells}
         <td>${delBtn}</td>
       </tr>`;
     }).join('');
+
+    $('tbody-payscale').querySelectorAll('.ps-aircraft-input').forEach(inp => {
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          inp.blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          inp.value = inp.dataset.origAir;
+          inp.blur();
+        }
+      });
+      inp.addEventListener('change', () => {
+        const origSeat = inp.dataset.origSeat;
+        const ok = renameAircraftInPayScales(origSeat, inp.value);
+        if (!ok) inp.value = inp.dataset.origAir;
+      });
+    });
 
     $('tbody-payscale').querySelectorAll('.ps-rate-input').forEach(inp => {
       inp.addEventListener('change', e => {
@@ -1270,15 +1379,42 @@
   }
 
   /* ---- Tab 5: Historical Market & Career Stress Test ---- */
-  function renderStressTab() {
-    const suite = window.PilotEngine.runStressSuite(state.inputs, state.payscales, {
+  function buildStressOpts() {
+    return {
       scenarioId: state.stressScenario,
       timing: state.stressTiming,
       equityWeight: state.stressAlloc,
       aviationShock: state.stressAvShock,
+      furloughYears: state.stressFurloughYrs,
+      stagnateYears: state.stressStagnateYrs,
+      shockCustomAge: state.stressShockStartAge,
+      medStartAge: state.stressMedStartAge,
+      medEndAge: state.stressMedEndAge,
       targetAge: state.stressTargetAge,
       customStartYear: state.stressHistYear
-    });
+    };
+  }
+
+  function describeAviationShock(suite) {
+    if (!suite || suite.aviationShock === 'none') return 'Market Only';
+    if (suite.aviationShock === 'furlough2') {
+      const startTxt = suite.shockCustomAge ? ` @ Age ${suite.shockCustomAge}` : '';
+      return `${suite.furloughYears}-Yr Furlough${startTxt}`;
+    }
+    if (suite.aviationShock === 'stagnate5') {
+      const startTxt = suite.shockCustomAge ? ` @ Age ${suite.shockCustomAge}` : '';
+      return `${suite.stagnateYears}-Yr Stagnation${startTxt}`;
+    }
+    if (suite.aviationShock === 'medical') {
+      return suite.medEndAge
+        ? `Loss of Medical (Ages ${suite.medStartAge}–${suite.medEndAge - 1}, Return @ ${suite.medEndAge})`
+        : `Loss of Medical (Age ${suite.medStartAge}–65 Perm)`;
+    }
+    return 'Market Only';
+  }
+
+  function renderStressTab() {
+    const suite = window.PilotEngine.runStressSuite(state.inputs, state.payscales, buildStressOpts());
     lastStressSuite = suite;
 
     const sel = suite.selected;
@@ -1286,9 +1422,14 @@
     const bt = suite.backtest;
     const m = suite.baseModel.meta;
     const isCustom = state.stressScenario === 'custom_cohort';
+    const isLinearOnly = state.stressScenario === 'linear_only';
+    const isMedShock = state.stressAvShock === 'medical';
+    const isFurlShock = state.stressAvShock === 'furlough2';
+    const isStagShock = state.stressAvShock === 'stagnate5';
+    const hasCustomStart = state.stressShockStartAge !== '' && Number.isFinite(Number(state.stressShockStartAge));
 
-    // Toggle timing vs custom start year control
-    $('wrap-stressTiming').style.display = isCustom ? 'none' : '';
+    // Toggle timing, custom start year, and aviation shock timeline bar
+    $('wrap-stressTiming').style.display = (isCustom || (isLinearOnly && (isMedShock || hasCustomStart))) ? 'none' : '';
     $('wrap-stressHistYear').style.display = isCustom ? '' : 'none';
     $('in-stressTiming').value = state.stressTiming;
     $('in-stressAlloc').value = String(state.stressAlloc);
@@ -1296,6 +1437,37 @@
     $('in-stressHistYear').value = state.stressHistYear;
     $('sl-stressHistYear').value = state.stressHistYear;
     $('chk-stress-band').checked = state.stressShowBand;
+
+    const timelineWrap = $('wrap-stressShockTimeline');
+    if (state.stressAvShock === 'none') {
+      timelineWrap.style.display = 'none';
+    } else {
+      timelineWrap.style.display = '';
+      $('wrap-stressShockDur').style.display = (isFurlShock || isStagShock) ? '' : 'none';
+      $('wrap-stressShockStart').style.display = (isFurlShock || isStagShock) ? '' : 'none';
+      $('wrap-stressMedStart').style.display = isMedShock ? '' : 'none';
+      $('wrap-stressMedEnd').style.display = isMedShock ? '' : 'none';
+
+      if (isFurlShock) {
+        $('lbl-stressShockDur').textContent = 'Furlough Length (Yrs)';
+        if (document.activeElement !== $('in-stressShockDur')) $('in-stressShockDur').value = state.stressFurloughYrs;
+        if (document.activeElement !== $('in-stressShockStart')) $('in-stressShockStart').value = state.stressShockStartAge;
+        $('stress-shock-note').textContent = `${suite.furloughYears}-yr furlough: $0 pay & contributions plus a ${suite.furloughYears}-yr longevity & upgrade delay${suite.shockCustomAge ? ` starting at Age ${suite.shockCustomAge}` : ' aligned with Crisis / Shock Timing'}.`;
+      } else if (isStagShock) {
+        $('lbl-stressShockDur').textContent = 'Stagnation Length (Yrs)';
+        if (document.activeElement !== $('in-stressShockDur')) $('in-stressShockDur').value = state.stressStagnateYrs;
+        if (document.activeElement !== $('in-stressShockStart')) $('in-stressShockStart').value = state.stressShockStartAge;
+        $('stress-shock-note').textContent = `${suite.stagnateYears}-yr stagnation: post-contract COLA paused & a ${suite.stagnateYears}-yr upgrade delay${suite.shockCustomAge ? ` starting at Age ${suite.shockCustomAge}` : ' aligned with Crisis / Shock Timing'}.`;
+      } else if (isMedShock) {
+        if (document.activeElement !== $('in-stressMedStart')) $('in-stressMedStart').value = state.stressMedStartAge;
+        if (document.activeElement !== $('in-stressMedEnd')) $('in-stressMedEnd').value = state.stressMedEndAge;
+        const dc2x = fmtPctLabel((m.bcSteppedTo18 ? 0.18 : m.bcRate) * 2);
+        $('stress-shock-note').textContent = suite.medEndAge
+          ? `UPA 23.3 § 24-H LTD (Ages ${suite.medStartAge}–${suite.medEndAge - 1}, returning to flying at Age ${suite.medEndAge}): 42.75 hrs/mo up to disability-date cap · 2× DC (${dc2x}, locked at onset) paid to MBCBP; no employee 401(k)/IRA during LTD.`
+          : `UPA 23.3 § 24-H LTD (Age ${suite.medStartAge}–65 permanent): 42.75 hrs/mo up to disability-date cap · 2× DC (${dc2x}, locked at onset) paid to MBCBP until Age 65; no employee 401(k)/IRA during LTD.`;
+      }
+    }
+
     document.querySelectorAll('[data-stress-age]').forEach(b => {
       b.classList.toggle('active', Number(b.dataset.stressAge) === state.stressTargetAge);
     });
@@ -1308,13 +1480,28 @@
     pillsEl.querySelectorAll('[data-stress-sc]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.stressScenario = btn.dataset.stressSc;
+        if (state.stressScenario === 'linear_only' && state.stressAvShock === 'none') {
+          state.stressAvShock = 'medical';
+        }
         renderStressTab();
       });
     });
 
-    const histSpanTxt = sim.histYearsApplied > 0
-      ? `Replaying ${sim.meta.histStartYear}–${Math.min(2025, sim.meta.histStartYear + sim.histYearsApplied - 1)} during Ages ${sim.shockStartAge}–${sim.shockEndAge}.`
-      : '';
+    const avSummaryTxt = describeAviationShock(suite);
+    let histSpanTxt = '';
+    if (isLinearOnly) {
+      if (state.stressAvShock === 'none') {
+        histSpanTxt = 'Select an Aviation Career Shock below (Furlough, Industry Stagnation, or Loss of Medical) to isolate its impact without a market crash.';
+      } else if (isMedShock) {
+        histSpanTxt = suite.medEndAge
+          ? `Modeling UPA23 Loss of Medical (LTD) from Age ${suite.medStartAge} until returning to flying at Age ${suite.medEndAge} under steady Base Plan returns.`
+          : `Modeling permanent UPA23 Loss of Medical (LTD) starting at Age ${suite.medStartAge} through Age 65 under steady Base Plan returns.`;
+      } else {
+        histSpanTxt = `Applying ${avSummaryTxt} during Ages ${sim.shockStartAge}–${sim.shockEndAge} under steady Base Plan returns.`;
+      }
+    } else if (sim.histYearsApplied > 0) {
+      histSpanTxt = `Replaying ${sim.meta.histStartYear}–${Math.min(2025, sim.meta.histStartYear + sim.histYearsApplied - 1)} during Ages ${sim.shockStartAge}–${sim.shockEndAge}.`;
+    }
     $('stress-scenario-desc').textContent = `${sel.scenario.desc} ${histSpanTxt}`.trim();
 
     // 4 Hero KPIs
@@ -1357,7 +1544,7 @@
         <span class="legend-item"><span class="legend-line" style="border-color:var(--accent)"></span>Hist. Median (50th)</span>
         <span class="legend-item"><span class="legend-swatch" style="background:var(--accent);opacity:0.25"></span>10th–90th Historical Band</span>`;
     }
-    if (!isCustom) {
+    if (!isCustom && (!isLinearOnly || state.stressAvShock !== 'none')) {
       legHtml += `<span class="legend-item"><span class="legend-swatch" style="background:#EF4444;opacity:0.22"></span>Shock Window</span>`;
     }
     $('stress-legend').innerHTML = legHtml;
@@ -1422,8 +1609,7 @@
 
     // Scenario Comparison Matrix
     $('st-th-age').textContent = `Age ${suite.targetAge} NW (Today's $)`;
-    const avObj = (window.PilotData.AVIATION_SHOCKS || []).find(a => a.value === state.stressAvShock);
-    $('stress-matrix-sub').textContent = `Compared with ${Math.round(suite.equityWeight * 100)}/${Math.round((1 - suite.equityWeight) * 100)} Stocks/Bonds · ${avObj ? avObj.label : 'Market Only'} · Click any row to plot`;
+    $('stress-matrix-sub').textContent = `Compared with ${Math.round(suite.equityWeight * 100)}/${Math.round((1 - suite.equityWeight) * 100)} Stocks/Bonds · ${avSummaryTxt} · Click any row to plot`;
 
     const matrixRows = [];
     matrixRows.push(`
@@ -1546,14 +1732,7 @@
 
   function exportStressScreenshot(btnEl) {
     if (!window.PilotCharts || !window.PilotCharts.exportStressPNG) return;
-    const suite = lastStressSuite || window.PilotEngine.runStressSuite(state.inputs, state.payscales, {
-      scenarioId: state.stressScenario,
-      timing: state.stressTiming,
-      equityWeight: state.stressAlloc,
-      aviationShock: state.stressAvShock,
-      targetAge: state.stressTargetAge,
-      customStartYear: state.stressHistYear
-    });
+    const suite = lastStressSuite || window.PilotEngine.runStressSuite(state.inputs, state.payscales, buildStressOpts());
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     window.PilotCharts.exportStressPNG(suite, {
       inputs: state.inputs,
@@ -1861,7 +2040,7 @@
       recalculate();
     });
 
-    // PayScale seat role filter, add contract year & reset
+    // Pay Scale seat role filter, add contract year & reset
     document.querySelectorAll('[data-ps-role]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.psRoleFilter = btn.dataset.psRole;
@@ -1874,7 +2053,7 @@
       const raisePct = parseFloat($('in-new-ps-raise').value) || 0;
       if (!Number.isFinite(newYr)) return;
       if (state.payscales.some(r => Number(r.year) === newYr)) {
-        alert(`Year ${newYr} already exists in PayScale. Edit its rates directly or pick another year.`);
+        alert(`Year ${newYr} already exists in Pay Scale. Edit its rates directly or pick another year.`);
         return;
       }
       const latestYr = window.PilotEngine.getLatestContractYear(state.payscales);
@@ -1892,7 +2071,30 @@
       recalculate();
     });
     $('btn-reset-ps').addEventListener('click', () => {
+      const prevSeats = getActiveSeatList();
+      const defSeats = window.PilotData.SEAT_LIST || [];
+      const restoreMap = {};
+      if (prevSeats.length === defSeats.length) {
+        for (let i = 0; i < prevSeats.length; i++) {
+          if (prevSeats[i] !== defSeats[i]) restoreMap[prevSeats[i]] = defSeats[i];
+        }
+      }
       state.payscales = window.PilotData.clonePayScales();
+      if (Object.keys(restoreMap).length) {
+        if (Array.isArray(state.inputs.seatMilestones)) {
+          for (const m of state.inputs.seatMilestones) {
+            if (m && restoreMap[m.seat]) m.seat = restoreMap[m.seat];
+          }
+        }
+        if (state.inputs.seatOverrides && typeof state.inputs.seatOverrides === 'object') {
+          for (const yr of Object.keys(state.inputs.seatOverrides)) {
+            if (restoreMap[state.inputs.seatOverrides[yr]]) {
+              state.inputs.seatOverrides[yr] = restoreMap[state.inputs.seatOverrides[yr]];
+            }
+          }
+        }
+        renderSeatMilestones();
+      }
       const curYrStr = String(state.inputs.currentYear);
       state.psYearFilter = state.payscales.some(r => String(r.year) === curYrStr) ? curYrStr : 'all';
       state.psRoleFilter = 'all';
@@ -1911,6 +2113,47 @@
     $('in-stressAvShock').addEventListener('change', e => {
       state.stressAvShock = e.target.value;
       renderStressTab();
+    });
+    $('in-stressShockDur').addEventListener('input', e => {
+      const v = parseInt(e.target.value, 10);
+      if (Number.isFinite(v) && v >= 1 && v <= 30) {
+        if (state.stressAvShock === 'stagnate5') state.stressStagnateYrs = v;
+        else state.stressFurloughYrs = v;
+        renderStressTab();
+      }
+    });
+    $('in-stressShockStart').addEventListener('input', e => {
+      const raw = e.target.value.trim();
+      if (raw === '') {
+        state.stressShockStartAge = '';
+        renderStressTab();
+        return;
+      }
+      const v = parseInt(raw, 10);
+      if (Number.isFinite(v) && v >= 20 && v <= 67) {
+        state.stressShockStartAge = v;
+        renderStressTab();
+      }
+    });
+    $('in-stressMedStart').addEventListener('input', e => {
+      const v = parseInt(e.target.value, 10);
+      if (Number.isFinite(v) && v >= 20 && v <= 64) {
+        state.stressMedStartAge = v;
+        renderStressTab();
+      }
+    });
+    $('in-stressMedEnd').addEventListener('input', e => {
+      const raw = e.target.value.trim();
+      if (raw === '') {
+        state.stressMedEndAge = '';
+        renderStressTab();
+        return;
+      }
+      const v = parseInt(raw, 10);
+      if (Number.isFinite(v) && v >= 21 && v <= 67) {
+        state.stressMedEndAge = v;
+        renderStressTab();
+      }
     });
     $('in-stressHistYear').addEventListener('input', e => {
       const v = parseInt(e.target.value, 10);
@@ -1975,7 +2218,7 @@
     });
 
     $('btn-reset').addEventListener('click', () => {
-      if (!confirm('Reset all inputs, seat progression, and PayScale to defaults?')) return;
+      if (!confirm('Reset all inputs, seat progression, and Pay Scale to defaults?')) return;
       state.inputs = window.PilotData.getLiveDefaults();
       state.payscales = window.PilotData.clonePayScales();
       const curYrStr = String(state.inputs.currentYear);

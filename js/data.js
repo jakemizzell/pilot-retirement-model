@@ -472,6 +472,16 @@
 
   const STRESS_SCENARIOS = [
     {
+      id: 'linear_only',
+      label: 'Steady Returns (Career Shock Only)',
+      shortLabel: 'Career Shock Only',
+      useHistorical: false,
+      startHistYear: null,
+      windowYears: 0,
+      defaultTiming: 'mid',
+      desc: 'Uses your steady Base Plan return & inflation assumptions (no historical market crash) so you can isolate the pure impact of an Aviation Career Shock.'
+    },
+    {
       id: 'gfc_2008',
       label: '2008 Financial Crisis',
       shortLabel: '2008 GFC',
@@ -539,11 +549,32 @@
     { value: 0.6, label: '60% Stocks / 40% Bonds' }
   ];
 
+  // UPA 23.3 § 24-H-3 Maximum Monthly LTD Plan Benefit Caps (p. 317; 2023 uses After Snap-Up to match 2023 Pay Scale)
+  // Increases by the same % and on the same date as Section 3-A-1 hourly pay rates; locked as of the Pilot's disability date.
+  const LTD_MONTHLY_CAP_BY_YEAR = {
+    2023: 13656.70,
+    2024: 14339.63,
+    2025: 14913.23,
+    2026: 15509.91,
+    2027: 15975.14
+  };
+
+  function getLtdMonthlyCap(year, latestContractYear, cola, post2027ScaleRatio) {
+    const y = Math.round(Number(year) || 2027);
+    if (LTD_MONTHLY_CAP_BY_YEAR[y]) return LTD_MONTHLY_CAP_BY_YEAR[y];
+    if (y < 2023) return LTD_MONTHLY_CAP_BY_YEAR[2023];
+    const scaleMult = (Number.isFinite(Number(post2027ScaleRatio)) && Number(post2027ScaleRatio) > 0)
+      ? Number(post2027ScaleRatio)
+      : 1;
+    const colaYrs = Math.max(0, y - (Number(latestContractYear) || 2027) - 2);
+    return LTD_MONTHLY_CAP_BY_YEAR[2027] * scaleMult * Math.pow(1 + (Number(cola) || 0), colaYrs);
+  }
+
   const AVIATION_SHOCKS = [
-    { value: 'none',       label: 'None (Market Sequence Only)' },
-    { value: 'furlough2',  label: '2-Yr Furlough ($0 Pay + 2-Yr Upgrade Delay)' },
-    { value: 'stagnate5',  label: '5-Yr Industry Stagnation (Pay Freeze + 5-Yr Delay)' },
-    { value: 'medical60',  label: 'Early Out / Loss of Medical at Age 60' }
+    { value: 'none',      label: 'None (Market Sequence Only)' },
+    { value: 'furlough2', label: 'Furlough ($0 Pay + Upgrade Delay)' },
+    { value: 'stagnate5', label: 'Industry Stagnation (Pay Freeze + Upgrade Delay)' },
+    { value: 'medical',   label: 'Loss of Medical (UPA23 LTD + 2× DC to MBCBP)' }
   ];
 
   const DEFAULT_INPUTS = {
@@ -590,7 +621,7 @@
     ],
     // Optional per-year manual overrides in Year-by-Year tab
     seatOverrides: {},            // { "2035": "NB CA" }
-    balanceOverrides: {},         // { "2038": { brokerage: "+250000" | 500000 } }
+    balanceOverrides: {},         // { "2038": { brokerage: "+50000" | 500000 } }
     contribOverrides: {},         // { "2028": { emp401k: 5000, ira: 0 } }
 
     // 6. 2027 IRS Limits (Notice 2026-66)
@@ -667,6 +698,8 @@
     STRESS_SCENARIOS,
     STRESS_TIMINGS,
     STRESS_ALLOCATIONS,
+    LTD_MONTHLY_CAP_BY_YEAR,
+    getLtdMonthlyCap,
     AVIATION_SHOCKS,
     DEFAULT_INPUTS,
     cloneDefaults,

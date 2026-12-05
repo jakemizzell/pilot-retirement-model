@@ -1,7 +1,7 @@
 /* ==========================================================================
    Airlines Retirement & Earnings Model v27.0 — Core Calculation Engine
    100% client-side, penny-exact parity with v27.0 Google Sheet formulas:
-     - Multi-year stacked PayScale (SUMIFS + MAXIFS equivalent)
+     - Multi-year stacked Pay Scale (SUMIFS + MAXIFS equivalent)
      - Hire Month longevity blending & remaining-month Year 1 blending
      - Current Month mid-year proration ((13 - CurrentMonth)/12)
      - IRS 401(a)(17), 415(c), 402(g), 50+ & 60-63 catch-ups (stacking above 415(c))
@@ -189,6 +189,8 @@
     const invRetLow = Math.max(-0.99, invRet - sensBand);
     const invRetHigh = Math.max(-0.99, invRet + sensBand);
     const mbcbpRet = Number(inputs.mbcbpReturn) || 0;
+    const mbcbpRetLow = Math.max(-0.99, mbcbpRet - sensBand);
+    const mbcbpRetHigh = Math.max(-0.99, mbcbpRet + sensBand);
     const swr = Math.max(0, Number(inputs.withdrawalRate) || 0);
 
     const hours = Math.max(0, Number(inputs.hoursPerMonth) || 0);
@@ -271,6 +273,8 @@
 
     let investedLow = ira + roth401k + trad401k + brokerage;
     let investedHigh = ira + roth401k + trad401k + brokerage;
+    let mbcbpLow = mbcbp;
+    let mbcbpHigh = mbcbp;
     let cumSaved = 0;
     let cumEarnings = 0;
 
@@ -285,7 +289,7 @@
       const seat = resolveSeatForYear(year, inputs.seatMilestones, inputs.seatOverrides);
       const prorate = i === 0 ? (13 - currentMonth) / 12 : 1;
 
-      // 1. Income (PayScale lookup + Hire Month blending + COLA + Profit Sharing)
+      // 1. Income (Pay Scale lookup + Hire Month blending + COLA + Profit Sharing)
       const prevRate = lookupIndexedRate(psIdx, year, seat, longevity - 1);
       const currRate = lookupIndexedRate(psIdx, year, seat, longevity);
       let blendedBase;
@@ -317,6 +321,7 @@
       const balOv = balanceOverrides[String(year)];
       if (balOv) {
         const oldInvested = ira + roth401k + trad401k + brokerage;
+        const oldMbc = mbcbp;
         trad401k = applyBalanceOverride(trad401k, balOv.trad401k);
         roth401k = applyBalanceOverride(roth401k, balOv.roth401k);
         ira = applyBalanceOverride(ira, balOv.ira);
@@ -328,11 +333,16 @@
           investedLow = Math.max(0, investedLow + investedDelta);
           investedHigh = Math.max(0, investedHigh + investedDelta);
         }
+        const mbcDelta = mbcbp - oldMbc;
+        if (mbcDelta !== 0) {
+          mbcbpLow = Math.max(0, mbcbpLow + mbcDelta);
+          mbcbpHigh = Math.max(0, mbcbpHigh + mbcDelta);
+        }
       }
 
       const totalNW = ira + roth401k + trad401k + brokerage + mbcbp;
-      const totalNWLow = investedLow + mbcbp;
-      const totalNWHigh = investedHigh + mbcbp;
+      const totalNWLow = investedLow + mbcbpLow;
+      const totalNWHigh = investedHigh + mbcbpHigh;
 
       const discPow = i === 0 ? 0 : (year - startYear) - (currentMonth - 1) / 12;
       const discFactor = Math.pow(1 + infl, discPow);
@@ -457,9 +467,11 @@
           mbcbp,
           cumSaved,
           investedLow,
+          mbcbpLow,
           totalNWLow,
           realNWLow,
           investedHigh,
+          mbcbpHigh,
           totalNWHigh,
           realNWHigh
         }
@@ -472,6 +484,8 @@
       const gLow = Math.pow(1 + invRetLow, prorate);
       const gHigh = Math.pow(1 + invRetHigh, prorate);
       const gMbc = Math.pow(1 + mbcbpRet, prorate);
+      const gMbcLow = Math.pow(1 + mbcbpRetLow, prorate);
+      const gMbcHigh = Math.pow(1 + mbcbpRetHigh, prorate);
 
       ira = ira * gInv + cIRA;
       if (empType === 'Roth') {
@@ -485,6 +499,8 @@
       }
       brokerage = brokerage * gInv + cBrokerage;
       mbcbp = mbcbp * gMbc + cMBCBP;
+      mbcbpLow = mbcbpLow * gMbcLow + cMBCBP;
+      mbcbpHigh = mbcbpHigh * gMbcHigh + cMBCBP;
 
       const nonMbcContrib = cTotalSaved - cMBCBP;
       investedLow = investedLow * gLow + nonMbcContrib;
@@ -594,8 +610,11 @@
         realReturnLow: (invRet - sensBand) - infl,
         realReturnHigh: (invRet + sensBand) - infl,
         nomReturnBase: invRet,
-        nomReturnLow: invRet - sensBand,
-        nomReturnHigh: invRet + sensBand,
+        nomReturnLow: invRetLow,
+        nomReturnHigh: invRetHigh,
+        mbcbpReturnBase: mbcbpRet,
+        mbcbpReturnLow: mbcbpRetLow,
+        mbcbpReturnHigh: mbcbpRetHigh,
         infl,
         cola,
         swr,
@@ -703,7 +722,8 @@
 
   function solveSingleScenario(baseInputs, payscales, targetMonthlyReal, targetAge, returnDelta, psIdx) {
     const inpBase = Object.assign({}, baseInputs, {
-      investmentReturn: Math.max(-0.99, (Number(baseInputs.investmentReturn) || 0) + returnDelta)
+      investmentReturn: Math.max(-0.99, (Number(baseInputs.investmentReturn) || 0) + returnDelta),
+      mbcbpReturn: Math.max(-0.99, (Number(baseInputs.mbcbpReturn) || 0) + returnDelta)
     });
 
     const evalCfg = (emp401kMode, iraMode, brokeragePct) => {
@@ -899,11 +919,32 @@
     const targetAge = Math.max(startAge + 1, Math.min(67, Math.round(Number(opts.targetAge) || 65)));
     const equityWeight = Number.isFinite(Number(opts.equityWeight)) ? Math.min(1, Math.max(0, Number(opts.equityWeight))) : 1.0;
     const bondWeight = 1 - equityWeight;
-    const aviationShock = opts.aviationShock || 'none';
+    const aviationShockRaw = opts.aviationShock || 'none';
+    const aviationShock = aviationShockRaw === 'medical60' ? 'medical' : aviationShockRaw;
     const timing = opts.timing || 'pre_retire';
     const useHistorical = opts.useHistorical !== false;
     const histStartYear = Math.round(Number(opts.startHistYear) || 2008);
     const windowYears = Math.max(0, Math.round(Number(opts.windowYears !== undefined ? opts.windowYears : 5)));
+
+    // Custom Aviation Shock timeline parameters (sensible defaults: 2-yr furlough, 5-yr stagnation, Age 60 permanent Loss of Medical)
+    const furloughYears = Number.isFinite(Number(opts.furloughYears)) && Number(opts.furloughYears) > 0
+      ? Math.min(30, Math.max(1, Math.round(Number(opts.furloughYears))))
+      : 2;
+    const stagnateYears = Number.isFinite(Number(opts.stagnateYears)) && Number(opts.stagnateYears) > 0
+      ? Math.min(30, Math.max(1, Math.round(Number(opts.stagnateYears))))
+      : 5;
+    const rawCustomAge = (opts.shockCustomAge !== undefined && opts.shockCustomAge !== null && opts.shockCustomAge !== '')
+      ? Math.round(Number(opts.shockCustomAge))
+      : null;
+    const hasCustomShockAge = rawCustomAge !== null && Number.isFinite(rawCustomAge);
+    const medStartAge = Number.isFinite(Number(opts.medStartAge))
+      ? Math.max(startAge, Math.min(64, Math.round(Number(opts.medStartAge))))
+      : Math.max(startAge, 60);
+    const rawMedEnd = (opts.medEndAge !== undefined && opts.medEndAge !== null && opts.medEndAge !== '')
+      ? Math.round(Number(opts.medEndAge))
+      : null;
+    const hasMedReturn = rawMedEnd !== null && Number.isFinite(rawMedEnd) && rawMedEnd > medStartAge && rawMedEnd < 65;
+    const medEndAge = hasMedReturn ? rawMedEnd : 65;
 
     // Compute which model row index (i) begins the historical window
     const yearsToTarget = Math.max(1, targetAge - startAge);
@@ -920,17 +961,24 @@
       shockStartIdx = Math.max(0, yearsToTarget - preSpan);
     }
 
-    // Apply optional aviation career delay to seat milestones after shock year
-    const shockCalYear = startYear + shockStartIdx;
-    const careerDelayYears = aviationShock === 'furlough2' ? 2 : (aviationShock === 'stagnate5' ? 5 : 0);
+    // Aviation shock start index (defaults to crisis window start, or user's custom start age)
+    const avStartIdx = hasCustomShockAge ? Math.max(0, rawCustomAge - startAge) : shockStartIdx;
+
+    // Apply optional aviation career delay to seat milestones after aviation shock year
+    const avShockCalYear = startYear + avStartIdx;
+    const careerDelayYears = aviationShock === 'furlough2' ? furloughYears : (aviationShock === 'stagnate5' ? stagnateYears : 0);
     const effectiveMilestones = (inputs.seatMilestones || []).map(m => {
       if (!m) return m;
       const my = Number(m.year);
-      if (careerDelayYears > 0 && my > shockCalYear) {
+      if (careerDelayYears > 0 && my > avShockCalYear) {
         return { year: my + careerDelayYears, seat: m.seat };
       }
       return m;
     });
+    let ltdOnsetRate = null;
+    let ltdOnsetSeat = null;
+    let ltdOnsetCap = null;
+    let ltdOnsetBcRate = null;
 
     let ira = Math.max(0, Number(inputs.balIRA) || 0);
     let roth401k = Math.max(0, Number(inputs.balRoth401k) || 0);
@@ -1007,20 +1055,24 @@
       }
 
       // Aviation shock flags for year i
-      const isFurloughYr = aviationShock === 'furlough2' && i >= shockStartIdx && i < shockStartIdx + 2;
-      const isStagnateYr = aviationShock === 'stagnate5' && i >= shockStartIdx && i < shockStartIdx + 5;
-      const isMedicalOut = aviationShock === 'medical60' && age >= 60;
-      const zeroIncomeYr = isFurloughYr || isMedicalOut;
+      const isFurloughYr = aviationShock === 'furlough2' && i >= avStartIdx && i < avStartIdx + furloughYears;
+      const isStagnateYr = aviationShock === 'stagnate5' && i >= avStartIdx && i < avStartIdx + stagnateYears;
+      const isMedicalLtdYr = aviationShock === 'medical' && age >= medStartAge && age < medEndAge;
+      const isMedicalRetiredYr = aviationShock === 'medical' && !hasMedReturn && age >= 65;
+      const zeroIncomeYr = isFurloughYr || isMedicalRetiredYr;
       if (isStagnateYr && year > latestContractYear + 2) {
         pausedColaYears++;
       }
 
-      const effLongevity = Math.max(1, (year - yearHired + 1) - (isFurloughYr ? (i - shockStartIdx + 1) : (aviationShock === 'furlough2' && i >= shockStartIdx + 2 ? 2 : 0)));
-      const seat = resolveSeatForYear(year, effectiveMilestones, inputs.seatOverrides);
+      const furloughLost = (aviationShock === 'furlough2' && i >= avStartIdx)
+        ? Math.min(furloughYears, i - avStartIdx + 1)
+        : 0;
+      const effLongevity = Math.max(1, (year - yearHired + 1) - furloughLost);
+      const activeSeat = resolveSeatForYear(year, effectiveMilestones, inputs.seatOverrides);
 
-      // 1. Income
-      const prevRate = lookupIndexedRate(psIdx, year, seat, effLongevity - 1);
-      const currRate = lookupIndexedRate(psIdx, year, seat, effLongevity);
+      // 1. Income (active flying vs. UPA23 § 24-H LTD)
+      const prevRate = lookupIndexedRate(psIdx, year, activeSeat, effLongevity - 1);
+      const currRate = lookupIndexedRate(psIdx, year, activeSeat, effLongevity);
       let blendedBase;
       if (i === 0) {
         const prevFrac = Math.max(0, hireMonth - currentMonth) / (13 - currentMonth);
@@ -1029,9 +1081,41 @@
         blendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
       }
       const colaYears = Math.max(0, year - latestContractYear - 2 - pausedColaYears);
-      const payRate = zeroIncomeYr ? 0 : blendedBase * Math.pow(1 + cola, colaYears);
-      const monthlyPay = payRate * hours;
-      const annualPay = zeroIncomeYr ? 0 : (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + profitSharing);
+      const activePayRate = blendedBase * Math.pow(1 + cola, colaYears);
+
+      let seat = activeSeat;
+      let payRate = zeroIncomeYr ? 0 : activePayRate;
+      let monthlyPay = payRate * hours;
+      let annualPay = zeroIncomeYr ? 0 : (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + profitSharing);
+      if (isMedicalLtdYr) {
+        // UPA 23.3 § 24-H-3 & § 24-H-3-a: Blended hourly rate, monthly LTD cap, and 2× Section 22-A-1-a DC rate
+        // are all locked as determined on the Pilot's date of disability.
+        if (ltdOnsetRate === null) {
+          ltdOnsetRate = activePayRate;
+          ltdOnsetSeat = activeSeat;
+          ltdOnsetBcRate = getYearBcRate(year);
+          let post2027Ratio = 1;
+          if (year > 2027) {
+            const r27 = lookupIndexedRate(psIdx, 2027, activeSeat, effLongevity);
+            const rCur = lookupIndexedRate(psIdx, year, activeSeat, effLongevity);
+            if (r27 > 0 && rCur > 0) post2027Ratio = rCur / r27;
+          }
+          ltdOnsetCap = (root.PilotData && root.PilotData.getLtdMonthlyCap)
+            ? root.PilotData.getLtdMonthlyCap(year, latestContractYear, cola, post2027Ratio)
+            : (15975.14 * post2027Ratio * Math.pow(1 + cola, Math.max(0, year - latestContractYear - 2)));
+        }
+        seat = ltdOnsetSeat || activeSeat;
+        payRate = ltdOnsetRate;
+        // 42.75 hours (50% of 1,026 annual hours / 12) × onset blended rate, capped at onset-date monthly LTD max
+        monthlyPay = Math.min(ltdOnsetRate * 42.75, ltdOnsetCap);
+        annualPay = i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12;
+      } else if (ltdOnsetRate !== null && !isMedicalRetiredYr) {
+        // Returned to active flying: clear disability lock
+        ltdOnsetRate = null;
+        ltdOnsetSeat = null;
+        ltdOnsetCap = null;
+        ltdOnsetBcRate = null;
+      }
       const annualPayReal = i === 0 ? annualPay : annualPay / cumPayRealDisc;
       cumEarnings += annualPay;
 
@@ -1084,7 +1168,15 @@
       let cMBCBP = 0;
       let cBrokerage = 0;
 
-      if (!zeroIncomeYr) {
+      if (isMedicalLtdYr) {
+        // UPA 23.3 § 24-H-3-a: Company contributes 2× Section 22-A-1-a PRAP DC rate (as determined on the Pilot's
+        // date of disability: 34% in 2023-25, 36% in 2026+) of the annual LTD benefit into MBCBP; no active
+        // employee 401(k)/IRA/brokerage payroll deferrals while on LTD.
+        const onsetDc = ltdOnsetBcRate !== null ? ltdOnsetBcRate : getYearBcRate(year);
+        cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
+          ? Math.max(0, Number(contribOv.mbcbp))
+          : annualPay * (onsetDc * 2);
+      } else if (!zeroIncomeYr) {
         if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
         else if (iraMode === 'Max') cIRA = effIRAMax;
         else cIRA = Math.min(annualPay * (Number(iraMode) || 0), effIRAMax);
@@ -1146,12 +1238,13 @@
         annualPay,
         annualPayReal,
         histYear: histUsedYear,
-        inShock: !!hRow || isFurloughYr || isStagnateYr || isMedicalOut,
-        shockFlags: { furlough: isFurloughYr, stagnate: isStagnateYr, medicalOut: isMedicalOut },
+        inShock: !!hRow || isFurloughYr || isStagnateYr || isMedicalLtdYr || isMedicalRetiredYr,
+        shockFlags: { furlough: isFurloughYr, stagnate: isStagnateYr, medicalLtd: isMedicalLtdYr, medicalRetired: isMedicalRetiredYr, medicalOut: isMedicalLtdYr || isMedicalRetiredYr },
         mktRet: yearInvRet,
         mbcRet: yearMbcRet,
         cpi: yearInfl,
         contribTotal: cTotalSaved,
+        contribMbc: cMBCBP,
         bal: {
           totalNW,
           realNW,
@@ -1206,8 +1299,15 @@
     const atTarget = interpAt(targetAge);
     const at60 = interpAt(60);
     const at65 = interpAt(65);
-    const shockStartRow = rows[Math.min(rows.length - 1, shockStartIdx)];
-    const shockEndRow = rows[Math.min(rows.length - 1, Math.max(shockStartIdx, shockStartIdx + Math.max(1, histYearsApplied) - 1))];
+    let shockStartRow = rows[Math.min(rows.length - 1, shockStartIdx)];
+    let shockEndRow = rows[Math.min(rows.length - 1, Math.max(shockStartIdx, shockStartIdx + Math.max(1, histYearsApplied) - 1))];
+    if (!useHistorical) {
+      const shockRows = rows.filter(r => r.inShock && r.age <= targetAge);
+      if (shockRows.length) {
+        shockStartRow = shockRows[0];
+        shockEndRow = shockRows[shockRows.length - 1];
+      }
+    }
 
     return {
       rows,
@@ -1230,7 +1330,13 @@
         swr,
         equityWeight,
         aviationShock,
+        furloughYears,
+        stagnateYears,
+        shockCustomAge: hasCustomShockAge ? rawCustomAge : null,
+        medStartAge,
+        medEndAge: hasMedReturn ? medEndAge : null,
         timing,
+        useHistorical,
         histStartYear,
         windowYears
       }
@@ -1275,7 +1381,12 @@
         shockStartIdx: 0,
         targetAge,
         equityWeight,
-        aviationShock
+        aviationShock,
+        furloughYears: o.furloughYears,
+        stagnateYears: o.stagnateYears,
+        shockCustomAge: o.shockCustomAge,
+        medStartAge: o.medStartAge,
+        medEndAge: o.medEndAge
       }, psIdx);
       if (sim.atTarget) {
         cohorts.push({
@@ -1346,10 +1457,29 @@
     const targetAge = Math.max(baseModel.meta.startAge + 1, Math.min(67, Math.round(Number(o.targetAge) || 65)));
     const equityWeight = Number.isFinite(Number(o.equityWeight)) ? Number(o.equityWeight) : 1.0;
     const timing = o.timing || 'pre_retire';
-    const aviationShock = o.aviationShock || 'none';
+    const aviationShockRaw = o.aviationShock || 'none';
+    const aviationShock = aviationShockRaw === 'medical60' ? 'medical' : aviationShockRaw;
+    const furloughYears = Number.isFinite(Number(o.furloughYears)) && Number(o.furloughYears) > 0
+      ? Math.min(30, Math.max(1, Math.round(Number(o.furloughYears))))
+      : 2;
+    const stagnateYears = Number.isFinite(Number(o.stagnateYears)) && Number(o.stagnateYears) > 0
+      ? Math.min(30, Math.max(1, Math.round(Number(o.stagnateYears))))
+      : 5;
+    const shockCustomAge = (o.shockCustomAge !== undefined && o.shockCustomAge !== null && o.shockCustomAge !== '')
+      ? Math.round(Number(o.shockCustomAge))
+      : null;
+    const medStartAge = Number.isFinite(Number(o.medStartAge))
+      ? Math.max(baseModel.meta.startAge, Math.min(64, Math.round(Number(o.medStartAge))))
+      : Math.max(baseModel.meta.startAge, 60);
+    const rawMedEnd = (o.medEndAge !== undefined && o.medEndAge !== null && o.medEndAge !== '')
+      ? Math.round(Number(o.medEndAge))
+      : null;
+    const medEndAge = (rawMedEnd !== null && Number.isFinite(rawMedEnd) && rawMedEnd > medStartAge && rawMedEnd < 65)
+      ? rawMedEnd
+      : null;
     const customStartYear = Math.max(1928, Math.min(2023, Math.round(Number(o.customStartYear) || 1966)));
     const scenarios = (root.PilotData && root.PilotData.STRESS_SCENARIOS) || [];
-    const activeId = o.scenarioId || (scenarios[0] ? scenarios[0].id : 'gfc_2008');
+    const activeId = o.scenarioId || (scenarios[0] ? scenarios[0].id : 'linear_only');
 
     const baseAtTarget = getMetricsAtAge(baseModel, targetAge, 'base');
     const baseAt60 = getMetricsAtAge(baseModel, 60, 'base');
@@ -1357,14 +1487,21 @@
 
     const comparisons = scenarios.map(sc => {
       const isCustom = sc.id === 'custom_cohort';
+      const isLinear = sc.useHistorical === false;
+      const careerSpan = aviationShock === 'furlough2' ? furloughYears : (aviationShock === 'stagnate5' ? stagnateYears : 5);
       const sim = runStressScenario(rawInputs, psRaw, {
-        useHistorical: true,
+        useHistorical: !isLinear,
         startHistYear: isCustom ? customStartYear : sc.startHistYear,
-        windowYears: isCustom ? (2025 - customStartYear + 1) : sc.windowYears,
+        windowYears: isLinear ? careerSpan : (isCustom ? (2025 - customStartYear + 1) : sc.windowYears),
         timing: isCustom ? 'start' : timing,
         targetAge,
         equityWeight,
-        aviationShock
+        aviationShock,
+        furloughYears,
+        stagnateYears,
+        shockCustomAge,
+        medStartAge,
+        medEndAge
       }, psIdx);
       const diffPct = (baseAtTarget && baseAtTarget.realNW > 0 && sim.atTarget)
         ? (sim.atTarget.realNW - baseAtTarget.realNW) / baseAtTarget.realNW
@@ -1381,7 +1518,12 @@
     const backtest = runHistoricalBacktest(rawInputs, psRaw, {
       targetAge,
       equityWeight,
-      aviationShock
+      aviationShock,
+      furloughYears,
+      stagnateYears,
+      shockCustomAge,
+      medStartAge,
+      medEndAge
     }, psIdx);
 
     return {
@@ -1393,6 +1535,11 @@
       equityWeight,
       timing,
       aviationShock,
+      furloughYears,
+      stagnateYears,
+      shockCustomAge,
+      medStartAge,
+      medEndAge,
       customStartYear,
       activeId,
       selected: selectedEntry,

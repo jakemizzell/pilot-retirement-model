@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Airlines Retirement &amp; Earnings Model · v27.0</title>
-  <meta name="description" content="100% client-side airline pilot career earnings, 401(k), MBCBP spill, and retirement wealth calculator built for 2026–2027 IRS rules." />
+  <meta name="description" content="100% client-side airline pilot career earnings, 401(k), MBCBP spill, and retirement wealth calculator built for 2023–2027 IRS rules." />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%230B2545'/%3E%3Cpath d='M8 21l20-8-8 14-3-6-9 0z' fill='%2360A5FA'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -26,7 +26,6 @@
             Airlines Retirement &amp; Earnings Model
             <span class="version-pill">v27.0</span>
           </div>
-          <div class="brand-sub" id="brand-sub">2026–2027 IRS Limits (Notice 2025-67 &amp; 2026-66)</div>
         </div>
       </div>
 
@@ -59,15 +58,15 @@
               <input type="number" id="in-currentYear" min="2023" max="2060" step="1" />
             </div>
             <div class="field">
-              <label for="in-currentMonth">Current Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting month for Current Balances. Year 1 income, contributions, and compounding are prorated for the remaining months (1 = Jan full year ahead, 12 = Dec 1 month left).">?</span></label>
+              <label for="in-currentMonth">Current Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting month for Current Balances. Income, contributions, and compounding are prorated for the remaining months.">?</span></label>
               <select id="in-currentMonth"></select>
             </div>
             <div class="field">
-              <label for="in-yearHired">Year Hired <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Calendar year you were hired at the airline. Used with Hire Month to track your PayScale longevity step (Years 1–12).">?</span></label>
+              <label for="in-yearHired">Year Hired <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Calendar year you were hired at the airline. Used with Hire Month to track your Pay Scale longevity step (Years 1–12).">?</span></label>
               <input type="number" id="in-yearHired" min="1980" max="2060" step="1" />
             </div>
             <div class="field">
-              <label for="in-hireMonth">Hire Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Month your annual longevity step increases. Blends adjacent PayScale longevity steps inside each calendar year for accurate mid-year raises.">?</span></label>
+              <label for="in-hireMonth">Hire Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Month your annual longevity step increases. Blends adjacent Pay Scale longevity steps inside each calendar year for accurate mid-year raises.">?</span></label>
               <select id="in-hireMonth"></select>
             </div>
             <div class="field">
@@ -81,7 +80,7 @@
           </div>
           <div class="field">
             <div class="slider-header">
-              <label for="in-bcRate">Company 401(k) Contribution Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Direct employer retirement contribution % (also called DC, Non-Elective / NEC, or B/C Fund — e.g., 16%–18% at major airlines, or enter your employer's match %). Under United UPA23 § 22-A-1-a, starting in 2023–2025 at 17% automatically steps up to 18% effective January 2026. Excess above IRS limits spills into MBCBP.">?</span></label>
+              <label for="in-bcRate">Company 401(k) Contribution Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Direct employer retirement contribution % (also called DC, Non-Elective / NEC, or B/C Fund — e.g., 16%–18% at major airlines, or enter your employer's match %). Under United UPA23 2023–2025 at 17% automatically steps up to 18% effective January 2026. Excess above IRS limits spills into MBCBP.">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-bcRate" class="slider-num" min="0" max="30" step="0.5" />
                 <span class="input-suffix">%</span>
@@ -99,7 +98,7 @@
         </summary>
         <div class="card-body">
           <div class="field">
-            <label for="in-balIRA">IRA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined current Roth and/or Traditional IRA balance. Include your spouse's IRA balance if modeling Married Filing Jointly.">?</span></label>
+            <label for="in-balIRA">IRA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined current Roth and/or Traditional IRA balance. Include your spouse's IRA balance if modeling contributing to theirs.">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
               <input type="number" id="in-balIRA" min="0" step="1000" />
@@ -120,14 +119,14 @@
             </div>
           </div>
           <div class="field">
-            <label for="in-balBrokerage">Brokerage <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Current taxable investment account balance (stocks, ETFs, index funds). Compounds at your Investment Return rate; withdrawals are generally taxed at capital gains rates.">?</span></label>
+            <label for="in-balBrokerage">Brokerage <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Current taxable investment account balance (stocks, ETFs, index funds).">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
               <input type="number" id="in-balBrokerage" min="0" step="1000" />
             </div>
           </div>
           <div class="field">
-            <label for="in-balMBCBP">MBCBP <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Market-Based Cash Balance Plan balance. Assumes 100% of company contribution spill above IRS 415(c) / 401(a)(17) limits flows here and compounds at your MBCBP Return Rate (excludes optional RHA/HRA and cash overflow elections).">?</span></label>
+            <label for="in-balMBCBP">MBCBP <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Market-Based Cash Balance Plan balance. Assumes 100% of company contribution spill above IRS 415(c) / 401(a)(17) limits flows here and compounds at your MBCBP Return Rate (No RHA/HRA and cash overflow elections modeled).">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
               <input type="number" id="in-balMBCBP" min="0" step="1000" />
@@ -146,7 +145,7 @@
         <div class="card-body">
           <div class="field">
             <div class="slider-header">
-              <label for="in-inflationRate">Inflation Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected average annual inflation rate. Used to index future IRS contribution limits and convert future dollars back into Today's $ purchasing power.">?</span></label>
+              <label for="in-inflationRate">Inflation Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected average annual inflation rate. Used to index future IRS contribution limits and convert future dollars back into Today's money purchasing power.">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-inflationRate" class="slider-num" min="0" max="10" step="0.25" />
                 <span class="input-suffix">%</span>
@@ -166,7 +165,7 @@
           </div>
           <div class="field">
             <div class="slider-header">
-              <label for="in-mbcbpReturn">MBCBP Return Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected annual nominal return for Market-Based Cash Balance Plan funds (typically a conservative/balanced allocation). Stays fixed across the return sensitivity bands.">?</span></label>
+              <label for="in-mbcbpReturn">MBCBP Return Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected annual nominal return for Market-Based Cash Balance Plan funds (typically a conservative/balanced allocation).">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-mbcbpReturn" class="slider-num" min="0" max="20" step="0.25" />
                 <span class="input-suffix">%</span>
@@ -196,7 +195,7 @@
         <div class="card-body">
           <div class="field">
             <div class="slider-header">
-              <label for="in-hoursPerMonth">Credit Hours / Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Average monthly airline flight pay credit hours (excludes per diem, military leave, and non-airline income).">?</span></label>
+              <label for="in-hoursPerMonth">Credit Hours / Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Average monthly airline flight pay credit hours (excludes per diem & non-airline income).">?</span></label>
               <div class="input-wrap">
                 <input type="number" id="in-hoursPerMonth" class="slider-num" style="padding-right:8px!important" min="1" max="150" step="1" />
               </div>
@@ -205,7 +204,7 @@
           </div>
           <div class="field-grid-2">
             <div class="field">
-              <label for="in-cola">Post-Contract COLA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Assumed annual pay growth effective 2 years after the latest contract year on the PayScale tab.">?</span></label>
+              <label for="in-cola">Post-Contract COLA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Assumed annual pay growth effective 2 years after the latest contract year on the Pay Scale tab.">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-cola" min="0" max="10" step="0.25" />
                 <span class="input-suffix">%</span>
@@ -261,7 +260,7 @@
           </div>
           <div class="field">
             <div class="slider-header">
-              <label for="in-brokeragePct">Brokerage Contribution % <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of gross modeled annual airline pay invested into your taxable brokerage account each year (no IRS contribution cap).">?</span></label>
+              <label for="in-brokeragePct">Brokerage Contribution % <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of gross modeled annual airline pay invested into your taxable brokerage account each year.">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-brokeragePct" class="slider-num" min="0" max="100" step="0.5" />
                 <span class="input-suffix">%</span>
@@ -292,7 +291,7 @@
       <!-- 6. Current Year IRS Limits (Collapsed by Default) -->
       <details class="input-card">
         <summary>
-          <span class="summary-left" id="irs-card-title">6. Current Year IRS Limits (2026)</span>
+          <span class="summary-left"><span id="irs-card-title">6. Current Year IRS Limits (2026)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="2023–2027 use official historical/published IRS limits. After 2027, each limit is assumed to increase by your Inflation Rate and is floored to statutory IRS increments ($500 for 402(g), 415(c), 50+ 401(k), 60–63 Extra &amp; IRA; $5,000 for 401(a)(17); $100 for 50+ IRA).">?</span></span>
           <span class="summary-meta">Optional</span>
         </summary>
         <div class="card-body">
@@ -305,32 +304,32 @@
           </div>
           <div class="field-grid-2">
             <div class="field">
-              <label for="in-irs401a17">401(a)(17) Comp <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Maximum eligible annual compensation that can receive employer 401(k) contributions inside the plan ($360,000 in 2026 / $375,000 in 2027). Pay above this cap spills to MBCBP.">?</span></label>
+              <label for="in-irs401a17">401(a)(17) Comp <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Maximum eligible annual compensation that can receive employer 401(k) contributions inside the plan ($330k in 2023, $345k in 2024, $350k in 2025, $360k in 2026, $375k in 2027). Pay above this cap spills to MBCBP.">?</span></label>
               <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs401a17" step="5000" /></div>
             </div>
             <div class="field">
-              <label for="in-irs415c">415(c) Limit <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined annual ceiling for base Employee + Company 401(k) additions before age 50+ catch-ups ($72,000 in 2026 / $75,000 in 2027). Excess company contributions spill to MBCBP.">?</span></label>
+              <label for="in-irs415c">415(c) Limit <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined annual ceiling for base Employee + Company 401(k) additions before age 50+ catch-ups ($66k in 2023, $69k in 2024, $70k in 2025, $72k in 2026, $75k in 2027). Excess company contributions spill to MBCBP.">?</span></label>
               <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs415c" step="500" /></div>
             </div>
             <div class="field">
-              <label for="in-irs402g">402(g) Employee <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual employee elective deferral cap across all employer 401(k)/TSP/403(b) plans ($24,500 in 2026 / $25,500 in 2027), before age 50+ catch-ups.">?</span></label>
+              <label for="in-irs402g">402(g) Employee <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual employee elective deferral cap across all employer 401(k)/TSP/403(b) plans ($22.5k in 2023, $23k in 2024, $23.5k in 2025, $24.5k in 2026, $25.5k in 2027), before age 50+ catch-ups.">?</span></label>
               <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs402g" step="500" /></div>
             </div>
             <div class="field">
-              <label for="in-irsIRA">IRA Limit <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual IRA contribution limit ($15,000 combined Married Filing Jointly for two spouses, or $7,500 Single in 2026 &amp; 2027). Indexed annually by inflation from 2028+.">?</span></label>
+              <label for="in-irsIRA">IRA Limit <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual IRA contribution limit: Married Filing Jointly (two IRAs) = $13,000 in 2023, $14,000 in 2024–25, $15,000 in 2026–27; Single = $6,500 / $7,000 / $7,500. Indexed by inflation from 2028+.">?</span></label>
               <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irsIRA" step="500" /></div>
             </div>
             <div class="field">
-              <label for="in-irs50Catchup">50+ 401(k) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Additional annual 401(k) catch-up allowed starting the year you turn 50 ($8,000 in 2026 / $8,500 in 2027). Stacks on top of the § 415(c) limit.">?</span></label>
+              <label for="in-irs50Catchup">50+ 401(k) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Additional annual 401(k) catch-up allowed starting the year you turn 50 ($7,500 in 2023–25, $8,000 in 2026, $8,500 in 2027). Stacks on top of the § 415(c) limit.">?</span></label>
               <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs50Catchup" step="500" /></div>
             </div>
             <div class="field">
-              <label for="in-irs6063Add">60–63 Extra <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="SECURE 2.0 enhanced super catch-up added on top of the regular 50+ 401(k) catch-up during ages 60–63 (+$3,250 in 2026 &amp; 2027, for $11,250 in 2026 / $11,750 in 2027 total).">?</span></label>
+              <label for="in-irs6063Add">60–63 Extra <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="SECURE 2.0 enhanced super catch-up added on top of the regular 50+ 401(k) catch-up during ages 60–63 ($0 in 2023–24, +$3,750 in 2025, +$3,250 in 2026–27).">?</span></label>
               <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs6063Add" step="250" /></div>
             </div>
           </div>
           <div class="field">
-            <label for="in-irs50IRA">50+ IRA Catch-Up <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Additional annual IRA catch-up allowed starting at age 50 ($1,100 per person in 2026 &amp; 2027; double to $2,200 if both spouses are 50+ and funding two IRAs).">?</span></label>
+            <label for="in-irs50IRA">50+ IRA Catch-Up <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Additional annual IRA catch-up allowed starting at age 50 ($1,000 per person in 2023–25; $1,100 in 2026–27; double to $2,000 / $2,200 if both spouses are 50+ and funding two IRAs).">?</span></label>
             <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs50IRA" step="100" /></div>
           </div>
         </div>
@@ -343,7 +342,7 @@
         <div class="tab-group" role="tablist">
           <button type="button" class="tab-btn active" data-tab="overview" role="tab">Overview</button>
           <button type="button" class="tab-btn" data-tab="ledger" role="tab">Year-by-Year</button>
-          <button type="button" class="tab-btn" data-tab="payscale" role="tab">PayScale</button>
+          <button type="button" class="tab-btn" data-tab="payscale" role="tab">Pay Scale</button>
           <button type="button" class="tab-btn" data-tab="goal" role="tab">Goal Solver</button>
           <button type="button" class="tab-btn" data-tab="stress" role="tab">Stress Test</button>
           <button type="button" class="tab-btn" data-tab="rules" role="tab">Notes &amp; Rules</button>
@@ -442,7 +441,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title"><span class="sens-badge sens-badge-low" id="sens-low-badge">-1.5% Return</span>Conservative Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Reduces your Investment Return by the selected sensitivity band for 401(k), IRA, and Brokerage accounts while keeping MBCBP fixed at its own return rate.">?</span></h2>
+                <h2 class="panel-title"><span class="sens-badge sens-badge-low" id="sens-low-badge">-1.5% Return</span>Conservative Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Reduces your Investment Return by the selected sensitivity band for 401(k), IRA, Brokerage accounts, and MBCBP.">?</span></h2>
                 <p class="panel-subtitle" id="sens-low-sub"></p>
               </div>
             </div>
@@ -464,7 +463,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title"><span class="sens-badge sens-badge-high" id="sens-high-badge">+1.5% Return</span>Optimistic Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Increases your Investment Return by the selected sensitivity band for 401(k), IRA, and Brokerage accounts while keeping MBCBP fixed at its own return rate.">?</span></h2>
+                <h2 class="panel-title"><span class="sens-badge sens-badge-high" id="sens-high-badge">+1.5% Return</span>Optimistic Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Increases your Investment Return by the selected sensitivity band for 401(k), IRA, Brokerage accounts, and MBCBP.">?</span></h2>
                 <p class="panel-subtitle" id="sens-high-sub"></p>
               </div>
             </div>
@@ -541,12 +540,12 @@
         </div>
       </div>
 
-      <!-- TAB 3: STACKED MULTI-YEAR PAYSCALE -->
+      <!-- TAB 3: STACKED MULTI-YEAR PAY SCALE -->
       <div class="tab-panel" id="tab-payscale">
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Stacked Multi-Year PayScale Tables <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Add future negotiated contract tables with '+ Add Contract Year'. A220, 737, and A320/A321 use blended averages across their sub-variant pay bands (editable inline). Each calendar year automatically looks up the latest table on or before that year; Post-Contract COLA kicks in 2 years after the newest contract year.">?</span></h2>
+              <h2 class="panel-title">Stacked Multi-Year Pay Scale Tables <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Edit any Aircraft name or hourly pay rate directly inline, or add future negotiated contract tables with '+ Add Contract Year'. A220, 737, and A320/A321 use blended averages across their sub-variant pay bands. Each calendar year automatically looks up the latest table on or before that year; Post-Contract COLA kicks in 2 years after the newest contract year.">?</span></h2>
               <p class="panel-subtitle" id="ps-meta">Latest Contract Year: 2027 · Post-contract COLA begins 2 years later (2029)</p>
             </div>
             <div class="ps-controls">
@@ -562,11 +561,11 @@
           <div class="ps-filter-bar">
             <div class="ps-filter-group">
               <span class="ps-filter-label">Contract Year:</span>
-              <div class="seg-toggle" id="ps-year-filter" role="group" aria-label="Filter PayScale by Year"></div>
+              <div class="seg-toggle" id="ps-year-filter" role="group" aria-label="Filter Pay Scale by Year"></div>
             </div>
             <div class="ps-filter-group">
               <span class="ps-filter-label">Seat:</span>
-              <div class="seg-toggle" id="ps-role-filter" role="group" aria-label="Filter PayScale by Seat">
+              <div class="seg-toggle" id="ps-role-filter" role="group" aria-label="Filter Pay Scale by Seat">
                 <button type="button" class="seg-btn active" data-ps-role="all">All</button>
                 <button type="button" class="seg-btn" data-ps-role="FO">First Officer</button>
                 <button type="button" class="seg-btn" data-ps-role="CA">Captain</button>
@@ -747,8 +746,8 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Historical Market &amp; Career Stress Test <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Tests your exact sidebar career plan against real 1928–2025 US S&amp;P 500 total returns, 10-Year US Treasury bond returns, and US CPI inflation—plus optional airline furlough, pay-freeze, or early-medical career shocks. MBCBP uses a conservative 35/65 stock/bond mix during historical stress years.">?</span></h2>
-              <p class="panel-subtitle">Replay real historical crashes, stagflation, and optional airline career shocks on top of your current plan—all in Today's $.</p>
+              <h2 class="panel-title">Historical Market &amp; Career Stress Test <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Tests your exact sidebar career plan against real 1928–2025 US S&amp;P 500 total returns, 10-Year US Treasury bond returns, and US CPI inflation—plus optional airline furlough, industry stagnation, or UPA23 Loss of Medical (LTD) career shocks with customizable timelines. Pick 'Career Shock Only' to isolate a career shock under your steady Base Plan returns without a historical market crash. MBCBP uses a conservative 35/65 stock/bond mix during historical stress years.">?</span></h2>
+              <p class="panel-subtitle">Replay real historical crashes, stagflation, or isolate an airline career shock under steady Base Plan returns—all in Today's $.</p>
             </div>
             <div class="panel-controls">
               <button type="button" class="btn btn-sm" id="btn-stress-png" title="Download high-resolution PNG screenshot of the Stress Test">📷 Save PNG</button>
@@ -760,8 +759,16 @@
             <p class="stress-desc" id="stress-scenario-desc"></p>
 
             <div class="stress-controls-grid">
+              <div class="field">
+                <label for="in-stressAvShock">Aviation Career Shock <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional airline-industry shock (customizable timeline below): Furlough ($0 pay + longevity &amp; upgrade delay), Industry Stagnation (pay freeze &amp; upgrade delay), or Loss of Medical under UPA 23.3 § 24-H LTD (42.75 hrs/mo up to disability-date cap + 2× Company DC paid into MBCBP until Age 65 or Return-to-Flying Age).">?</span></label>
+                <select id="in-stressAvShock"></select>
+              </div>
+              <div class="field">
+                <label for="in-stressAlloc">Portfolio Mix (Stress) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Stock/Bond allocation applied to 401(k), IRA, and Brokerage accounts during historical market years (S&amp;P 500 total return + 10-Year US Treasury bond return). See how bonds cushion a pre-retirement crash.">?</span></label>
+                <select id="in-stressAlloc"></select>
+              </div>
               <div class="field" id="wrap-stressTiming">
-                <label for="in-stressTiming">Crisis Timing <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Controls when the historical crisis window hits your career. 'Right Before Retirement' tests sequence-of-returns risk at peak account balances; 'Start of Career' tests early-career dollar-cost averaging.">?</span></label>
+                <label for="in-stressTiming">Crisis / Shock Timing <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Controls when the historical crisis window (or furlough / stagnation shock) hits your career. 'Right Before Retirement' tests sequence-of-returns risk at peak account balances; 'Mid-Career' or 'Start of Career' shifts the shock earlier.">?</span></label>
                 <select id="in-stressTiming"></select>
               </div>
               <div class="field" id="wrap-stressHistYear" style="display:none">
@@ -774,14 +781,6 @@
                 <input type="range" id="sl-stressHistYear" min="1928" max="2023" step="1" />
               </div>
               <div class="field">
-                <label for="in-stressAlloc">Portfolio Mix (Stress) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Stock/Bond allocation applied to 401(k), IRA, and Brokerage accounts during historical market years (S&amp;P 500 total return + 10-Year US Treasury bond return). See how bonds cushion a pre-retirement crash.">?</span></label>
-                <select id="in-stressAlloc"></select>
-              </div>
-              <div class="field">
-                <label for="in-stressAvShock">Aviation Career Shock <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional airline-industry shock layered on top of the market sequence: 2-year furlough ($0 pay + 2-yr upgrade delay), 5-year pay freeze &amp; upgrade stagnation, or early out / FAA medical loss at Age 60.">?</span></label>
-                <select id="in-stressAvShock"></select>
-              </div>
-              <div class="field">
                 <label>Target Retirement Age</label>
                 <div class="mini-pills">
                   <button type="button" class="mini-pill" data-stress-age="55">55</button>
@@ -790,6 +789,26 @@
                   <button type="button" class="mini-pill active" data-stress-age="65">65</button>
                 </div>
               </div>
+            </div>
+
+            <div class="stress-shock-bar" id="wrap-stressShockTimeline" style="display:none">
+              <div class="field" id="wrap-stressShockDur">
+                <label for="in-stressShockDur"><span id="lbl-stressShockDur">Furlough Length (Yrs)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Number of years the furlough or industry stagnation lasts (defaults: 2 years for Furlough, 5 years for Industry Stagnation). Also delays future seat upgrades by the same number of years.">?</span></label>
+                <input type="number" id="in-stressShockDur" min="1" max="30" step="1" />
+              </div>
+              <div class="field" id="wrap-stressShockStart">
+                <label for="in-stressShockStart">Start Age (Optional) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Leave blank to align automatically with Crisis / Shock Timing above, or enter a specific age to start the furlough or stagnation independently.">?</span></label>
+                <input type="number" id="in-stressShockStart" min="20" max="65" step="1" placeholder="Auto (Timing)" />
+              </div>
+              <div class="field" id="wrap-stressMedStart" style="display:none">
+                <label for="in-stressMedStart">Loss of Medical Age <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Age when Loss of Medical (LTD) begins. Under UPA23 § 24-H, LTD pays 50% of 1,026 hrs/yr (capped at the indexed monthly max) and United contributes 2× your PRAP DC rate (34% in 2023–25 / 36% in 2026+) into MBCBP through Age 65 or your Return-to-Flying Age.">?</span></label>
+                <input type="number" id="in-stressMedStart" min="20" max="64" step="1" />
+              </div>
+              <div class="field" id="wrap-stressMedEnd" style="display:none">
+                <label for="in-stressMedEnd">Return-to-Flying Age <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional age when you regain your FAA medical and return to active flying (e.g., enter 56 after losing medical at 52 to model a 4-year medical grounding). Leave blank for permanent Loss of Medical through Age 65.">?</span></label>
+                <input type="number" id="in-stressMedEnd" min="21" max="65" step="1" placeholder="Permanent (Age 65)" />
+              </div>
+              <div class="stress-shock-note" id="stress-shock-note"></div>
             </div>
           </div>
         </div>
@@ -874,8 +893,10 @@
 
       <!-- TAB 6: NOTES & RULES -->
       <div class="tab-panel" id="tab-rules">
-        <div class="disclaimer-banner">
-          <strong>Not Financial Advice:</strong> This calculator is an independent planning tool built to visualize airline pilot earnings, IRS retirement limits, and compounding scenarios. Overview &amp; Goal Solver assume steady linear returns and steady post-contract COLA increases, but you can customize future pay rates more in depth. Always verify tax elections with a CPA or qualified advisor.
+        <div class="rule-card about-card">
+          <h3>About This Calculator</h3>
+          <p>This calculator is an independent planning tool built to visualize airline pilot earnings, IRS retirement limits, and compounding scenarios.</p>
+          <p>Overview &amp; Goal Solver assume steady linear returns and steady post-contract COLA increases, but you can customize future pay rates more in depth.</p>
         </div>
 
         <div class="rules-grid">
@@ -883,30 +904,28 @@
             <h3>2023–2027 IRS Rules &amp; Catch-Up Stacking</h3>
             <ul>
               <li><strong>Official Multi-Year Rules:</strong> Supports published IRS notices from <strong>2023 through 2027</strong> (<code>Notice 2022-55</code>, <code>2023-75</code>, <code>2024-80</code>, <code>2025-67</code>, and <code>2026-66</code>). Starting in any year 2023–2026 automatically steps through each published year up to 2027 before indexing by inflation in 2028+.</li>
-              <li><strong>UPA23 § 22-A-1-a PRAP DC Step-Up:</strong> Starting in 2023–2025 at <code>17%</code> direct employer contribution automatically steps up to <code>18%</code> effective January 2026.</li>
               <li><strong>IRC § 402(g) ($22.5k→$25.5k) &amp; § 415(c) ($66k→$75k):</strong> Base employee deferral and combined annual additions ceilings (automatic deferrals are also capped at 100% of modeled airline pay).</li>
               <li><strong>IRC § 401(a)(17) ($330k→$375k):</strong> Eligible compensation cap for employer 401(k) contributions (floored to $5,000 from 2028+).</li>
               <li><strong>50+ ($7.5k→$8.5k) &amp; 60–63 Super Catch-Up:</strong> Under § 414(v), catch-ups stack <em>on top of</em> § 415(c). SECURE 2.0 60–63 super catch-up begins in 2025 (+$3,750 in 2025; +$3,250 in 2026–2027). If you choose <code>Traditional</code>, 50+ catch-up dollars route to Roth 401(k).</li>
-              <li><strong>IRA Limit Default ($13k→$15k MFJ):</strong> Starts at Married Filing Jointly (<span id="note-ira-mfj">$15,000</span> for two IRAs in <span id="note-ira-year">2027</span>). Single filers can click <em id="note-ira-single">Single ($7,500)</em> under Section 6.</li>
+              <li><strong>IRA Limits (2023: $13k · 2024–25: $14k · 2026–27: $15k MFJ):</strong> Defaults to Married Filing Jointly (<span id="note-ira-mfj">$15,000</span> for two IRAs in <span id="note-ira-year">2027</span>; Single is half: $6.5k / $7k / $7.5k). Single filers can click <em id="note-ira-single">Single ($7,500)</em> under Section 6. Age 50+ IRA catch-up is $1,000/person in 2023–25 and $1,100/person in 2026–27 (double if both spouses are 50+).</li>
             </ul>
           </div>
 
           <div class="rule-card">
             <h3>Model Timing, Spill &amp; Sensitivity</h3>
             <ul>
-              <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; PayScale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month; Post-Contract COLA starts 2 years after the newest PayScale contract year.</li>
-              <li><strong>401(k) Modes &amp; MBCBP Spill:</strong> <em>Max First</em> fills 402(g) first and routes excess employer contributions into MBCBP; <em>Max</em> dials back deferrals in high-pay years to minimize spill. Assumes 100% of spill enters MBCBP (excludes optional RHA/HRA or cash overflow).</li>
-              <li><strong>Return Sensitivity Bands (±1% / ±1.5% / ±2%):</strong> Shifts 401(k), IRA, and Brokerage returns while holding MBCBP fixed at its own return rate.</li>
-              <li><strong>Historical Stress Test:</strong> Use the <strong>Stress Test</strong> tab to model historical crashes, stagflation, and airline career shocks against your current plan.</li>
+              <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; Pay Scale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month; Post-Contract COLA starts 2 years after the newest Pay Scale contract year.</li>
+              <li><strong>Return Sensitivity Bands (±1% / ±1.5% / ±2%):</strong> Shifts 401(k), IRA, Brokerage, and MBCBP returns.</li>
+              <li><strong>Historical Stress Test:</strong> Use the <strong>Stress Test</strong> tab to model historical crashes, stagflation, and customizable airline career shocks (Furlough, Industry Stagnation, or UPA23 Loss of Medical LTD)—together or Career Shock Only—against your current plan.</li>
             </ul>
           </div>
 
           <div class="rule-card">
             <h3>Caveats &amp; Customization</h3>
             <ul>
-              <li><strong>Airline Pay Only:</strong> Models flight credit hours + profit sharing only—excludes per diem, military/Guard pay, and spouse income. Default PayScale loads full UPA 23.3 tables from 2023 (post-snap-up) through January 2027 (blended A220, 737, and A320/A321 fleets; separate 757/767-300, 767-400, 777/787, A330/A350, and non-property fleets) and can be edited for any airline.</li>
+              <li><strong>Airline Pay Only:</strong> Models flight credit hours + profit sharing only—excludes per diem, military/Guard pay, and spouse income. Default Pay Scale loads full UPA 23.3 tables from 2023 (post-snap-up) through January 2027 (blended A220, 737, and A320/A321 fleets; separate 757/767-300, 767-400, 777/787, A330/A350, and non-property fleets) and aircraft names/rates can be edited for any airline.</li>
               <li><strong>Company 401(k) Roth Conversion:</strong> In <em>Convert Under Income Cap</em> mode, compares annual pay against your inflation-indexed Today's $ threshold (quick presets automatically match 2023–2027 Single and Married Filing Jointly / MFJ federal tax brackets; subtract spouse or outside income for higher accuracy).</li>
-              <li><strong>Year-by-Year Overrides &amp; Employer Plans:</strong> Include TSP, 403(b), 457(b), or similar employer plans in your 401(k) balances. Click any Year-by-Year Balance or Contribution cell (through Age 67) to enter a custom amount—or type <code>+250000</code> in a Balance cell for an expected inheritance/windfall.</li>
+              <li><strong>Year-by-Year Overrides:</strong> Click any Year-by-Year Balance or Contribution cell (through Age 67) to enter a custom amount—or prefix a Balance entry with <code>+</code> or <code>-</code> (such as a windfall, inheritance, or one-time expense) to add or subtract from the projected balance.</li>
             </ul>
           </div>
 
@@ -921,6 +940,10 @@
               </label>
             </div>
           </div>
+        </div>
+
+        <div class="disclaimer-banner">
+          <strong>Not Financial Advice:</strong> Always verify tax elections with a CPA or qualified advisor.
         </div>
       </div>
     </section>

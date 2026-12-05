@@ -268,11 +268,8 @@
     return '$' + Math.round(n).toLocaleString('en-US');
   }
 
-  function getIrsNoticeLabel(startYear) {
-    const yr = Number(startYear) || 2027;
-    if (yr >= 2023 && yr <= 2025) return `${yr}–2027 UPA23 & IRS Limits (17%→18% DC in 2026)`;
-    if (yr === 2026) return '2026–2027 IRS Limits (Notice 2025-67 & 2026-66)';
-    return '2027 IRS Notice 2026-66';
+  function getIrsNoticeLabel() {
+    return '2023–2027 IRS Limits (Notice 2022-55 - 2026-66)';
   }
 
   function renderOverviewCanvas(canvas, model, opts) {
@@ -764,7 +761,7 @@
         badge: `-${bandLbl} Return`,
         badgeBg: pal.amberBg, badgeCol: pal.amber,
         title: 'Conservative Scenario',
-        sub: `${fmtPctLabel(model.meta.realReturnLow)} Real Return (${fmtPctLabel(model.meta.nomReturnLow)} Nom. · ${fmtPctLabel(model.meta.infl)} Infl.)`,
+        sub: `${fmtPctLabel(model.meta.realReturnLow)} Real Return (${fmtPctLabel(model.meta.nomReturnLow)} Nom. · ${fmtPctLabel(model.meta.mbcbpReturnLow)} MBCBP · ${fmtPctLabel(model.meta.infl)} Infl.)`,
         rows: futureSensLow
       },
       {
@@ -772,7 +769,7 @@
         badge: `+${bandLbl} Return`,
         badgeBg: pal.emeraldBg, badgeCol: pal.emerald,
         title: 'Optimistic Scenario',
-        sub: `${fmtPctLabel(model.meta.realReturnHigh)} Real Return (${fmtPctLabel(model.meta.nomReturnHigh)} Nom. · ${fmtPctLabel(model.meta.infl)} Infl.)`,
+        sub: `${fmtPctLabel(model.meta.realReturnHigh)} Real Return (${fmtPctLabel(model.meta.nomReturnHigh)} Nom. · ${fmtPctLabel(model.meta.mbcbpReturnHigh)} MBCBP · ${fmtPctLabel(model.meta.infl)} Infl.)`,
         rows: futureSensHigh
       }
     ];
@@ -1835,6 +1832,7 @@
         shockFlags: r.shockFlags,
         mktRet: r.mktRet,
         cpi: r.cpi,
+        contribMbc: r.contribMbc || 0,
         stressReal: r.bal.realNW,
         baseReal: baseRow ? baseRow.bal.realNW : r.bal.realNW,
         p10: env ? env.p10 : null,
@@ -1968,8 +1966,17 @@
       const histTag = d.histYear ? `Replaying ${d.histYear}` : 'Base Assumptions';
       const shockTag = d.shockFlags && d.shockFlags.furlough ? ' · FURLOUGH'
         : (d.shockFlags && d.shockFlags.stagnate ? ' · PAY FREEZE'
-        : (d.shockFlags && d.shockFlags.medicalOut ? ' · RETIRED' : ''));
+        : (d.shockFlags && d.shockFlags.medicalLtd ? ' · LOSS OF MEDICAL (LTD)'
+        : (d.shockFlags && d.shockFlags.medicalRetired ? ' · RETIRED (AGE 65+)' : '')));
       const retCol = d.mktRet < 0 ? '#FCA5A5' : '#6EE7B7';
+
+      let ltdHtml = '';
+      if (d.shockFlags && d.shockFlags.medicalLtd && d.contribMbc > 0) {
+        ltdHtml = `
+          <div class="tt-row" style="color:#93C5FD">
+            <span>LTD MBCBP Credit (2× DC)</span><span class="tnum">${fmtDollar(d.contribMbc)}</span>
+          </div>`;
+      }
 
       let envHtml = '';
       if (showBand && d.p10 !== null && d.p90 !== null) {
@@ -1991,6 +1998,7 @@
           <span>Market Return / CPI</span>
           <span class="tnum"><strong style="color:${retCol}">${d.mktRet >= 0 ? '+' : ''}${(d.mktRet * 100).toFixed(1)}%</strong> / ${(d.cpi * 100).toFixed(1)}%</span>
         </div>
+        ${ltdHtml}
         <div class="tt-row">
           <span>Stressed (Today's $)</span>
           <span class="tnum"><strong>${fmtDollar(d.stressReal)}</strong></span>
@@ -2118,16 +2126,30 @@
     ctx.textAlign = 'right';
     ctx.fillText(`Stress Test Snapshot · ${todayStr}`, W - padX, 30);
 
-    const allocLbl = `${Math.round(suite.equityWeight * 100)}/${Math.round((1 - suite.equityWeight) * 100)} Stocks/Bonds`;
+    const isLinearOnly = suite.activeId === 'linear_only';
+    const allocLbl = isLinearOnly
+      ? 'Steady Base Plan Returns'
+      : `${Math.round(suite.equityWeight * 100)}/${Math.round((1 - suite.equityWeight) * 100)} Stocks/Bonds`;
+    const isMedShock = suite.aviationShock === 'medical' || suite.aviationShock === 'medical60';
     const timingLbl = suite.activeId === 'custom_cohort'
       ? `Full Replay from ${suite.customStartYear}`
-      : (suite.timing === 'start' ? 'At Career Start' : (suite.timing === 'mid' ? 'Mid-Career' : `Before Age ${suite.targetAge}`));
-    const avMap = { none: 'Market Only', furlough2: '+ 2-Yr Furlough', stagnate5: '+ 5-Yr Stagnation', medical60: '+ Age 60 Medical/Early Out' };
+      : (isLinearOnly && isMedShock
+        ? (suite.medEndAge ? `Ages ${suite.medStartAge}–${suite.medEndAge - 1}` : `Age ${suite.medStartAge}–65`)
+        : (isLinearOnly && suite.shockCustomAge
+          ? `Starts Age ${suite.shockCustomAge}`
+          : (suite.timing === 'start' ? 'At Career Start' : (suite.timing === 'mid' ? 'Mid-Career' : `Before Age ${suite.targetAge}`))));
+    const avLabel = suite.aviationShock === 'furlough2'
+      ? `${suite.furloughYears || 2}-Yr Furlough${suite.shockCustomAge ? ` (Age ${suite.shockCustomAge})` : ''}`
+      : (suite.aviationShock === 'stagnate5'
+        ? `${suite.stagnateYears || 5}-Yr Stagnation${suite.shockCustomAge ? ` (Age ${suite.shockCustomAge})` : ''}`
+        : (isMedShock
+          ? (suite.medEndAge ? `Loss of Medical (Age ${suite.medStartAge}–${suite.medEndAge})` : `Loss of Medical (Age ${suite.medStartAge}–65)`)
+          : 'Market Only'));
     const summaryStr = [
       `Scenario: ${sel.label}`,
       `Timing: ${timingLbl}`,
       `Mix: ${allocLbl}`,
-      `Career Shock: ${avMap[suite.aviationShock] || 'Market Only'}`,
+      `Career Shock: ${avLabel}`,
       `Target: Age ${suite.targetAge}`,
       `Base Plan: ${fmtPctLabel(m.nomReturnBase)} Nom / ${fmtPctLabel(m.infl)} Infl / ${fmtPctLabel(m.swr)} SWR`
     ].join('  ·  ');
@@ -2411,7 +2433,7 @@
     ctx.fillText('Scenario Comparison Matrix (Today\'s $)', padX + 18, y + 21);
     ctx.fillStyle = pal.muted;
     ctx.font = `500 12px ${FONT}`;
-    ctx.fillText(`All preset regimes tested with ${allocLbl}, ${timingLbl}, and ${avMap[suite.aviationShock] || 'Market Only'}`, padX + 18, y + 40);
+    ctx.fillText(`All preset regimes tested with ${allocLbl}, ${timingLbl}, and ${avLabel}`, padX + 18, y + 40);
 
     const tCols = [
       { label: 'SCENARIO', x: padX + 18, align: 'left' },

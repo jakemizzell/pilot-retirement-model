@@ -140,12 +140,6 @@ html, body {
   color: #DBEAFE;
 }
 
-.brand-sub {
-  font-size: 12px;
-  color: rgba(226, 232, 240, 0.8);
-  margin-top: 1px;
-}
-
 .topbar-actions {
   display: flex;
   align-items: center;
@@ -1042,7 +1036,7 @@ tr.row-age-67 td { background: var(--row-67); font-weight: 600; }
   font-weight: 700 !important;
 }
 
-/* PayScale Editor */
+/* Pay Scale Editor */
 .ps-controls {
   display: flex;
   align-items: center;
@@ -1076,11 +1070,64 @@ tr.row-age-67 td { background: var(--row-67); font-weight: 600; }
   color: var(--text-muted);
 }
 
+.ps-aircraft-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ps-aircraft-input {
+  width: 112px !important;
+  padding: 4px 6px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  color: var(--text-primary);
+}
+
+.ps-aircraft-input:hover {
+  background: var(--bg-input) !important;
+  border-color: var(--border-input) !important;
+}
+
+.ps-aircraft-input:focus {
+  background: var(--bg-input-focus) !important;
+  border-color: var(--accent) !important;
+}
+
+.ps-role-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
 .ps-rate-input {
   width: 68px !important;
-  padding: 4px 5px !important;
+  padding: 4px 6px !important;
   text-align: right;
   font-size: 12px !important;
+}
+
+.ps-rate-input,
+.ps-controls input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.ps-rate-input::-webkit-outer-spin-button,
+.ps-rate-input::-webkit-inner-spin-button,
+.ps-controls input[type="number"]::-webkit-outer-spin-button,
+.ps-controls input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 /* Notes & Rules Grid */
@@ -1113,6 +1160,15 @@ tr.row-age-67 td { background: var(--row-67); font-weight: 600; }
 .rule-card ul {
   margin: 0;
   padding-left: 18px;
+}
+
+.about-card p {
+  margin: 0 0 8px;
+  line-height: 1.55;
+}
+
+.about-card p:last-child {
+  margin-bottom: 0;
 }
 
 .disclaimer-banner {
@@ -1325,6 +1381,24 @@ tr.row-age-67 td { background: var(--row-67); font-weight: 600; }
   align-items: end;
 }
 
+.stress-shock-bar {
+  display: grid;
+  grid-template-columns: 168px 186px 1fr;
+  gap: 12px;
+  align-items: end;
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.stress-shock-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  padding-bottom: 4px;
+}
+
 .stress-cohort-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1388,6 +1462,8 @@ tr.stress-row-active td {
   .goal-controls-grid { grid-template-columns: 1fr; }
   .goal-recipe-grid { grid-template-columns: 1fr; }
   .stress-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stress-shock-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stress-shock-note { grid-column: 1 / -1; padding-bottom: 0; }
   .stress-cohort-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
@@ -1413,6 +1489,7 @@ tr.stress-row-active td {
 @media (max-width: 520px) {
   .kpi-grid { grid-template-columns: 1fr; }
   .stress-controls-grid { grid-template-columns: 1fr; }
+  .stress-shock-bar { grid-template-columns: 1fr; }
   .stress-cohort-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tab-btn { padding: 7px 6px; font-size: 12px; }
 }
