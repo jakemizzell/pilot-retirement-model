@@ -68,7 +68,7 @@
       .filter(m => m && m.seat && Number.isFinite(Number(m.year)))
       .slice()
       .sort((a, b) => Number(a.year) - Number(b.year));
-    if (sorted.length === 0) return 'NB FO';
+    if (sorted.length === 0) return '737 FO';
     let seat = sorted[0].seat;
     for (let i = 0; i < sorted.length; i++) {
       if (Number(sorted[i].year) <= year) {
@@ -93,39 +93,81 @@
     return maxY;
   }
 
-  function lookupPayScaleRate(payscales, calYear, seat, longevityStep) {
-    const stepIdx = Math.min(Math.max(1, Math.round(longevityStep)), 12) - 1;
+  function buildPayScaleIndex(payscales) {
     let minYearAll = Infinity;
-    for (const row of payscales) {
+    let maxYearAll = -Infinity;
+    const bySeat = Object.create(null);
+    for (let i = 0; i < payscales.length; i++) {
+      const row = payscales[i];
+      if (!row || !row.seat || !row.rates) continue;
       const y = Number(row.year);
-      if (Number.isFinite(y) && y < minYearAll) minYearAll = y;
-    }
-    if (!Number.isFinite(minYearAll)) return 0;
-
-    let effYear;
-    if (calYear < minYearAll) {
-      effYear = minYearAll;
-    } else {
-      let best = -Infinity;
-      for (const row of payscales) {
-        const y = Number(row.year);
-        if (row.seat === seat && y <= calYear && y > best) {
-          best = y;
+      if (!Number.isFinite(y)) continue;
+      if (y < minYearAll) minYearAll = y;
+      if (y > maxYearAll) maxYearAll = y;
+      let bucket = bySeat[row.seat];
+      if (!bucket) {
+        bucket = Object.create(null);
+        bySeat[row.seat] = bucket;
+      }
+      if (!bucket[y]) {
+        bucket[y] = row.rates.slice();
+      } else {
+        const acc = bucket[y];
+        for (let k = 0; k < row.rates.length; k++) {
+          acc[k] = (Number(acc[k]) || 0) + (Number(row.rates[k]) || 0);
         }
       }
-      effYear = Number.isFinite(best) ? best : minYearAll;
     }
-
-    let sum = 0;
-    for (const row of payscales) {
-      if (Number(row.year) === effYear && row.seat === seat) {
-        sum += Number(row.rates[stepIdx]) || 0;
-      }
+    const sortedBySeat = Object.create(null);
+    for (const seat of Object.keys(bySeat)) {
+      const yrMap = bySeat[seat];
+      sortedBySeat[seat] = Object.keys(yrMap)
+        .map(Number)
+        .sort((a, b) => a - b)
+        .map(y => ({ year: y, rates: yrMap[y] }));
     }
-    return sum;
+    return {
+      minYearAll: Number.isFinite(minYearAll) ? minYearAll : 2027,
+      maxYearAll: Number.isFinite(maxYearAll) ? maxYearAll : 2027,
+      bySeat: sortedBySeat
+    };
   }
 
-  function runModel(rawInputs, rawPayscales) {
+  function lookupIndexedRate(psIdx, calYear, seat, longevityStep) {
+    const stepIdx = Math.min(Math.max(1, Math.round(longevityStep)), 12) - 1;
+    let list = psIdx.bySeat[seat];
+    if (!list && root.PilotData && root.PilotData.LEGACY_SEAT_MAP) {
+      const mapped = root.PilotData.LEGACY_SEAT_MAP[seat];
+      if (mapped) list = psIdx.bySeat[mapped];
+    }
+    if (!list || !list.length) return 0;
+    if (calYear < psIdx.minYearAll) {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].year === psIdx.minYearAll) return Number(list[i].rates[stepIdx]) || 0;
+      }
+      return 0;
+    }
+    let chosen = null;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].year <= calYear) {
+        chosen = list[i];
+        break;
+      }
+    }
+    if (!chosen) {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].year === psIdx.minYearAll) { chosen = list[i]; break; }
+      }
+    }
+    return chosen ? (Number(chosen.rates[stepIdx]) || 0) : 0;
+  }
+
+  function lookupPayScaleRate(payscales, calYear, seat, longevityStep) {
+    if (!payscales || !payscales.length) return 0;
+    return lookupIndexedRate(buildPayScaleIndex(payscales), calYear, seat, longevityStep);
+  }
+
+  function runModel(rawInputs, rawPayscales, prebuiltPsIdx) {
     const inputs = Object.assign({}, root.PilotData ? root.PilotData.DEFAULT_INPUTS : {}, rawInputs);
     const payscales = (rawPayscales && rawPayscales.length)
       ? rawPayscales
@@ -171,7 +213,54 @@
     const lim6063_0 = Math.max(0, Number(inputs.irs6063Add) || 0);
     const limIRA50_0 = Math.max(0, Number(inputs.irs50IRA) || 0);
 
-    const latestContractYear = getLatestContractYear(payscales);
+    const irsByYear = root.PilotData && root.PilotData.IRS_LIMITS_BY_YEAR ? root.PilotData.IRS_LIMITS_BY_YEAR : null;
+    const pubStart = irsByYear && irsByYear[startYear] ? irsByYear[startYear] : null;
+    const pub2027 = irsByYear && irsByYear[2027] ? irsByYear[2027] : null;
+    const usePublishedSteps = !!(startYear >= 2023 && startYear < 2027 && pubStart && pub2027);
+    const stepBcTo18 = startYear <= 2025 && Math.abs(bcRate - 0.17) < 1e-6;
+    const getYearBcRate = yr => (stepBcTo18 && yr >= 2026) ? 0.18 : bcRate;
+
+    // Helper: if starting in 2023-2026 with official IRS limits, step through every published year through 2027, then index 2028+ from 2027
+    function resolveIrsLimit(key, baseVal, year, stepSize) {
+      if (year === startYear) return baseVal;
+      if (usePublishedSteps) {
+        if (key === 'irsIRA') {
+          const isMarried = baseVal === pubStart.irsIRA;
+          const isSingle = baseVal === pubStart.irsIRA / 2;
+          if (isMarried || isSingle) {
+            const mult = isSingle ? 0.5 : 1;
+            if (year <= 2027 && irsByYear[year]) return irsByYear[year].irsIRA * mult;
+            return floorMath((pub2027.irsIRA * mult) * Math.pow(1 + infl, year - 2027), stepSize);
+          }
+        } else if (key === 'irs50IRA') {
+          const isOne = baseVal === pubStart.irs50IRA;
+          const isTwo = baseVal === pubStart.irs50IRA * 2;
+          if (isOne || isTwo) {
+            const mult = isTwo ? 2 : 1;
+            if (year <= 2027 && irsByYear[year]) return irsByYear[year].irs50IRA * mult;
+            return floorMath((pub2027.irs50IRA * mult) * Math.pow(1 + infl, year - 2027), stepSize);
+          }
+        } else if (baseVal === pubStart[key]) {
+          if (year <= 2027 && irsByYear[year]) return irsByYear[year][key];
+          return floorMath(pub2027[key] * Math.pow(1 + infl, year - 2027), stepSize);
+        }
+      }
+      return floorMath(baseVal * Math.pow(1 + infl, year - startYear), stepSize);
+    }
+
+    // If starting in 2023-2026 with a published tax bracket cap, step through exact published brackets through 2027
+    let rothBracketKey = null;
+    if (usePublishedSteps && coRothMode === 'under_cap' && pubStart.brackets && pub2027.brackets) {
+      for (const bk of Object.keys(pubStart.brackets)) {
+        if (Math.abs(rothCapBase - pubStart.brackets[bk]) < 1) {
+          rothBracketKey = bk;
+          break;
+        }
+      }
+    }
+
+    const psIdx = prebuiltPsIdx || buildPayScaleIndex(payscales);
+    const latestContractYear = psIdx.maxYearAll;
 
     // Starting balances
     let ira = Math.max(0, Number(inputs.balIRA) || 0);
@@ -197,8 +286,8 @@
       const prorate = i === 0 ? (13 - currentMonth) / 12 : 1;
 
       // 1. Income (PayScale lookup + Hire Month blending + COLA + Profit Sharing)
-      const prevRate = lookupPayScaleRate(payscales, year, seat, longevity - 1);
-      const currRate = lookupPayScaleRate(payscales, year, seat, longevity);
+      const prevRate = lookupIndexedRate(psIdx, year, seat, longevity - 1);
+      const currRate = lookupIndexedRate(psIdx, year, seat, longevity);
       let blendedBase;
       if (i === 0) {
         const prevFrac = Math.max(0, hireMonth - currentMonth) / (13 - currentMonth);
@@ -214,15 +303,15 @@
       const monthlyPayReal = i === 0 ? annualPayReal / (13 - currentMonth) : annualPayReal / 12;
       cumEarnings += annualPay;
 
-      // 2. IRS Limits (indexed by Inflation, floored to IRS statutory increments)
+      // 2. IRS Limits (uses exact published 2026 & 2027 limits when applicable, then indexes by Inflation floored to IRS increments)
       const dy = year - startYear;
-      const limIRA = i === 0 ? limIRA_0 : floorMath(limIRA_0 * Math.pow(1 + infl, dy), 500);
-      const lim415c = i === 0 ? lim415c_0 : floorMath(lim415c_0 * Math.pow(1 + infl, dy), 500);
-      const lim402g = i === 0 ? lim402g_0 : floorMath(lim402g_0 * Math.pow(1 + infl, dy), 500);
-      const lim401a17 = i === 0 ? lim401a17_0 : floorMath(lim401a17_0 * Math.pow(1 + infl, dy), 5000);
-      const lim50 = age >= 50 ? floorMath(lim50_0 * Math.pow(1 + infl, dy), 500) : 0;
-      const lim6063 = (age >= 60 && age <= 63) ? floorMath(lim6063_0 * Math.pow(1 + infl, dy), 500) : 0;
-      const limIRA50 = age >= 50 ? floorMath(limIRA50_0 * Math.pow(1 + infl, dy), 100) : 0;
+      const limIRA = resolveIrsLimit('irsIRA', limIRA_0, year, 500);
+      const lim415c = resolveIrsLimit('irs415c', lim415c_0, year, 500);
+      const lim402g = resolveIrsLimit('irs402g', lim402g_0, year, 500);
+      const lim401a17 = resolveIrsLimit('irs401a17', lim401a17_0, year, 5000);
+      const lim50 = age >= 50 ? resolveIrsLimit('irs50Catchup', lim50_0, year, 500) : 0;
+      const lim6063 = (age >= 60 && age <= 63) ? resolveIrsLimit('irs6063Add', lim6063_0, year, 500) : 0;
+      const limIRA50 = age >= 50 ? resolveIrsLimit('irs50IRA', limIRA50_0, year, 100) : 0;
 
       // 3. Start-of-year Balances snapshot (apply any manual Year-by-Year balance overrides first)
       const balOv = balanceOverrides[String(year)];
@@ -270,6 +359,7 @@
       }
 
       // Employee 401k Contribution (capped at 100% of modeled airline pay unless manually overridden)
+      const yrBcRate = getYearBcRate(year);
       const empMax = Math.min(eff402g + effCU, annualPay);
       const eligPay = Math.min(annualPay, eff401a17);
       const eff415cCap = Math.min(eff415c, eligPay);
@@ -279,7 +369,7 @@
       } else if (emp401kMode === 'Max First') {
         cEmp401k = empMax;
       } else if (emp401kMode === 'Max') {
-        const target = Math.max(Math.min(effCU, annualPay), eff415cCap + effCU - eligPay * bcRate);
+        const target = Math.max(Math.min(effCU, annualPay), eff415cCap + effCU - eligPay * yrBcRate);
         cEmp401k = Math.min(target, empMax);
       } else {
         cEmp401k = Math.min(annualPay * (Number(emp401kMode) || 0), empMax);
@@ -289,11 +379,20 @@
       // Catch-up sits ABOVE base 415(c); base additions capped at min(415(c), 100% of pay)
       const empNonCU = Math.max(0, cEmp401k - effCU);
       const rem415c = Math.max(0, eff415cCap - empNonCU);
-      const co401kTotal = Math.min(eligPay * bcRate, rem415c);
+      const co401kTotal = Math.min(eligPay * yrBcRate, rem415c);
 
-      const indexedRothCap = coRothMode === 'always'
-        ? 999999999
-        : (coRothMode === 'never' ? 0 : rothCapBase * Math.pow(1 + infl, dy));
+      let indexedRothCap;
+      if (coRothMode === 'always') {
+        indexedRothCap = 999999999;
+      } else if (coRothMode === 'never') {
+        indexedRothCap = 0;
+      } else if (rothBracketKey) {
+        indexedRothCap = (year <= 2027 && irsByYear[year] && irsByYear[year].brackets)
+          ? irsByYear[year].brackets[rothBracketKey]
+          : pub2027.brackets[rothBracketKey] * Math.pow(1 + infl, year - 2027);
+      } else {
+        indexedRothCap = rothCapBase * Math.pow(1 + infl, dy);
+      }
       const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + profitSharing)) : annualPay;
       let cCoTrad = 0;
       let cCoRoth = 0;
@@ -309,7 +408,7 @@
       // MBCBP Spillover (100% of blocked company contribution unless overridden)
       let cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
         ? Math.max(0, Number(contribOv.mbcbp))
-        : Math.max(0, annualPay * bcRate - (cCoTrad + cCoRoth));
+        : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
       let cBrokerage = hasNumericOverride(contribOv, 'brokerage')
         ? Math.max(0, Number(contribOv.brokerage))
         : annualPay * brokPct;
@@ -488,6 +587,7 @@
         hireMonth,
         latestContractYear,
         bcRate,
+        bcSteppedTo18: stepBcTo18,
         sensBand,
         coRothMode,
         realReturnBase: invRet - infl,
@@ -601,14 +701,14 @@
     };
   }
 
-  function solveSingleScenario(baseInputs, payscales, targetMonthlyReal, targetAge, returnDelta) {
+  function solveSingleScenario(baseInputs, payscales, targetMonthlyReal, targetAge, returnDelta, psIdx) {
     const inpBase = Object.assign({}, baseInputs, {
       investmentReturn: Math.max(-0.99, (Number(baseInputs.investmentReturn) || 0) + returnDelta)
     });
 
     const evalCfg = (emp401kMode, iraMode, brokeragePct) => {
       const cfg = Object.assign({}, inpBase, { emp401kMode, iraMode, brokeragePct });
-      const m = runModel(cfg, payscales);
+      const m = runModel(cfg, payscales, psIdx);
       const met = getMetricsAtAge(m, targetAge, 'base');
       return { m, met, mo: met ? met.realMo : null };
     };
@@ -684,7 +784,8 @@
       ? rawPayscales
       : (root.PilotData ? root.PilotData.DEFAULT_PAYSCALES : []);
 
-    const currentModel = runModel(inputs, payscales);
+    const psIdx = buildPayScaleIndex(payscales);
+    const currentModel = runModel(inputs, payscales, psIdx);
     const swr = currentModel.meta.swr;
     const requiredRealNW = swr > 0 ? (targetMonthlyReal * 12) / swr : 0;
     const currentAtTarget = getMetricsAtAge(currentModel, targetAge, 'base');
@@ -694,15 +795,15 @@
     const earliestLow = findEarliestGoalAge(currentModel, targetMonthlyReal, 'low');
 
     const band = currentModel.meta.sensBand;
-    const baseSol = solveSingleScenario(inputs, payscales, targetMonthlyReal, targetAge, 0);
-    const lowSol = solveSingleScenario(inputs, payscales, targetMonthlyReal, targetAge, -band);
+    const baseSol = solveSingleScenario(inputs, payscales, targetMonthlyReal, targetAge, 0, psIdx);
+    const lowSol = solveSingleScenario(inputs, payscales, targetMonthlyReal, targetAge, -band, psIdx);
 
     // Quick matrix across key retirement ages
     const matrixAges = [50, 55, 60, 62, 65].filter(a => a > currentModel.meta.startAge && a <= currentModel.meta.startAge + 48);
     const matrix = matrixAges.map(a => ({
       age: a,
-      base: solveSingleScenario(inputs, payscales, targetMonthlyReal, a, 0),
-      low: solveSingleScenario(inputs, payscales, targetMonthlyReal, a, -band)
+      base: solveSingleScenario(inputs, payscales, targetMonthlyReal, a, 0, psIdx),
+      low: solveSingleScenario(inputs, payscales, targetMonthlyReal, a, -band, psIdx)
     }));
 
     return {
@@ -721,6 +822,585 @@
     };
   }
 
+  /* ---- Historical Market & Aviation Career Stress Test Engine ---- */
+
+  function getHistoricalMap() {
+    const arr = (root.PilotData && root.PilotData.HISTORICAL_MARKETS) || [];
+    const map = {};
+    for (let i = 0; i < arr.length; i++) {
+      map[arr[i][0]] = { year: arr[i][0], sp500: arr[i][1], bond: arr[i][2], cpi: arr[i][3] };
+    }
+    return { arr, map };
+  }
+
+  function runStressScenario(rawInputs, rawPayscales, stressOpts, prebuiltPsIdx) {
+    const inputs = Object.assign({}, root.PilotData ? root.PilotData.DEFAULT_INPUTS : {}, rawInputs);
+    const payscales = (rawPayscales && rawPayscales.length)
+      ? rawPayscales
+      : (root.PilotData ? root.PilotData.DEFAULT_PAYSCALES : []);
+    const opts = stressOpts || {};
+
+    const { map: histMap } = getHistoricalMap();
+    const startYear = Math.round(Number(inputs.currentYear) || 2027);
+    const currentMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.currentMonth) || 1)));
+    const yearHired = Math.round(Number(inputs.yearHired) || startYear);
+    const hireMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.hireMonth) || 1)));
+    const birthYear = Math.round(Number(inputs.birthYear) || 1996);
+    const birthMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.birthMonth) || 1)));
+    const startAge = startYear - birthYear;
+
+    const bcRate = Math.max(0, Number(inputs.bcRate) || 0);
+    const baseInfl = Math.max(-0.5, Number(inputs.inflationRate) || 0);
+    const baseInvRet = Number(inputs.investmentReturn) || 0;
+    const baseMbcRet = Number(inputs.mbcbpReturn) || 0;
+    const swr = Math.max(0, Number(inputs.withdrawalRate) || 0);
+
+    const hours = Math.max(0, Number(inputs.hoursPerMonth) || 0);
+    const cola = Number(inputs.cola) || 0;
+    const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
+    const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
+    const emp401kMode = String(inputs.emp401kMode || 'Max First');
+    const iraMode = String(inputs.iraMode || 'Max');
+    const catchup50 = !!inputs.catchup50;
+    const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
+    const coRothMode = coRothCfg.mode;
+    const rothCapBase = coRothCfg.cap;
+    const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
+    const balanceOverrides = inputs.balanceOverrides || {};
+    const contribOverrides = inputs.contribOverrides || {};
+
+    const lim401a17_0 = Math.max(0, Number(inputs.irs401a17) || 0);
+    const lim415c_0 = Math.max(0, Number(inputs.irs415c) || 0);
+    const lim402g_0 = Math.max(0, Number(inputs.irs402g) || 0);
+    const limIRA_0 = Math.max(0, Number(inputs.irsIRA) || 0);
+    const lim50_0 = Math.max(0, Number(inputs.irs50Catchup) || 0);
+    const lim6063_0 = Math.max(0, Number(inputs.irs6063Add) || 0);
+    const limIRA50_0 = Math.max(0, Number(inputs.irs50IRA) || 0);
+
+    const irsByYear = root.PilotData && root.PilotData.IRS_LIMITS_BY_YEAR ? root.PilotData.IRS_LIMITS_BY_YEAR : null;
+    const pubStart = irsByYear && irsByYear[startYear] ? irsByYear[startYear] : null;
+    const pub2027 = irsByYear && irsByYear[2027] ? irsByYear[2027] : null;
+    const usePublishedSteps = !!(startYear >= 2023 && startYear < 2027 && pubStart && pub2027);
+    const stepBcTo18 = startYear <= 2025 && Math.abs(bcRate - 0.17) < 1e-6;
+    const getYearBcRate = yr => (stepBcTo18 && yr >= 2026) ? 0.18 : bcRate;
+
+    let rothBracketKey = null;
+    if (usePublishedSteps && coRothMode === 'under_cap' && pubStart.brackets && pub2027.brackets) {
+      for (const bk of Object.keys(pubStart.brackets)) {
+        if (Math.abs(rothCapBase - pubStart.brackets[bk]) < 1) {
+          rothBracketKey = bk;
+          break;
+        }
+      }
+    }
+
+    const psIdx = prebuiltPsIdx || buildPayScaleIndex(payscales);
+    const latestContractYear = psIdx.maxYearAll;
+    const targetAge = Math.max(startAge + 1, Math.min(67, Math.round(Number(opts.targetAge) || 65)));
+    const equityWeight = Number.isFinite(Number(opts.equityWeight)) ? Math.min(1, Math.max(0, Number(opts.equityWeight))) : 1.0;
+    const bondWeight = 1 - equityWeight;
+    const aviationShock = opts.aviationShock || 'none';
+    const timing = opts.timing || 'pre_retire';
+    const useHistorical = opts.useHistorical !== false;
+    const histStartYear = Math.round(Number(opts.startHistYear) || 2008);
+    const windowYears = Math.max(0, Math.round(Number(opts.windowYears !== undefined ? opts.windowYears : 5)));
+
+    // Compute which model row index (i) begins the historical window
+    const yearsToTarget = Math.max(1, targetAge - startAge);
+    let shockStartIdx = 0;
+    if (opts.shockStartIdx !== undefined && Number.isFinite(Number(opts.shockStartIdx))) {
+      shockStartIdx = Math.max(0, Math.round(Number(opts.shockStartIdx)));
+    } else if (timing === 'start') {
+      shockStartIdx = 0;
+    } else if (timing === 'mid') {
+      shockStartIdx = Math.max(0, Math.floor((yearsToTarget - Math.min(windowYears, yearsToTarget)) / 2));
+    } else {
+      // 'pre_retire': align the full historical crisis window to finish right at target retirement age
+      const preSpan = Math.min(windowYears, yearsToTarget);
+      shockStartIdx = Math.max(0, yearsToTarget - preSpan);
+    }
+
+    // Apply optional aviation career delay to seat milestones after shock year
+    const shockCalYear = startYear + shockStartIdx;
+    const careerDelayYears = aviationShock === 'furlough2' ? 2 : (aviationShock === 'stagnate5' ? 5 : 0);
+    const effectiveMilestones = (inputs.seatMilestones || []).map(m => {
+      if (!m) return m;
+      const my = Number(m.year);
+      if (careerDelayYears > 0 && my > shockCalYear) {
+        return { year: my + careerDelayYears, seat: m.seat };
+      }
+      return m;
+    });
+
+    let ira = Math.max(0, Number(inputs.balIRA) || 0);
+    let roth401k = Math.max(0, Number(inputs.balRoth401k) || 0);
+    let trad401k = Math.max(0, Number(inputs.balTrad401k) || 0);
+    let brokerage = Math.max(0, Number(inputs.balBrokerage) || 0);
+    let mbcbp = Math.max(0, Number(inputs.balMBCBP) || 0);
+
+    // Cumulative inflation factors (matches linear model identically when annual infl === baseInfl)
+    let cumRealDisc = 1.0;        // cumulative real NW discount factor from currentMonth of Year 0
+    let cumIrsFromStart = 1.0;    // cumulative full-year inflation factor from startYear
+    let cumIrsFrom2027 = 1.0;     // cumulative full-year inflation factor from 2027
+    let cumPayRealDisc = 1.0;
+    let cumSaved = 0;
+    let cumEarnings = 0;
+    let pausedColaYears = 0;
+    let worstYearRet = Infinity;
+    let worstYearHist = null;
+    let peakRealNW = ira + roth401k + trad401k + brokerage + mbcbp;
+    let maxRealDrawdown = 0;
+    let histYearsApplied = 0;
+
+    const YEARS = 50;
+    const rows = [];
+    const byAge = {};
+
+    function resolveStressIrs(key, baseVal, year, stepSize) {
+      if (year === startYear) return baseVal;
+      if (usePublishedSteps) {
+        if (key === 'irsIRA') {
+          const isMarried = baseVal === pubStart.irsIRA;
+          const isSingle = baseVal === pubStart.irsIRA / 2;
+          if (isMarried || isSingle) {
+            const mult = isSingle ? 0.5 : 1;
+            if (year <= 2027 && irsByYear[year]) return irsByYear[year].irsIRA * mult;
+            return floorMath((pub2027.irsIRA * mult) * cumIrsFrom2027, stepSize);
+          }
+        } else if (key === 'irs50IRA') {
+          const isOne = baseVal === pubStart.irs50IRA;
+          const isTwo = baseVal === pubStart.irs50IRA * 2;
+          if (isOne || isTwo) {
+            const mult = isTwo ? 2 : 1;
+            if (year <= 2027 && irsByYear[year]) return irsByYear[year].irs50IRA * mult;
+            return floorMath((pub2027.irs50IRA * mult) * cumIrsFrom2027, stepSize);
+          }
+        } else if (baseVal === pubStart[key]) {
+          if (year <= 2027 && irsByYear[year]) return irsByYear[year][key];
+          return floorMath(pub2027[key] * cumIrsFrom2027, stepSize);
+        }
+      }
+      return floorMath(baseVal * cumIrsFromStart, stepSize);
+    }
+
+    for (let i = 0; i < YEARS; i++) {
+      const age = startAge + i;
+      const year = startYear + i;
+      const prorate = i === 0 ? (13 - currentMonth) / 12 : 1;
+
+      // Determine whether year i uses real historical returns & CPI or sidebar base assumptions
+      const inHistWindow = useHistorical && i >= shockStartIdx && i < shockStartIdx + windowYears;
+      const hYear = inHistWindow ? (histStartYear + (i - shockStartIdx)) : null;
+      const hRow = (hYear !== null && histMap[hYear]) ? histMap[hYear] : null;
+
+      let yearInvRet = baseInvRet;
+      let yearMbcRet = baseMbcRet;
+      let yearInfl = baseInfl;
+      let histUsedYear = null;
+      if (hRow) {
+        yearInvRet = equityWeight * hRow.sp500 + bondWeight * hRow.bond;
+        // Conservative cash-balance trust approximation (~35% equity / 65% Treasury) during historical years
+        yearMbcRet = 0.35 * hRow.sp500 + 0.65 * hRow.bond;
+        yearInfl = hRow.cpi;
+        histUsedYear = hRow.year;
+        histYearsApplied++;
+      }
+
+      // Aviation shock flags for year i
+      const isFurloughYr = aviationShock === 'furlough2' && i >= shockStartIdx && i < shockStartIdx + 2;
+      const isStagnateYr = aviationShock === 'stagnate5' && i >= shockStartIdx && i < shockStartIdx + 5;
+      const isMedicalOut = aviationShock === 'medical60' && age >= 60;
+      const zeroIncomeYr = isFurloughYr || isMedicalOut;
+      if (isStagnateYr && year > latestContractYear + 2) {
+        pausedColaYears++;
+      }
+
+      const effLongevity = Math.max(1, (year - yearHired + 1) - (isFurloughYr ? (i - shockStartIdx + 1) : (aviationShock === 'furlough2' && i >= shockStartIdx + 2 ? 2 : 0)));
+      const seat = resolveSeatForYear(year, effectiveMilestones, inputs.seatOverrides);
+
+      // 1. Income
+      const prevRate = lookupIndexedRate(psIdx, year, seat, effLongevity - 1);
+      const currRate = lookupIndexedRate(psIdx, year, seat, effLongevity);
+      let blendedBase;
+      if (i === 0) {
+        const prevFrac = Math.max(0, hireMonth - currentMonth) / (13 - currentMonth);
+        blendedBase = prevFrac * prevRate + (1 - prevFrac) * currRate;
+      } else {
+        blendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
+      }
+      const colaYears = Math.max(0, year - latestContractYear - 2 - pausedColaYears);
+      const payRate = zeroIncomeYr ? 0 : blendedBase * Math.pow(1 + cola, colaYears);
+      const monthlyPay = payRate * hours;
+      const annualPay = zeroIncomeYr ? 0 : (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + profitSharing);
+      const annualPayReal = i === 0 ? annualPay : annualPay / cumPayRealDisc;
+      cumEarnings += annualPay;
+
+      // 2. IRS Limits (using realized cumulative inflation factor)
+      const limIRA = resolveStressIrs('irsIRA', limIRA_0, year, 500);
+      const lim415c = resolveStressIrs('irs415c', lim415c_0, year, 500);
+      const lim402g = resolveStressIrs('irs402g', lim402g_0, year, 500);
+      const lim401a17 = resolveStressIrs('irs401a17', lim401a17_0, year, 5000);
+      const lim50 = age >= 50 ? resolveStressIrs('irs50Catchup', lim50_0, year, 500) : 0;
+      const lim6063 = (age >= 60 && age <= 63) ? resolveStressIrs('irs6063Add', lim6063_0, year, 500) : 0;
+      const limIRA50 = age >= 50 ? resolveStressIrs('irs50IRA', limIRA50_0, year, 100) : 0;
+
+      // 3. Start-of-year balances (with any manual overrides)
+      const balOv = balanceOverrides[String(year)];
+      if (balOv) {
+        trad401k = applyBalanceOverride(trad401k, balOv.trad401k);
+        roth401k = applyBalanceOverride(roth401k, balOv.roth401k);
+        ira = applyBalanceOverride(ira, balOv.ira);
+        brokerage = applyBalanceOverride(brokerage, balOv.brokerage);
+        mbcbp = applyBalanceOverride(mbcbp, balOv.mbcbp);
+      }
+
+      const totalNW = ira + roth401k + trad401k + brokerage + mbcbp;
+      const realNW = i === 0 ? totalNW : totalNW / cumRealDisc;
+
+      if (age <= targetAge) {
+        if (realNW > peakRealNW) peakRealNW = realNW;
+        if (peakRealNW > 0) {
+          const dd = (realNW - peakRealNW) / peakRealNW;
+          if (dd < maxRealDrawdown) maxRealDrawdown = dd;
+        }
+        if (yearInvRet < worstYearRet) {
+          worstYearRet = yearInvRet;
+          worstYearHist = histUsedYear;
+        }
+      }
+
+      // 4. Contributions
+      const contribOv = contribOverrides[String(year)];
+      const eff402g = lim402g * prorate;
+      const eff415c = lim415c * prorate;
+      const eff401a17 = lim401a17 * prorate;
+      const effCU = catchup50 ? (lim50 + lim6063) * prorate : 0;
+      const effIRAMax = (limIRA + (catchup50 ? limIRA50 : 0)) * prorate;
+
+      let cIRA = 0;
+      let cEmp401k = 0;
+      let cCoTrad = 0;
+      let cCoRoth = 0;
+      let cMBCBP = 0;
+      let cBrokerage = 0;
+
+      if (!zeroIncomeYr) {
+        if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
+        else if (iraMode === 'Max') cIRA = effIRAMax;
+        else cIRA = Math.min(annualPay * (Number(iraMode) || 0), effIRAMax);
+
+        const yrBcRate = getYearBcRate(year);
+        const empMax = Math.min(eff402g + effCU, annualPay);
+        const eligPay = Math.min(annualPay, eff401a17);
+        const eff415cCap = Math.min(eff415c, eligPay);
+
+        if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
+        else if (emp401kMode === 'Max First') cEmp401k = empMax;
+        else if (emp401kMode === 'Max') {
+          const target = Math.max(Math.min(effCU, annualPay), eff415cCap + effCU - eligPay * yrBcRate);
+          cEmp401k = Math.min(target, empMax);
+        } else {
+          cEmp401k = Math.min(annualPay * (Number(emp401kMode) || 0), empMax);
+        }
+
+        const empNonCU = Math.max(0, cEmp401k - effCU);
+        const rem415c = Math.max(0, eff415cCap - empNonCU);
+        const co401kTotal = Math.min(eligPay * yrBcRate, rem415c);
+
+        let indexedRothCap;
+        if (coRothMode === 'always') {
+          indexedRothCap = 999999999;
+        } else if (coRothMode === 'never') {
+          indexedRothCap = 0;
+        } else if (rothBracketKey) {
+          indexedRothCap = (year <= 2027 && irsByYear[year] && irsByYear[year].brackets)
+            ? irsByYear[year].brackets[rothBracketKey]
+            : pub2027.brackets[rothBracketKey] * cumIrsFrom2027;
+        } else {
+          indexedRothCap = rothCapBase * cumIrsFromStart;
+        }
+        const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + profitSharing)) : annualPay;
+        if (coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap)) {
+          cCoRoth = co401kTotal;
+        } else {
+          cCoTrad = co401kTotal;
+        }
+        if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
+        if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
+
+        cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
+          ? Math.max(0, Number(contribOv.mbcbp))
+          : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
+        cBrokerage = hasNumericOverride(contribOv, 'brokerage')
+          ? Math.max(0, Number(contribOv.brokerage))
+          : annualPay * brokPct;
+      }
+
+      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage;
+
+      const rowObj = {
+        idx: i,
+        age,
+        year,
+        seat,
+        annualPay,
+        annualPayReal,
+        histYear: histUsedYear,
+        inShock: !!hRow || isFurloughYr || isStagnateYr || isMedicalOut,
+        shockFlags: { furlough: isFurloughYr, stagnate: isStagnateYr, medicalOut: isMedicalOut },
+        mktRet: yearInvRet,
+        mbcRet: yearMbcRet,
+        cpi: yearInfl,
+        contribTotal: cTotalSaved,
+        bal: {
+          totalNW,
+          realNW,
+          ira,
+          roth401k,
+          trad401k,
+          brokerage,
+          mbcbp,
+          cumSaved
+        }
+      };
+      rows.push(rowObj);
+      byAge[age] = rowObj;
+
+      // 5. Advance balances & cumulative inflation factors
+      const gInv = Math.pow(Math.max(0.01, 1 + yearInvRet), prorate);
+      const gMbc = Math.pow(Math.max(0.01, 1 + yearMbcRet), prorate);
+
+      ira = Math.max(0, ira * gInv + cIRA);
+      if (empType === 'Roth') {
+        roth401k = Math.max(0, roth401k * gInv + cEmp401k + cCoRoth);
+        trad401k = Math.max(0, trad401k * gInv + cCoTrad);
+      } else {
+        const rothCU = Math.max(0, cEmp401k - eff402g, cEmp401k + cCoTrad + cCoRoth - eff415c);
+        roth401k = Math.max(0, roth401k * gInv + cCoRoth + rothCU);
+        trad401k = Math.max(0, trad401k * gInv + cCoTrad + cEmp401k - rothCU);
+      }
+      brokerage = Math.max(0, brokerage * gInv + cBrokerage);
+      mbcbp = Math.max(0, mbcbp * gMbc + cMBCBP);
+      cumSaved += cTotalSaved;
+
+      const inflStep = Math.max(0.5, 1 + yearInfl);
+      cumRealDisc *= Math.pow(inflStep, prorate);
+      cumPayRealDisc *= inflStep;
+      cumIrsFromStart *= inflStep;
+      if (year >= 2027) cumIrsFrom2027 *= inflStep;
+    }
+
+    function interpAt(a) {
+      if (a < startAge || (a === startAge && currentMonth >= birthMonth)) return null;
+      const r0 = byAge[a];
+      const r1 = byAge[a + 1];
+      if (!r0 || !r1) return null;
+      const frac = a === startAge
+        ? (birthMonth - currentMonth) / (13 - currentMonth)
+        : (birthMonth - 1) / 12;
+      const nw = r0.bal.totalNW + frac * (r1.bal.totalNW - r0.bal.totalNW);
+      const realNW = r0.bal.realNW + frac * (r1.bal.realNW - r0.bal.realNW);
+      return { nw, realNW, realMo: (realNW / 12) * swr, mo: (nw * swr) / 12 };
+    }
+
+    const atTarget = interpAt(targetAge);
+    const at60 = interpAt(60);
+    const at65 = interpAt(65);
+    const shockStartRow = rows[Math.min(rows.length - 1, shockStartIdx)];
+    const shockEndRow = rows[Math.min(rows.length - 1, Math.max(shockStartIdx, shockStartIdx + Math.max(1, histYearsApplied) - 1))];
+
+    return {
+      rows,
+      byAge,
+      targetAge,
+      atTarget,
+      at60,
+      at65,
+      shockStartIdx,
+      shockStartAge: shockStartRow ? shockStartRow.age : startAge,
+      shockEndAge: shockEndRow ? shockEndRow.age : startAge,
+      histYearsApplied,
+      worstYearRet: Number.isFinite(worstYearRet) ? worstYearRet : baseInvRet,
+      worstYearHist,
+      maxRealDrawdown,
+      meta: {
+        startYear,
+        startAge,
+        birthMonth,
+        swr,
+        equityWeight,
+        aviationShock,
+        timing,
+        histStartYear,
+        windowYears
+      }
+    };
+  }
+
+  function percentile(sortedNums, p) {
+    if (!sortedNums.length) return 0;
+    const idx = (sortedNums.length - 1) * p;
+    const lo = Math.floor(idx);
+    const hi = Math.ceil(idx);
+    if (lo === hi) return sortedNums[lo];
+    return sortedNums[lo] + (sortedNums[hi] - sortedNums[lo]) * (idx - lo);
+  }
+
+  function runHistoricalBacktest(rawInputs, rawPayscales, opts, prebuiltPsIdx) {
+    const o = opts || {};
+    const psRaw = (rawPayscales && rawPayscales.length) ? rawPayscales : (root.PilotData ? root.PilotData.DEFAULT_PAYSCALES : []);
+    const psIdx = prebuiltPsIdx || buildPayScaleIndex(psRaw);
+    const baseModel = runModel(rawInputs, psRaw, psIdx);
+    const m = baseModel.meta;
+    const targetAge = Math.max(m.startAge + 1, Math.min(67, Math.round(Number(o.targetAge) || 65)));
+    const equityWeight = Number.isFinite(Number(o.equityWeight)) ? Number(o.equityWeight) : 1.0;
+    const aviationShock = o.aviationShock || 'none';
+    const yearsNeeded = Math.max(1, targetAge - m.startAge + 1);
+
+    const { arr: histArr } = getHistoricalMap();
+    const minHistYear = histArr.length ? histArr[0][0] : 1928;
+    const maxHistYear = histArr.length ? histArr[histArr.length - 1][0] : 2025;
+    const lastFullStart = Math.max(minHistYear, maxHistYear - yearsNeeded + 1);
+
+    const cohorts = [];
+    const maxPlotAge = Math.min(67, Math.max(targetAge, m.startAge + 1));
+    const perAgeReal = {};
+    for (let a = m.startAge; a <= maxPlotAge; a++) perAgeReal[a] = [];
+
+    for (let hy = minHistYear; hy <= lastFullStart; hy++) {
+      const sim = runStressScenario(rawInputs, psRaw, {
+        useHistorical: true,
+        startHistYear: hy,
+        windowYears: maxHistYear - hy + 1,
+        shockStartIdx: 0,
+        targetAge,
+        equityWeight,
+        aviationShock
+      }, psIdx);
+      if (sim.atTarget) {
+        cohorts.push({
+          startHistYear: hy,
+          endHistYear: Math.min(maxHistYear, hy + yearsNeeded - 1),
+          realNW: sim.atTarget.realNW,
+          realMo: sim.atTarget.realMo,
+          nw: sim.atTarget.nw,
+          maxRealDrawdown: sim.maxRealDrawdown
+        });
+        for (let a = m.startAge; a <= maxPlotAge; a++) {
+          if (sim.byAge[a]) perAgeReal[a].push(sim.byAge[a].bal.realNW);
+        }
+      }
+    }
+
+    cohorts.sort((a, b) => a.realNW - b.realNW);
+    const realNWs = cohorts.map(c => c.realNW);
+    const realMos = cohorts.map(c => c.realMo);
+    const baseAtTarget = getMetricsAtAge(baseModel, targetAge, 'base');
+
+    const envelope = [];
+    for (let a = m.startAge; a <= maxPlotAge; a++) {
+      const vals = (perAgeReal[a] || []).slice().sort((x, y) => x - y);
+      if (vals.length) {
+        envelope.push({
+          age: a,
+          p10: percentile(vals, 0.10),
+          p50: percentile(vals, 0.50),
+          p90: percentile(vals, 0.90),
+          min: vals[0],
+          max: vals[vals.length - 1]
+        });
+      }
+    }
+
+    const baseMeetCount = baseAtTarget
+      ? cohorts.filter(c => c.realNW >= baseAtTarget.realNW).length
+      : 0;
+
+    return {
+      targetAge,
+      equityWeight,
+      aviationShock,
+      cohortCount: cohorts.length,
+      minHistYear,
+      lastFullStart,
+      baseAtTarget,
+      worst: cohorts[0] || null,
+      best: cohorts.length ? cohorts[cohorts.length - 1] : null,
+      p10RealNW: percentile(realNWs, 0.10),
+      p50RealNW: percentile(realNWs, 0.50),
+      p90RealNW: percentile(realNWs, 0.90),
+      p10RealMo: percentile(realMos, 0.10),
+      p50RealMo: percentile(realMos, 0.50),
+      p90RealMo: percentile(realMos, 0.90),
+      pctBeatBase: cohorts.length ? baseMeetCount / cohorts.length : 0,
+      envelope,
+      cohorts
+    };
+  }
+
+  function runStressSuite(rawInputs, rawPayscales, opts) {
+    const o = opts || {};
+    const psRaw = (rawPayscales && rawPayscales.length) ? rawPayscales : (root.PilotData ? root.PilotData.DEFAULT_PAYSCALES : []);
+    const psIdx = buildPayScaleIndex(psRaw);
+    const baseModel = runModel(rawInputs, psRaw, psIdx);
+    const targetAge = Math.max(baseModel.meta.startAge + 1, Math.min(67, Math.round(Number(o.targetAge) || 65)));
+    const equityWeight = Number.isFinite(Number(o.equityWeight)) ? Number(o.equityWeight) : 1.0;
+    const timing = o.timing || 'pre_retire';
+    const aviationShock = o.aviationShock || 'none';
+    const customStartYear = Math.max(1928, Math.min(2023, Math.round(Number(o.customStartYear) || 1966)));
+    const scenarios = (root.PilotData && root.PilotData.STRESS_SCENARIOS) || [];
+    const activeId = o.scenarioId || (scenarios[0] ? scenarios[0].id : 'gfc_2008');
+
+    const baseAtTarget = getMetricsAtAge(baseModel, targetAge, 'base');
+    const baseAt60 = getMetricsAtAge(baseModel, 60, 'base');
+    const baseAt65 = getMetricsAtAge(baseModel, 65, 'base');
+
+    const comparisons = scenarios.map(sc => {
+      const isCustom = sc.id === 'custom_cohort';
+      const sim = runStressScenario(rawInputs, psRaw, {
+        useHistorical: true,
+        startHistYear: isCustom ? customStartYear : sc.startHistYear,
+        windowYears: isCustom ? (2025 - customStartYear + 1) : sc.windowYears,
+        timing: isCustom ? 'start' : timing,
+        targetAge,
+        equityWeight,
+        aviationShock
+      }, psIdx);
+      const diffPct = (baseAtTarget && baseAtTarget.realNW > 0 && sim.atTarget)
+        ? (sim.atTarget.realNW - baseAtTarget.realNW) / baseAtTarget.realNW
+        : 0;
+      return {
+        scenario: sc,
+        label: isCustom ? `Cohort Starting ${customStartYear}` : sc.label,
+        sim,
+        diffPct
+      };
+    });
+
+    const selectedEntry = comparisons.find(c => c.scenario.id === activeId) || comparisons[0];
+    const backtest = runHistoricalBacktest(rawInputs, psRaw, {
+      targetAge,
+      equityWeight,
+      aviationShock
+    }, psIdx);
+
+    return {
+      baseModel,
+      baseAtTarget,
+      baseAt60,
+      baseAt65,
+      targetAge,
+      equityWeight,
+      timing,
+      aviationShock,
+      customStartYear,
+      activeId,
+      selected: selectedEntry,
+      comparisons,
+      backtest
+    };
+  }
+
   root.PilotEngine = {
     runModel,
     lookupPayScaleRate,
@@ -729,6 +1409,9 @@
     floorMath,
     getMetricsAtAge,
     findEarliestGoalAge,
-    solveRetirementGoal
+    solveRetirementGoal,
+    runStressScenario,
+    runHistoricalBacktest,
+    runStressSuite
   };
 })(typeof window !== 'undefined' ? window : globalThis);

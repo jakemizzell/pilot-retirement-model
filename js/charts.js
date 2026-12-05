@@ -268,6 +268,13 @@
     return '$' + Math.round(n).toLocaleString('en-US');
   }
 
+  function getIrsNoticeLabel(startYear) {
+    const yr = Number(startYear) || 2027;
+    if (yr >= 2023 && yr <= 2025) return `${yr}–2027 UPA23 & IRS Limits (17%→18% DC in 2026)`;
+    if (yr === 2026) return '2026–2027 IRS Limits (Notice 2025-67 & 2026-66)';
+    return '2027 IRS Notice 2026-66';
+  }
+
   function renderOverviewCanvas(canvas, model, opts) {
     if (!canvas || !model || !model.rows || !model.rows.length) return null;
     const isDark = !!(opts && opts.isDark);
@@ -359,7 +366,7 @@
     ctx.fillStyle = 'rgba(226,232,240,0.82)';
     ctx.font = `500 12px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('2027 IRS Notice 2026-66', padX, 50);
+    ctx.fillText(getIrsNoticeLabel(model.meta.startYear), padX, 50);
 
     // Date & Focus badge (top right)
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -372,12 +379,12 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
+      : (sortedSeats[0] ? sortedSeats[0].seat : '737 FO');
     const summaryStr = [
       `Age ${model.meta.startAge}`,
       `Current Bal: ${fmtCompactCard(model.currently.nw)}`,
       `${inp.hoursPerMonth || 75} hrs/mo`,
-      `${fmtPctLabel(model.meta.bcRate)} Co. 401(k)`,
+      `${model.meta.bcSteppedTo18 ? '17%→18%' : fmtPctLabel(model.meta.bcRate)} Co. 401(k)`,
       `${fmtPctLabel(model.meta.nomReturnBase)} Return / ${fmtPctLabel(model.meta.infl)} Infl / ${fmtPctLabel(model.meta.swr)} SWR`,
       `Seats: ${seatPath}`
     ].join('  ·  ');
@@ -1082,7 +1089,7 @@
     ctx.fillRect(0, 0, W, totalH);
 
     const bandLbl = fmtBand(m.sensBand);
-    const bcLbl = fmtPctLabel(m.bcRate);
+    const bcLbl = m.bcSteppedTo18 ? '17%→18%' : fmtPctLabel(m.bcRate);
 
     // 1. Header Banner
     const hdrGrad = ctx.createLinearGradient(0, 0, W, hHeader);
@@ -1111,7 +1118,7 @@
     ctx.fillStyle = 'rgba(226,232,240,0.84)';
     ctx.font = `500 12px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Retirement Spending Goal Solver · 2027 IRS Notice 2026-66', padX, 50);
+    ctx.fillText(`Retirement Spending Goal Solver · ${getIrsNoticeLabel(m.startYear)}`, padX, 50);
 
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     ctx.fillStyle = 'rgba(226,232,240,0.88)';
@@ -1122,7 +1129,7 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
+      : (sortedSeats[0] ? sortedSeats[0].seat : '737 FO');
     const summaryStr = [
       `Age ${m.startAge}`,
       `Current Bal: ${fmtCompactCard(currentNW)}`,
@@ -1579,12 +1586,12 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
+      : (sortedSeats[0] ? sortedSeats[0].seat : '737 FO');
     const summaryStr = [
       `Age ${m.startAge}`,
       `Current Bal: ${fmtCompactCard(model.currently.nw)}`,
       `${inp.hoursPerMonth || 75} hrs/mo`,
-      `${fmtPctLabel(m.bcRate)} Co. 401(k)`,
+      `${m.bcSteppedTo18 ? '17%→18%' : fmtPctLabel(m.bcRate)} Co. 401(k)`,
       `${fmtPctLabel(m.nomReturnBase)} Return / ${fmtPctLabel(m.infl)} Infl / ${fmtPctLabel(m.swr)} SWR`,
       `Seats: ${seatPath}`
     ].join('  ·  ');
@@ -1655,13 +1662,13 @@
       ],
       income: [
         { label: 'AGE', x: 48, align: 'left' },
-        { label: 'YEAR', x: 92, align: 'left' },
-        { label: 'LONGEVITY', x: 162, align: 'left' },
-        { label: 'POSITION', x: 258, align: 'left', ovSeat: true },
-        { label: 'PAY RATE', x: 432, align: 'right' },
-        { label: 'MONTHLY PAY', x: 585, align: 'right' },
-        { label: 'ANNUAL PAY (W/ PS)', x: 775, align: 'right', bold: true },
-        { label: "ANNUAL (TODAY'S $)", x: 975, align: 'right' },
+        { label: 'YEAR', x: 90, align: 'left' },
+        { label: 'LONGEVITY', x: 144, align: 'left' },
+        { label: 'POSITION', x: 218, align: 'left', ovSeat: true },
+        { label: 'PAY RATE', x: 452, align: 'right' },
+        { label: 'MONTHLY PAY', x: 595, align: 'right' },
+        { label: 'ANNUAL PAY (W/ PS)', x: 780, align: 'right', bold: true },
+        { label: "ANNUAL (TODAY'S $)", x: 978, align: 'right' },
         { label: 'CUM. EARNINGS', x: 1190, align: 'right' }
       ],
       limits: [
@@ -1799,16 +1806,713 @@
     downloadCanvasPNG(canvas, `Airlines_Retirement_YearByYear_${slugMap[mode] || 'Balances'}`, onDone);
   }
 
+  /* ---- Interactive SVG Stress Test Chart (Stressed vs. Linear Base + 1928-2025 Percentile Band) ---- */
+  function renderStressChart(svgEl, tooltipEl, suite, opts) {
+    if (!svgEl || !suite || !suite.selected || !suite.selected.sim) return;
+    const showBand = !opts || opts.showBand !== false;
+    const sim = suite.selected.sim;
+    const baseModel = suite.baseModel;
+    const backtest = suite.backtest;
+    const targetAge = suite.targetAge || 65;
+
+    const maxPlotAge = Math.min(67, Math.max(targetAge, baseModel.meta.startAge + 2));
+    const simRows = sim.rows.filter(r => r.age <= maxPlotAge);
+    if (simRows.length < 2) return;
+
+    const envByAge = {};
+    if (backtest && backtest.envelope) {
+      for (const e of backtest.envelope) envByAge[e.age] = e;
+    }
+
+    const data = simRows.map(r => {
+      const baseRow = baseModel.byAge[r.age];
+      const env = envByAge[r.age] || null;
+      return {
+        age: r.age,
+        year: r.year,
+        histYear: r.histYear,
+        inShock: r.inShock,
+        shockFlags: r.shockFlags,
+        mktRet: r.mktRet,
+        cpi: r.cpi,
+        stressReal: r.bal.realNW,
+        baseReal: baseRow ? baseRow.bal.realNW : r.bal.realNW,
+        p10: env ? env.p10 : null,
+        p50: env ? env.p50 : null,
+        p90: env ? env.p90 : null
+      };
+    });
+
+    const measuredW = (svgEl.clientWidth && svgEl.clientWidth > 100)
+      ? svgEl.clientWidth
+      : (svgEl.parentElement && svgEl.parentElement.clientWidth > 136 ? svgEl.parentElement.clientWidth - 36 : 820);
+    const W = Math.max(520, Math.round(measuredW));
+    const H = 310;
+    const pad = { top: 20, right: 24, bottom: 34, left: 66 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    const maxYRaw = Math.max(
+      100000,
+      ...data.map(d => Math.max(d.stressReal, d.baseReal, showBand && d.p90 ? d.p90 : 0))
+    );
+    const mag = Math.pow(10, Math.floor(Math.log10(maxYRaw)));
+    const maxY = Math.ceil((maxYRaw * 1.06) / (mag / 2)) * (mag / 2);
+
+    const xAt = idx => pad.left + (data.length > 1 ? (idx / (data.length - 1)) * plotW : 0);
+    const yAt = val => pad.top + plotH - (Math.max(0, val) / maxY) * plotH;
+
+    const parts = [];
+
+    // Gridlines & Y labels
+    for (let t = 0; t <= 5; t++) {
+      const val = (maxY / 5) * t;
+      const y = yAt(val);
+      parts.push(`<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="1" />`);
+      parts.push(`<text x="${pad.left - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="11" font-weight="600">${fmtCompact(val)}</text>`);
+    }
+
+    // Shaded Shock Window band (if bounded crisis window, not full 50-yr cohort)
+    if (suite.activeId !== 'custom_cohort') {
+      const sIdx0 = data.findIndex(d => d.inShock);
+      let sIdx1 = -1;
+      for (let k = data.length - 1; k >= 0; k--) {
+        if (data[k].inShock) { sIdx1 = k; break; }
+      }
+      if (sIdx0 >= 0 && sIdx1 >= sIdx0) {
+        const sx0 = xAt(sIdx0);
+        const sx1 = Math.min(W - pad.right, xAt(Math.min(data.length - 1, sIdx1 + 1)));
+        const sw = Math.max(8, sx1 - sx0);
+        parts.push(`<rect x="${sx0.toFixed(1)}" y="${pad.top}" width="${sw.toFixed(1)}" height="${plotH}" fill="#EF4444" fill-opacity="0.09" />`);
+        parts.push(`<line x1="${sx0.toFixed(1)}" y1="${pad.top}" x2="${sx0.toFixed(1)}" y2="${pad.top + plotH}" stroke="#EF4444" stroke-opacity="0.35" stroke-dasharray="3 3" stroke-width="1" />`);
+        const lblX = Math.min(W - pad.right - 36, Math.max(pad.left + 36, sx0 + sw / 2));
+        parts.push(`<text x="${lblX.toFixed(1)}" y="${pad.top + 11}" text-anchor="middle" fill="#EF4444" font-size="10" font-weight="700">Shock Window</text>`);
+      }
+    }
+
+    // X ticks (ages)
+    data.forEach((d, idx) => {
+      if (idx === 0 || idx === data.length - 1 || d.age % 5 === 0) {
+        parts.push(`<text x="${xAt(idx).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-weight="600">${d.age}</text>`);
+      }
+    });
+
+    // Target age vertical marker
+    const tIdx = data.findIndex(d => d.age === targetAge);
+    if (tIdx > 0) {
+      const tx = xAt(tIdx);
+      parts.push(`<line x1="${tx.toFixed(1)}" y1="${pad.top}" x2="${tx.toFixed(1)}" y2="${pad.top + plotH}" stroke="#10B981" stroke-opacity="0.5" stroke-dasharray="3 3" stroke-width="1.3" />`);
+      parts.push(`<text x="${tx.toFixed(1)}" y="${pad.top + plotH - 6}" text-anchor="end" dx="-5" fill="#10B981" font-size="10" font-weight="700">Target Age ${targetAge}</text>`);
+    }
+
+    // Optional 10th-90th Historical Cohort Percentile Band + 50th Median
+    const envData = data.map((d, i) => ({ i, p10: d.p10, p50: d.p50, p90: d.p90 })).filter(x => x.p10 !== null && x.p90 !== null);
+    if (showBand && envData.length >= 2) {
+      const topPts = envData.map(e => `${xAt(e.i).toFixed(1)},${yAt(e.p90).toFixed(1)}`);
+      const botPts = envData.map(e => `${xAt(e.i).toFixed(1)},${yAt(e.p10).toFixed(1)}`).reverse();
+      parts.push(`<polygon points="${topPts.concat(botPts).join(' ')}" fill="var(--accent)" fill-opacity="0.10" />`);
+      const medPath = envData.map((e, k) => `${k === 0 ? 'M' : 'L'}${xAt(e.i).toFixed(1)},${yAt(e.p50).toFixed(1)}`).join(' ');
+      parts.push(`<path d="${medPath}" fill="none" stroke="var(--accent)" stroke-opacity="0.6" stroke-width="1.6" stroke-dasharray="2 3" />`);
+    }
+
+    // Linear Base Plan dashed curve
+    const basePath = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(d.baseReal).toFixed(1)}`).join(' ');
+    parts.push(`<path d="${basePath}" fill="none" stroke="var(--text-secondary)" stroke-width="2" stroke-dasharray="6 4" />`);
+
+    // Selected Stress Scenario solid bold curve
+    const stressCol = suite.selected.diffPct < -0.05 ? '#EF4444' : (suite.selected.diffPct > 0.05 ? '#10B981' : '#F59E0B');
+    const stressPath = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(d.stressReal).toFixed(1)}`).join(' ');
+    parts.push(`<path d="${stressPath}" fill="none" stroke="${stressCol}" stroke-width="2.6" />`);
+
+    // Interactive crosshair + dots + exact plot-box hit area
+    parts.push(`<line id="stress-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + plotH}" stroke="var(--text-primary)" stroke-opacity="0.4" stroke-width="1.2" visibility="hidden" />`);
+    parts.push(`<circle id="stress-dot-base" cx="0" cy="0" r="3.8" fill="var(--text-secondary)" stroke="#FFFFFF" stroke-width="1.6" visibility="hidden" />`);
+    parts.push(`<circle id="stress-dot-main" cx="0" cy="0" r="4.8" fill="${stressCol}" stroke="#FFFFFF" stroke-width="2" visibility="hidden" />`);
+    parts.push(`<rect id="stress-plot-box" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" pointer-events="none" />`);
+    parts.push(`<rect id="stress-hit" x="${pad.left - 14}" y="${pad.top - 8}" width="${plotW + 28}" height="${plotH + 16}" fill="transparent" style="cursor:crosshair" />`);
+
+    svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svgEl.innerHTML = parts.join('');
+
+    const hit = svgEl.querySelector('#stress-hit');
+    const plotBox = svgEl.querySelector('#stress-plot-box');
+    const crosshair = svgEl.querySelector('#stress-crosshair');
+    const dotMain = svgEl.querySelector('#stress-dot-main');
+    const dotBase = svgEl.querySelector('#stress-dot-base');
+
+    function handleMove(clientX) {
+      const plotRect = (plotBox && typeof plotBox.getBoundingClientRect === 'function')
+        ? plotBox.getBoundingClientRect()
+        : svgEl.getBoundingClientRect();
+      if (!plotRect || plotRect.width <= 0) return;
+
+      const frac = Math.min(1, Math.max(0, (clientX - plotRect.left) / plotRect.width));
+      const idx = Math.round(frac * (data.length - 1));
+      const d = data[Math.min(data.length - 1, Math.max(0, idx))];
+      const cx = xAt(idx);
+
+      crosshair.setAttribute('x1', cx.toFixed(1));
+      crosshair.setAttribute('x2', cx.toFixed(1));
+      crosshair.setAttribute('visibility', 'visible');
+      dotMain.setAttribute('cx', cx.toFixed(1));
+      dotMain.setAttribute('cy', yAt(d.stressReal).toFixed(1));
+      dotMain.setAttribute('visibility', 'visible');
+      dotBase.setAttribute('cx', cx.toFixed(1));
+      dotBase.setAttribute('cy', yAt(d.baseReal).toFixed(1));
+      dotBase.setAttribute('visibility', 'visible');
+
+      const diff = d.stressReal - d.baseReal;
+      const diffPct = d.baseReal > 0 ? (diff / d.baseReal) * 100 : 0;
+      const sign = diff >= 0 ? '+' : '-';
+      const diffCol = diff >= 0 ? '#6EE7B7' : '#FCA5A5';
+      const histTag = d.histYear ? `Replaying ${d.histYear}` : 'Base Assumptions';
+      const shockTag = d.shockFlags && d.shockFlags.furlough ? ' · FURLOUGH'
+        : (d.shockFlags && d.shockFlags.stagnate ? ' · PAY FREEZE'
+        : (d.shockFlags && d.shockFlags.medicalOut ? ' · RETIRED' : ''));
+      const retCol = d.mktRet < 0 ? '#FCA5A5' : '#6EE7B7';
+
+      let envHtml = '';
+      if (showBand && d.p10 !== null && d.p90 !== null) {
+        envHtml = `
+          <div class="tt-row" style="color:#93C5FD;margin-top:4px">
+            <span>Hist. Median (50th)</span><span class="tnum">${fmtDollar(d.p50)}</span>
+          </div>
+          <div class="tt-row" style="color:#CBD5E1">
+            <span>Hist. 10th–90th</span><span class="tnum">${fmtCompact(d.p10)} – ${fmtCompact(d.p90)}</span>
+          </div>`;
+      }
+
+      tooltipEl.innerHTML = `
+        <div class="tt-head">
+          <span>Age ${d.age} (${d.year})</span>
+          <span style="color:${d.histYear ? '#FCD34D' : '#93C5FD'}">${histTag}${shockTag}</span>
+        </div>
+        <div class="tt-row">
+          <span>Market Return / CPI</span>
+          <span class="tnum"><strong style="color:${retCol}">${d.mktRet >= 0 ? '+' : ''}${(d.mktRet * 100).toFixed(1)}%</strong> / ${(d.cpi * 100).toFixed(1)}%</span>
+        </div>
+        <div class="tt-row">
+          <span>Stressed (Today's $)</span>
+          <span class="tnum"><strong>${fmtDollar(d.stressReal)}</strong></span>
+        </div>
+        <div class="tt-row">
+          <span>Linear Base Plan</span>
+          <span class="tnum">${fmtDollar(d.baseReal)}</span>
+        </div>
+        <div class="tt-row" style="color:${diffCol}">
+          <span>vs. Base Plan</span>
+          <span class="tnum">${sign}${fmtDollar(Math.abs(diff))} (${diff >= 0 ? '+' : ''}${diffPct.toFixed(1)}%)</span>
+        </div>
+        ${envHtml}`;
+
+      const wrapRect = svgEl.parentElement.getBoundingClientRect();
+      const idxFrac = data.length > 1 ? idx / (data.length - 1) : 0;
+      const px = (plotRect.left - wrapRect.left) + idxFrac * plotRect.width;
+      const ttW = tooltipEl.offsetWidth || 245;
+      const leftPos = (px + ttW + 20 > wrapRect.width) ? Math.max(8, px - ttW - 14) : px + 14;
+      tooltipEl.style.left = leftPos + 'px';
+      tooltipEl.style.top = '42px';
+      tooltipEl.classList.add('visible');
+    }
+
+    function handleLeave() {
+      crosshair.setAttribute('visibility', 'hidden');
+      dotMain.setAttribute('visibility', 'hidden');
+      dotBase.setAttribute('visibility', 'hidden');
+      tooltipEl.classList.remove('visible');
+    }
+
+    hit.addEventListener('mousemove', e => handleMove(e.clientX));
+    hit.addEventListener('mouseleave', handleLeave);
+    hit.addEventListener('touchmove', e => {
+      if (e.touches && e.touches[0]) handleMove(e.touches[0].clientX);
+    }, { passive: true });
+    hit.addEventListener('touchend', handleLeave);
+  }
+
+  /* ---- High-DPI (2x Retina) Stress Test PNG Screenshot Renderer ---- */
+  function renderStressCanvas(canvas, suite, opts) {
+    if (!canvas || !suite || !suite.selected || !suite.selected.sim) return null;
+    const isDark = !!(opts && opts.isDark);
+    const showBand = !opts || opts.showBand !== false;
+    const inp = (opts && opts.inputs) || {};
+    const m = suite.baseModel.meta;
+    const sel = suite.selected;
+    const sim = sel.sim;
+    const bt = suite.backtest;
+
+    const pal = isDark ? {
+      bg: '#081221', card: '#0F1E34', subtle: '#142742', border: '#1E3454',
+      navy: '#071426', navy2: '#0F2747', accent: '#4C8BF5',
+      text1: '#F1F5F9', text2: '#B8C7DC', muted: '#8298B8',
+      emerald: '#34D399', emeraldBg: 'rgba(16,185,129,0.16)',
+      amber: '#FBBF24', amberBg: 'rgba(245,158,11,0.16)',
+      rose: '#F87171', roseBg: 'rgba(239,68,68,0.16)',
+      rowHi: 'rgba(76,139,245,0.15)'
+    } : {
+      bg: '#F3F6FA', card: '#FFFFFF', subtle: '#F8FAFC', border: '#E2E8F0',
+      navy: '#0B2545', navy2: '#133C6D', accent: '#1D63DC',
+      text1: '#0F172A', text2: '#475569', muted: '#64748B',
+      emerald: '#059669', emeraldBg: '#ECFDF5',
+      amber: '#D97706', amberBg: '#FFFBEB',
+      rose: '#DC2626', roseBg: '#FEF2F2',
+      rowHi: 'rgba(29,99,220,0.08)'
+    };
+
+    const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+    const W = 1240;
+    const padX = 32;
+    const CW = W - padX * 2;
+    const gap = 18;
+
+    const hHeader = 96;
+    const hKpi = 104;
+    const hChart = 376;
+    const hBandCard = 114;
+    const hTable = 56 + 32 + (1 + suite.comparisons.length) * 34 + 10;
+    const hFooter = 42;
+    const totalH = hHeader + gap + hKpi + gap + hChart + gap + hBandCard + gap + hTable + hFooter;
+
+    const DPR = 2;
+    canvas.width = W * DPR;
+    canvas.height = totalH * DPR;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(DPR, DPR);
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, totalH);
+
+    // 1. Header Banner
+    const hdrGrad = ctx.createLinearGradient(0, 0, W, hHeader);
+    hdrGrad.addColorStop(0, pal.navy);
+    hdrGrad.addColorStop(1, pal.navy2);
+    ctx.fillStyle = hdrGrad;
+    ctx.fillRect(0, 0, W, hHeader);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 20px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('Airlines Retirement & Earnings Model', padX, 30);
+
+    const titleW = ctx.measureText('Airlines Retirement & Earnings Model').width;
+    rrPath(ctx, padX + titleW + 10, 19, 48, 22, 11);
+    ctx.fillStyle = 'rgba(76,139,245,0.28)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(147,197,253,0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#DBEAFE';
+    ctx.font = `700 11px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('v27.0', padX + titleW + 34, 30);
+
+    ctx.fillStyle = 'rgba(226,232,240,0.84)';
+    ctx.font = `500 12px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`Historical Market & Career Stress Test · 1928–2025 US S&P 500, 10-Yr Bonds & CPI`, padX, 50);
+
+    const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    ctx.fillStyle = 'rgba(226,232,240,0.88)';
+    ctx.font = `600 12px ${FONT}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`Stress Test Snapshot · ${todayStr}`, W - padX, 30);
+
+    const allocLbl = `${Math.round(suite.equityWeight * 100)}/${Math.round((1 - suite.equityWeight) * 100)} Stocks/Bonds`;
+    const timingLbl = suite.activeId === 'custom_cohort'
+      ? `Full Replay from ${suite.customStartYear}`
+      : (suite.timing === 'start' ? 'At Career Start' : (suite.timing === 'mid' ? 'Mid-Career' : `Before Age ${suite.targetAge}`));
+    const avMap = { none: 'Market Only', furlough2: '+ 2-Yr Furlough', stagnate5: '+ 5-Yr Stagnation', medical60: '+ Age 60 Medical/Early Out' };
+    const summaryStr = [
+      `Scenario: ${sel.label}`,
+      `Timing: ${timingLbl}`,
+      `Mix: ${allocLbl}`,
+      `Career Shock: ${avMap[suite.aviationShock] || 'Market Only'}`,
+      `Target: Age ${suite.targetAge}`,
+      `Base Plan: ${fmtPctLabel(m.nomReturnBase)} Nom / ${fmtPctLabel(m.infl)} Infl / ${fmtPctLabel(m.swr)} SWR`
+    ].join('  ·  ');
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.fillRect(0, 66, W, 30);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = `500 11.5px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(summaryStr, padX, 81);
+
+    let y = hHeader + gap;
+    function drawCardShell(x, cy, w, h) {
+      rrPath(ctx, x, cy, w, h, 12);
+      ctx.fillStyle = pal.card;
+      ctx.fill();
+      ctx.strokeStyle = pal.border;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // 2. Four Hero KPI Cards
+    const stAt = sim.atTarget;
+    const baseAt = suite.baseAtTarget;
+    const diffPct = sel.diffPct * 100;
+    const kpis = [
+      {
+        accent: sel.diffPct < -0.05 ? '#EF4444' : '#10B981',
+        label: `STRESSED AGE ${suite.targetAge} NW (TODAY'S $)`,
+        val: stAt ? fmtCompactCard(stAt.realNW) : '—',
+        sub: baseAt ? `vs. Base ${fmtCompactCard(baseAt.realNW)} (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}%)` : ''
+      },
+      {
+        accent: pal.accent,
+        label: `STRESSED MONTHLY SPEND (TODAY'S $)`,
+        val: stAt ? `${fmtDollarDash(stAt.realMo)}/mo` : '—',
+        sub: baseAt ? `Base Plan: ${fmtDollarDash(baseAt.realMo)}/mo at ${fmtPctLabel(m.swr)} SWR` : ''
+      },
+      {
+        accent: '#F59E0B',
+        label: 'PEAK-TO-TROUGH REAL DRAWDOWN',
+        val: `${(sim.maxRealDrawdown * 100).toFixed(1)}%`,
+        sub: sim.worstYearHist ? `Worst Mkt Yr: ${(sim.worstYearRet * 100).toFixed(1)}% (${sim.worstYearHist})` : `Worst Yr: ${(sim.worstYearRet * 100).toFixed(1)}%`
+      },
+      {
+        accent: pal.navy2,
+        label: `HISTORICAL MEDIAN (${bt.cohortCount} COHORTS)`,
+        val: bt.cohortCount ? fmtCompactCard(bt.p50RealNW) : '—',
+        sub: bt.cohortCount ? `${fmtDollarDash(bt.p50RealMo)}/mo · 10th: ${fmtCompactCard(bt.p10RealNW)}` : ''
+      }
+    ];
+
+    const kpiGap = 14;
+    const kpiW = (CW - kpiGap * 3) / 4;
+    kpis.forEach((k, idx) => {
+      const kx = padX + idx * (kpiW + kpiGap);
+      ctx.save();
+      drawCardShell(kx, y, kpiW, hKpi);
+      rrPath(ctx, kx, y, kpiW, hKpi, 12);
+      ctx.clip();
+      ctx.fillStyle = k.accent;
+      ctx.fillRect(kx, y, kpiW, 3.5);
+      ctx.restore();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.muted;
+      ctx.font = `700 10.5px ${FONT}`;
+      ctx.fillText(k.label, kx + 16, y + 24);
+      ctx.fillStyle = pal.text1;
+      ctx.font = `800 25px ${FONT}`;
+      ctx.fillText(k.val, kx + 16, y + 55);
+      ctx.fillStyle = pal.text2;
+      ctx.font = `500 12px ${FONT}`;
+      ctx.fillText(k.sub, kx + 16, y + 83);
+    });
+
+    y += hKpi + gap;
+
+    // 3. Stress Trajectory Chart Card
+    drawCardShell(padX, y, CW, hChart);
+    ctx.strokeStyle = pal.border;
+    ctx.beginPath();
+    ctx.moveTo(padX, y + 54);
+    ctx.lineTo(padX + CW, y + 54);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.text1;
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText(`Real Net Worth Stress Trajectory (Today's $) — ${sel.label}`, padX + 18, y + 21);
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillText(`Compares selected historical market/career stress vs. Linear Base Plan & ${bt.cohortCount} rolling 1928–2025 careers`, padX + 18, y + 40);
+
+    const stressCol = sel.diffPct < -0.05 ? '#EF4444' : (sel.diffPct > 0.05 ? '#10B981' : '#F59E0B');
+    let lx = padX + 18;
+    const ly = y + 72;
+    ctx.font = `600 11.5px ${FONT}`;
+    [
+      { lbl: sel.label, col: stressCol, dash: null },
+      { lbl: 'Linear Base Plan', col: pal.text2, dash: [5, 3] },
+      ...(showBand ? [
+        { lbl: 'Historical Median (50th)', col: pal.accent, dash: [2, 3] },
+        { lbl: '10th–90th Historical Band', col: pal.accent, box: true }
+      ] : [])
+    ].forEach(it => {
+      if (it.box) {
+        ctx.save();
+        ctx.fillStyle = pal.accent;
+        ctx.globalAlpha = 0.16;
+        ctx.fillRect(lx, ly - 5.5, 14, 11);
+        ctx.restore();
+        ctx.fillStyle = pal.text2;
+        ctx.fillText(it.lbl, lx + 19, ly);
+        lx += 19 + ctx.measureText(it.lbl).width + 18;
+      } else {
+        ctx.save();
+        ctx.strokeStyle = it.col;
+        ctx.lineWidth = 2.2;
+        if (it.dash) ctx.setLineDash(it.dash);
+        ctx.beginPath();
+        ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = pal.text2;
+        ctx.fillText(it.lbl, lx + 21, ly);
+        lx += 21 + ctx.measureText(it.lbl).width + 18;
+      }
+    });
+
+    const maxPlotAge = Math.min(67, Math.max(suite.targetAge, m.startAge + 2));
+    const sRows = sim.rows.filter(r => r.age <= maxPlotAge);
+    const envByAge = {};
+    for (const e of (bt.envelope || [])) envByAge[e.age] = e;
+    const cData = sRows.map(r => {
+      const br = suite.baseModel.byAge[r.age];
+      const ev = envByAge[r.age];
+      return {
+        age: r.age,
+        inShock: r.inShock,
+        stressReal: r.bal.realNW,
+        baseReal: br ? br.bal.realNW : r.bal.realNW,
+        p10: ev ? ev.p10 : null,
+        p50: ev ? ev.p50 : null,
+        p90: ev ? ev.p90 : null
+      };
+    });
+
+    const maxYRaw = Math.max(100000, ...cData.map(d => Math.max(d.stressReal, d.baseReal, showBand && d.p90 ? d.p90 : 0)));
+    const mag = Math.pow(10, Math.floor(Math.log10(maxYRaw)));
+    const maxY = Math.ceil((maxYRaw * 1.06) / (mag / 2)) * (mag / 2);
+
+    const plotL = padX + 74;
+    const plotR = padX + CW - 26;
+    const plotT = y + 96;
+    const plotB = y + hChart - 32;
+    const plotW = plotR - plotL;
+    const plotH = plotB - plotT;
+    const xAt = idx => plotL + (cData.length > 1 ? (idx / (cData.length - 1)) * plotW : 0);
+    const yAt = val => plotT + plotH - (Math.max(0, val) / maxY) * plotH;
+
+    for (let t = 0; t <= 5; t++) {
+      const val = (maxY / 5) * t;
+      const gy = yAt(val);
+      ctx.strokeStyle = pal.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotL, gy); ctx.lineTo(plotR, gy);
+      ctx.stroke();
+      ctx.fillStyle = pal.muted;
+      ctx.font = `600 11px ${FONT}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(fmtCompact(val), plotL - 10, gy);
+    }
+
+    if (suite.activeId !== 'custom_cohort') {
+      const sIdx0 = cData.findIndex(d => d.inShock);
+      let sIdx1 = -1;
+      for (let k = cData.length - 1; k >= 0; k--) if (cData[k].inShock) { sIdx1 = k; break; }
+      if (sIdx0 >= 0 && sIdx1 >= sIdx0) {
+        const sx0 = xAt(sIdx0);
+        const sx1 = Math.min(plotR, xAt(Math.min(cData.length - 1, sIdx1 + 1)));
+        ctx.save();
+        ctx.fillStyle = '#EF4444';
+        ctx.globalAlpha = 0.09;
+        ctx.fillRect(sx0, plotT, Math.max(8, sx1 - sx0), plotH);
+        ctx.restore();
+      }
+    }
+
+    ctx.fillStyle = pal.muted;
+    ctx.font = `600 11px ${FONT}`;
+    ctx.textAlign = 'center';
+    cData.forEach((d, idx) => {
+      if (idx === 0 || idx === cData.length - 1 || d.age % 5 === 0) {
+        ctx.fillText(String(d.age), xAt(idx), plotB + 16);
+      }
+    });
+
+    const envPts = cData.map((d, i) => ({ i, p10: d.p10, p50: d.p50, p90: d.p90 })).filter(e => e.p10 !== null && e.p90 !== null);
+    if (showBand && envPts.length >= 2) {
+      ctx.save();
+      ctx.beginPath();
+      envPts.forEach((e, k) => { const px = xAt(e.i), py = yAt(e.p90); if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+      for (let k = envPts.length - 1; k >= 0; k--) ctx.lineTo(xAt(envPts[k].i), yAt(envPts[k].p10));
+      ctx.closePath();
+      ctx.fillStyle = pal.accent;
+      ctx.globalAlpha = 0.10;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = pal.accent;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      envPts.forEach((e, k) => { const px = xAt(e.i), py = yAt(e.p50); if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.strokeStyle = pal.text2;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    cData.forEach((d, i) => { const px = xAt(i), py = yAt(d.baseReal); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = stressCol;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    cData.forEach((d, i) => { const px = xAt(i), py = yAt(d.stressReal); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+    ctx.stroke();
+    ctx.restore();
+
+    y += hChart + gap;
+
+    // 4. Rolling Historical Cohort Summary Strip
+    drawCardShell(padX, y, CW, hBandCard);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.text1;
+    ctx.font = `700 14.5px ${FONT}`;
+    ctx.fillText(`Rolling Historical Career Backtest (${bt.cohortCount} Full Historical Careers, ${bt.minHistYear}–${bt.lastFullStart} Starts)`, padX + 18, y + 22);
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillText(`All values in Today's $ at Age ${suite.targetAge} · ${(bt.pctBeatBase * 100).toFixed(0)}% of historical cohorts matched or beat your Linear Base Plan`, padX + 18, y + 40);
+
+    const bandCols = [
+      { lbl: 'WORST HISTORICAL', val: bt.worst ? fmtCompactCard(bt.worst.realNW) : '—', sub: bt.worst ? `${bt.worst.startHistYear} start · ${fmtDollarDash(bt.worst.realMo)}/mo` : '', col: pal.rose },
+      { lbl: '10TH PERCENTILE', val: fmtCompactCard(bt.p10RealNW), sub: `${fmtDollarDash(bt.p10RealMo)}/mo`, col: pal.amber },
+      { lbl: 'MEDIAN (50TH)', val: fmtCompactCard(bt.p50RealNW), sub: `${fmtDollarDash(bt.p50RealMo)}/mo`, col: pal.accent },
+      { lbl: '90TH PERCENTILE', val: fmtCompactCard(bt.p90RealNW), sub: `${fmtDollarDash(bt.p90RealMo)}/mo`, col: pal.emerald },
+      { lbl: 'BEST HISTORICAL', val: bt.best ? fmtCompactCard(bt.best.realNW) : '—', sub: bt.best ? `${bt.best.startHistYear} start · ${fmtDollarDash(bt.best.realMo)}/mo` : '', col: pal.emerald }
+    ];
+    const bcW = (CW - 36) / bandCols.length;
+    bandCols.forEach((bc, bi) => {
+      const bx = padX + 18 + bi * bcW;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.muted;
+      ctx.font = `700 10px ${FONT}`;
+      ctx.fillText(bc.lbl, bx, y + 65);
+      ctx.fillStyle = bc.col;
+      ctx.font = `800 17px ${FONT}`;
+      ctx.fillText(bc.val, bx, y + 84);
+      ctx.fillStyle = pal.text2;
+      ctx.font = `500 11px ${FONT}`;
+      ctx.fillText(bc.sub, bx, y + 101);
+    });
+
+    y += hBandCard + gap;
+
+    // 5. Scenario Comparison Table
+    drawCardShell(padX, y, CW, hTable);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.text1;
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText('Scenario Comparison Matrix (Today\'s $)', padX + 18, y + 21);
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillText(`All preset regimes tested with ${allocLbl}, ${timingLbl}, and ${avMap[suite.aviationShock] || 'Market Only'}`, padX + 18, y + 40);
+
+    const tCols = [
+      { label: 'SCENARIO', x: padX + 18, align: 'left' },
+      { label: `AGE ${suite.targetAge} NW (TODAY'S $)`, x: padX + 540, align: 'right' },
+      { label: `MONTHLY SPEND`, x: padX + 730, align: 'right' },
+      { label: 'VS. BASE PLAN', x: padX + 890, align: 'right' },
+      { label: 'MAX REAL DROP', x: padX + 1045, align: 'right' },
+      { label: 'WORST MKT YR', x: padX + CW - 18, align: 'right' }
+    ];
+
+    let ty = y + 56;
+    ctx.fillStyle = pal.subtle;
+    ctx.fillRect(padX + 1, ty, CW - 2, 32);
+    ctx.strokeStyle = pal.border;
+    ctx.beginPath();
+    ctx.moveTo(padX, ty); ctx.lineTo(padX + CW, ty);
+    ctx.moveTo(padX, ty + 32); ctx.lineTo(padX + CW, ty + 32);
+    ctx.stroke();
+    ctx.fillStyle = pal.muted;
+    ctx.font = `700 10.5px ${FONT}`;
+    tCols.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.label, c.x, ty + 16); });
+    ty += 32;
+
+    const tblRows = [
+      {
+        label: `Linear Base Plan (${fmtPctLabel(m.nomReturnBase)} Nom / ${fmtPctLabel(m.infl)} Infl)`,
+        nw: baseAt ? fmtDollarDash(baseAt.realNW) : '—',
+        mo: baseAt ? `${fmtDollarDash(baseAt.realMo)}/mo` : '—',
+        vs: 'Baseline',
+        dd: '0.0%',
+        worst: `${fmtPctLabel(m.nomReturnBase)}`,
+        bg: pal.subtle,
+        bold: true
+      },
+      ...suite.comparisons.map(c => ({
+        label: c.label,
+        nw: c.sim.atTarget ? fmtDollarDash(c.sim.atTarget.realNW) : '—',
+        mo: c.sim.atTarget ? `${fmtDollarDash(c.sim.atTarget.realMo)}/mo` : '—',
+        vs: `${c.diffPct >= 0 ? '+' : ''}${(c.diffPct * 100).toFixed(1)}%`,
+        dd: `${(c.sim.maxRealDrawdown * 100).toFixed(1)}%`,
+        worst: c.sim.worstYearHist ? `${(c.sim.worstYearRet * 100).toFixed(1)}% (${c.sim.worstYearHist})` : `${(c.sim.worstYearRet * 100).toFixed(1)}%`,
+        bg: c.scenario.id === suite.activeId ? pal.rowHi : null,
+        bold: c.scenario.id === suite.activeId
+      }))
+    ];
+
+    tblRows.forEach((tr, rIdx) => {
+      if (tr.bg) {
+        ctx.fillStyle = tr.bg;
+        ctx.fillRect(padX + 1, ty, CW - 2, 34);
+      }
+      if (rIdx > 0) {
+        ctx.strokeStyle = pal.border;
+        ctx.beginPath();
+        ctx.moveTo(padX + 1, ty); ctx.lineTo(padX + CW - 1, ty);
+        ctx.stroke();
+      }
+      const vals = [tr.label, tr.nw, tr.mo, tr.vs, tr.dd, tr.worst];
+      tCols.forEach((c, ci) => {
+        ctx.textAlign = c.align;
+        ctx.fillStyle = pal.text1;
+        ctx.font = `${(tr.bold || ci === 0) ? '700' : '500'} 12.5px ${FONT}`;
+        ctx.fillText(vals[ci], c.x, ty + 17);
+      });
+      ty += 34;
+    });
+
+    y += hTable;
+
+    // 6. Footer
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 11px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('Airlines Retirement & Earnings Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.textAlign = 'right';
+    ctx.fillText('Historical returns (1928–2025) are illustrative only — not financial advice', W - padX, y + 22);
+
+    return { width: W, height: totalH };
+  }
+
+  function exportStressPNG(suite, opts, onDone) {
+    if (typeof document === 'undefined' || !suite) return;
+    const canvas = document.createElement('canvas');
+    const info = renderStressCanvas(canvas, suite, opts);
+    if (!info) return;
+    downloadCanvasPNG(canvas, 'Airlines_Retirement_Stress_Test', onDone);
+  }
+
   root.PilotCharts = {
     SERIES,
     renderWealthChart,
     renderBucketBar,
+    renderStressChart,
     renderOverviewCanvas,
     exportOverviewPNG,
     renderGoalSolverCanvas,
     exportGoalSolverPNG,
     renderLedgerCanvas,
     exportLedgerPNG,
+    renderStressCanvas,
+    exportStressPNG,
     fmtCompact,
     fmtDollar
   };
