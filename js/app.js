@@ -370,6 +370,12 @@
         sBtn.dataset.iraAmt = String(sAmt);
         sBtn.classList.toggle('active', Number(state.inputs.irsIRA) === sAmt);
       }
+      const noteMfj = $('note-ira-mfj');
+      const noteSingle = $('note-ira-single');
+      const noteYear = $('note-ira-year');
+      if (noteMfj) noteMfj.textContent = `$${mAmt.toLocaleString('en-US')}`;
+      if (noteSingle) noteSingle.textContent = `Single ($${sAmt.toLocaleString('en-US')})`;
+      if (noteYear) noteYear.textContent = String(yr);
     }
     const presets = window.PilotData.getRothPresetsForYear ? window.PilotData.getRothPresetsForYear(yr) : [];
     const byKey = {};

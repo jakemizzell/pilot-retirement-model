@@ -875,7 +875,7 @@
       <!-- TAB 6: NOTES & RULES -->
       <div class="tab-panel" id="tab-rules">
         <div class="disclaimer-banner">
-          <strong>Not Financial Advice:</strong> This calculator is an independent planning tool built to visualize airline pilot earnings, IRS retirement limits, and compounding scenarios. Overview &amp; Goal Solver assume steady linear returns; use the <strong>Stress Test</strong> tab to model historical crashes, stagflation, and airline career shocks. Always verify tax elections with a CPA or qualified advisor.
+          <strong>Not Financial Advice:</strong> This calculator is an independent planning tool built to visualize airline pilot earnings, IRS retirement limits, and compounding scenarios. Overview &amp; Goal Solver assume steady linear returns and steady post-contract COLA increases, but you can customize future pay rates more in depth. Always verify tax elections with a CPA or qualified advisor.
         </div>
 
         <div class="rules-grid">
@@ -887,6 +887,7 @@
               <li><strong>IRC § 402(g) ($22.5k→$25.5k) &amp; § 415(c) ($66k→$75k):</strong> Base employee deferral and combined annual additions ceilings (automatic deferrals are also capped at 100% of modeled airline pay).</li>
               <li><strong>IRC § 401(a)(17) ($330k→$375k):</strong> Eligible compensation cap for employer 401(k) contributions (floored to $5,000 from 2028+).</li>
               <li><strong>50+ ($7.5k→$8.5k) &amp; 60–63 Super Catch-Up:</strong> Under § 414(v), catch-ups stack <em>on top of</em> § 415(c). SECURE 2.0 60–63 super catch-up begins in 2025 (+$3,750 in 2025; +$3,250 in 2026–2027). If you choose <code>Traditional</code>, 50+ catch-up dollars route to Roth 401(k).</li>
+              <li><strong>IRA Limit Default ($13k→$15k MFJ):</strong> Starts at Married Filing Jointly (<span id="note-ira-mfj">$15,000</span> for two IRAs in <span id="note-ira-year">2027</span>). Single filers can click <em id="note-ira-single">Single ($7,500)</em> under Section 6.</li>
             </ul>
           </div>
 
@@ -896,6 +897,7 @@
               <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; PayScale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month; Post-Contract COLA starts 2 years after the newest PayScale contract year.</li>
               <li><strong>401(k) Modes &amp; MBCBP Spill:</strong> <em>Max First</em> fills 402(g) first and routes excess employer contributions into MBCBP; <em>Max</em> dials back deferrals in high-pay years to minimize spill. Assumes 100% of spill enters MBCBP (excludes optional RHA/HRA or cash overflow).</li>
               <li><strong>Return Sensitivity Bands (±1% / ±1.5% / ±2%):</strong> Shifts 401(k), IRA, and Brokerage returns while holding MBCBP fixed at its own return rate.</li>
+              <li><strong>Historical Stress Test:</strong> Use the <strong>Stress Test</strong> tab to model historical crashes, stagflation, and airline career shocks against your current plan.</li>
             </ul>
           </div>
 
@@ -905,7 +907,6 @@
               <li><strong>Airline Pay Only:</strong> Models flight credit hours + profit sharing only—excludes per diem, military/Guard pay, and spouse income. Default PayScale loads full UPA 23.3 tables from 2023 (post-snap-up) through January 2027 (blended A220, 737, and A320/A321 fleets; separate 757/767-300, 767-400, 777/787, A330/A350, and non-property fleets) and can be edited for any airline.</li>
               <li><strong>Company 401(k) Roth Conversion:</strong> In <em>Convert Under Income Cap</em> mode, compares annual pay against your inflation-indexed Today's $ threshold (quick presets automatically match 2023–2027 Single and Married Filing Jointly / MFJ federal tax brackets; subtract spouse or outside income for higher accuracy).</li>
               <li><strong>Year-by-Year Overrides &amp; Employer Plans:</strong> Include TSP, 403(b), 457(b), or similar employer plans in your 401(k) balances. Click any Year-by-Year Balance or Contribution cell (through Age 67) to enter a custom amount—or type <code>+250000</code> in a Balance cell for an expected inheritance/windfall.</li>
-              <li><strong>IRA Limit Default:</strong> Starts at Married Filing Jointly ($15,000 for two IRAs). Single filers can click <em>Single ($7,500)</em> under Section 6.</li>
             </ul>
           </div>
 
