@@ -2495,23 +2495,39 @@
   /* ---- Boot ---- */
   document.addEventListener('DOMContentLoaded', () => {
     const sidebarCards = Array.from(document.querySelectorAll('.sidebar details.input-card'));
-    let sidebarAutoCollapsed = false;
-    let sidebarUserToggled = false;
-    if (window.innerWidth <= 900) {
+    const cardEdited = new Set();
+    const cardManuallyToggled = new Set();
+    let isCompactViewport = window.innerWidth <= 900;
+
+    if (isCompactViewport) {
       sidebarCards.forEach((card, idx) => {
         if (idx >= 2) card.removeAttribute('open');
       });
-      sidebarAutoCollapsed = true;
     }
-    sidebarCards.forEach(card => {
-      card.addEventListener('click', () => { sidebarUserToggled = true; });
+
+    sidebarCards.forEach((card, idx) => {
+      if (idx < 2) return;
+      const markEdited = () => { cardEdited.add(idx); };
+      card.addEventListener('input', markEdited);
+      card.addEventListener('change', markEdited);
+      card.addEventListener('click', e => {
+        if (e.target && e.target.closest('button')) cardEdited.add(idx);
+        else if (e.target && e.target.closest('summary')) cardManuallyToggled.add(idx);
+      });
     });
+
     window.addEventListener('resize', () => {
-      if (sidebarAutoCollapsed && !sidebarUserToggled && window.innerWidth > 900) {
+      const nowCompact = window.innerWidth <= 900;
+      if (nowCompact === isCompactViewport) return;
+      isCompactViewport = nowCompact;
+      if (nowCompact) {
         sidebarCards.forEach((card, idx) => {
-          if (idx >= 2 && idx <= 4) card.setAttribute('open', '');
+          if (idx >= 2 && !cardEdited.has(idx)) card.removeAttribute('open');
         });
-        sidebarAutoCollapsed = false;
+      } else {
+        sidebarCards.forEach((card, idx) => {
+          if (idx >= 2 && idx <= 4 && !cardManuallyToggled.has(idx)) card.setAttribute('open', '');
+        });
       }
     });
     populateDropdowns();
