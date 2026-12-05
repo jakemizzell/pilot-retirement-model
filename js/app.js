@@ -1292,7 +1292,7 @@
     } else if (mode === 'income') {
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>Longevity</th><th>Position</th>
-        <th>Pay Rate</th><th>Monthly Pay</th><th>Annual Pay (w/ PS)</th><th>Annual (Today's $)</th><th>Cum. Earnings</th>
+        <th>Pay Rate</th><th>Monthly Pay</th><th>Annual Pay <span class="th-sub">(w/ PS)</span></th><th>Annual <span class="th-sub">(Today's $)</span></th><th>Cum. Earnings</th>
       </tr>`;
       tbody.innerHTML = displayRows.map(r => {
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
@@ -1689,7 +1689,7 @@
     });
 
     // Scenario Comparison Matrix
-    $('st-th-age').textContent = `Age ${suite.targetAge} NW (Today's $)`;
+    $('st-th-age').innerHTML = `Age ${suite.targetAge} NW <span class="th-sub">(Today's $)</span>`;
     $('stress-matrix-sub').textContent = `Compared with ${Math.round(suite.equityWeight * 100)}/${Math.round((1 - suite.equityWeight) * 100)} Stocks/Bonds · ${avSummaryTxt} · Click any row to plot`;
 
     const matrixRows = [];
