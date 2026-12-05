@@ -35,7 +35,7 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           100% Private · Runs Locally
         </span>
-        <button type="button" class="btn btn-ghost-light" id="btn-export-png" title="Download high-resolution PNG screenshot of Overview (or Goal Solver when active)">Screenshot</button>
+        <button type="button" class="btn btn-ghost-light" id="btn-export-png" title="Download high-resolution PNG screenshot of the current tab">Screenshot</button>
         <button type="button" class="btn btn-ghost-light" id="btn-export-csv" title="Download schedule as CSV">Export CSV</button>
         <button type="button" class="btn btn-ghost-light" id="btn-backup" title="Save or load your inputs as a JSON file">Backup / Restore</button>
         <button type="button" class="btn btn-ghost-light" id="btn-reset" title="Reset all inputs to defaults">Reset</button>
@@ -348,7 +348,10 @@
           <button type="button" class="tab-btn" data-tab="goal" role="tab">Goal Solver</button>
           <button type="button" class="tab-btn" data-tab="rules" role="tab">Notes &amp; Rules</button>
         </div>
+      </div>
 
+      <!-- TAB 1: OVERVIEW -->
+      <div class="tab-panel active" id="tab-overview">
         <div class="target-age-bar" id="hero-age-bar">
           <span>KPI Focus:</span>
           <button type="button" class="age-chip" data-hero-age="60">Age 60</button>
@@ -356,10 +359,6 @@
           <button type="button" class="age-chip" data-hero-age="67">Age 67</button>
           <button type="button" class="btn btn-sm" id="btn-overview-png" title="Download high-resolution PNG screenshot of the Overview">📷 Save PNG</button>
         </div>
-      </div>
-
-      <!-- TAB 1: OVERVIEW -->
-      <div class="tab-panel active" id="tab-overview">
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label" id="kpi-nw-label">Age 65 Net Worth (Today's $)</div>
@@ -527,6 +526,7 @@
               </div>
               <div style="display:flex;gap:8px;align-items:center">
                 <button type="button" class="btn btn-sm" id="btn-clear-overrides" style="display:none">Clear Overrides</button>
+                <button type="button" class="btn btn-sm" id="btn-ledger-png" title="Download high-resolution PNG screenshot of this Year-by-Year view">📷 Save PNG</button>
                 <button type="button" class="btn btn-sm" id="btn-ledger-csv">Download CSV</button>
               </div>
             </div>

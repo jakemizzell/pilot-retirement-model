@@ -1487,6 +1487,318 @@
     downloadCanvasPNG(canvas, 'Airlines_Retirement_Goal_Solver', onDone);
   }
 
+  /* ---- High-DPI (2x Retina) Year-by-Year PNG Screenshot Renderer ---- */
+  function renderLedgerCanvas(canvas, model, opts) {
+    if (!canvas || !model || !model.rows || !model.rows.length) return null;
+    const isDark = !!(opts && opts.isDark);
+    const mode = (opts && opts.ledgerMode) || 'balances';
+    const inp = (opts && opts.inputs) || {};
+    const m = model.meta;
+
+    const pal = isDark ? {
+      bg: '#081221', card: '#0F1E34', subtle: '#142742', border: '#1E3454',
+      navy: '#071426', navy2: '#0F2747', accent: '#4C8BF5',
+      text1: '#F1F5F9', text2: '#B8C7DC', muted: '#8298B8',
+      amber: '#FBBF24', amberBg: 'rgba(245,158,11,0.18)',
+      row60: 'rgba(16,185,129,0.14)', row65: 'rgba(245,158,11,0.16)', row67: 'rgba(239,68,68,0.14)'
+    } : {
+      bg: '#F3F6FA', card: '#FFFFFF', subtle: '#F8FAFC', border: '#E2E8F0',
+      navy: '#0B2545', navy2: '#133C6D', accent: '#1D63DC',
+      text1: '#0F172A', text2: '#475569', muted: '#64748B',
+      amber: '#D97706', amberBg: '#FFFBEB',
+      row60: 'rgba(16,185,129,0.11)', row65: 'rgba(245,158,11,0.14)', row67: 'rgba(239,68,68,0.11)'
+    };
+
+    const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+    const W = 1240;
+    const padX = 32;
+    const CW = W - padX * 2;
+    const gap = 18;
+
+    const displayRows = model.rows.filter(r => r.age <= 67);
+    const modeTitles = {
+      balances: 'Balances',
+      contributions: 'Contributions',
+      income: 'Income & Seats',
+      limits: 'IRS Limits'
+    };
+    const modeLabel = modeTitles[mode] || 'Balances';
+
+    const rowH = 28;
+    const hHeader = 96;
+    const hTable = 54 + 32 + Math.max(1, displayRows.length) * rowH + 10;
+    const hFooter = 42;
+    const totalH = hHeader + gap + hTable + hFooter;
+
+    const DPR = 2;
+    canvas.width = W * DPR;
+    canvas.height = totalH * DPR;
+
+    const ctx = canvas.getContext('2d');
+    ctx.scale(DPR, DPR);
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, totalH);
+
+    // 1. Header Banner
+    const hdrGrad = ctx.createLinearGradient(0, 0, W, hHeader);
+    hdrGrad.addColorStop(0, pal.navy);
+    hdrGrad.addColorStop(1, pal.navy2);
+    ctx.fillStyle = hdrGrad;
+    ctx.fillRect(0, 0, W, hHeader);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 20px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('Airlines Retirement & Earnings Model', padX, 30);
+
+    const titleW = ctx.measureText('Airlines Retirement & Earnings Model').width;
+    rrPath(ctx, padX + titleW + 10, 19, 48, 22, 11);
+    ctx.fillStyle = 'rgba(76,139,245,0.28)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(147,197,253,0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#DBEAFE';
+    ctx.font = `700 11px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('v27.0', padX + titleW + 34, 30);
+
+    ctx.fillStyle = 'rgba(226,232,240,0.84)';
+    ctx.font = `500 12px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`Year-by-Year Schedule · ${modeLabel} (Through Age 67)`, padX, 50);
+
+    const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    ctx.fillStyle = 'rgba(226,232,240,0.88)';
+    ctx.font = `600 12px ${FONT}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`${modeLabel} Snapshot · ${todayStr}`, W - padX, 30);
+
+    const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
+    const seatPath = sortedSeats.length >= 2
+      ? sortedSeats.map(s => s.seat).join(' → ')
+      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
+    const summaryStr = [
+      `Age ${m.startAge}`,
+      `Current Bal: ${fmtCompactCard(model.currently.nw)}`,
+      `${inp.hoursPerMonth || 75} hrs/mo`,
+      `${fmtPctLabel(m.bcRate)} Co. 401(k)`,
+      `${fmtPctLabel(m.nomReturnBase)} Return / ${fmtPctLabel(m.infl)} Infl / ${fmtPctLabel(m.swr)} SWR`,
+      `Seats: ${seatPath}`
+    ].join('  ·  ');
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.fillRect(0, 66, W, 30);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = `500 11.5px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(summaryStr, padX, 81);
+
+    let y = hHeader + gap;
+
+    // 2. Table Card
+    rrPath(ctx, padX, y, CW, hTable, 12);
+    ctx.fillStyle = pal.card;
+    ctx.fill();
+    ctx.strokeStyle = pal.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const balOv = inp.balanceOverrides || {};
+    const contribOv = inp.contribOverrides || {};
+    const seatOv = inp.seatOverrides || {};
+    const hasAnyOv = (mode === 'balances' && Object.keys(balOv).length > 0)
+      || (mode === 'contributions' && Object.keys(contribOv).length > 0)
+      || (mode === 'income' && Object.keys(seatOv).length > 0);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.text1;
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText(`Year-by-Year — ${modeLabel}`, padX + 18, y + 20);
+
+    const ageSpan = displayRows.length
+      ? `Ages ${displayRows[0].age}–${displayRows[displayRows.length - 1].age} (${displayRows[0].year}–${displayRows[displayRows.length - 1].year})`
+      : 'No rows at or below Age 67';
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillText(
+      `${ageSpan} · ${fmtPctLabel(m.realReturnBase)} Real Return${hasAnyOv ? ' · Amber highlights indicate manual overrides' : ''}`,
+      padX + 18, y + 38
+    );
+
+    const colSpecs = {
+      balances: [
+        { label: 'AGE', x: 48, align: 'left' },
+        { label: 'YEAR', x: 92, align: 'left' },
+        { label: 'TOTAL NET WORTH', x: 252, align: 'right', bold: true },
+        { label: "TODAY'S $", x: 376, align: 'right' },
+        { label: 'TRAD 401(K)', x: 504, align: 'right', ovKey: 'trad401k' },
+        { label: 'ROTH 401(K)', x: 632, align: 'right', ovKey: 'roth401k' },
+        { label: 'IRA', x: 748, align: 'right', ovKey: 'ira' },
+        { label: 'BROKERAGE', x: 880, align: 'right', ovKey: 'brokerage' },
+        { label: 'MBCBP', x: 1008, align: 'right', ovKey: 'mbcbp' },
+        { label: 'CUM. SAVED', x: 1190, align: 'right' }
+      ],
+      contributions: [
+        { label: 'AGE', x: 48, align: 'left' },
+        { label: 'YEAR', x: 92, align: 'left' },
+        { label: 'IRA', x: 208, align: 'right', ovKey: 'ira' },
+        { label: 'EMPLOYEE 401(K)', x: 350, align: 'right', ovKey: 'emp401k' },
+        { label: 'COMPANY TRAD', x: 490, align: 'right', ovKey: 'coTrad' },
+        { label: 'COMPANY ROTH', x: 630, align: 'right', ovKey: 'coRoth' },
+        { label: 'MBCBP SPILL', x: 764, align: 'right', ovKey: 'mbcbp' },
+        { label: 'BROKERAGE', x: 896, align: 'right', ovKey: 'brokerage' },
+        { label: 'TOTAL SAVED', x: 1044, align: 'right', bold: true },
+        { label: 'EMP %', x: 1190, align: 'right' }
+      ],
+      income: [
+        { label: 'AGE', x: 48, align: 'left' },
+        { label: 'YEAR', x: 92, align: 'left' },
+        { label: 'LONGEVITY', x: 162, align: 'left' },
+        { label: 'POSITION', x: 258, align: 'left', ovSeat: true },
+        { label: 'PAY RATE', x: 432, align: 'right' },
+        { label: 'MONTHLY PAY', x: 585, align: 'right' },
+        { label: 'ANNUAL PAY (W/ PS)', x: 775, align: 'right', bold: true },
+        { label: "ANNUAL (TODAY'S $)", x: 975, align: 'right' },
+        { label: 'CUM. EARNINGS', x: 1190, align: 'right' }
+      ],
+      limits: [
+        { label: 'AGE', x: 48, align: 'left' },
+        { label: 'YEAR', x: 92, align: 'left' },
+        { label: 'IRA LIMIT', x: 216, align: 'right' },
+        { label: '415(C)', x: 336, align: 'right' },
+        { label: '402(G)', x: 456, align: 'right' },
+        { label: '50+ CU', x: 574, align: 'right' },
+        { label: '60–63 EXTRA', x: 702, align: 'right' },
+        { label: 'IRA 50+', x: 814, align: 'right' },
+        { label: '401(A)(17)', x: 966, align: 'right' },
+        { label: 'CO. ROTH CAP', x: 1190, align: 'right' }
+      ]
+    };
+    const cols = colSpecs[mode] || colSpecs.balances;
+
+    let ty = y + 54;
+    ctx.fillStyle = pal.subtle;
+    ctx.fillRect(padX + 1, ty, CW - 2, 32);
+    ctx.strokeStyle = pal.border;
+    ctx.beginPath();
+    ctx.moveTo(padX, ty); ctx.lineTo(padX + CW, ty);
+    ctx.moveTo(padX, ty + 32); ctx.lineTo(padX + CW, ty + 32);
+    ctx.stroke();
+
+    ctx.fillStyle = pal.muted;
+    ctx.font = `700 10.5px ${FONT}`;
+    cols.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.label, c.x, ty + 16); });
+    ty += 32;
+
+    if (!displayRows.length) {
+      ctx.fillStyle = pal.muted;
+      ctx.font = `500 12.5px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('Current age is already above Age 67.', padX + CW / 2, ty + rowH / 2);
+    } else {
+      displayRows.forEach((r, rIdx) => {
+        const rbg = r.age === 60 ? pal.row60 : (r.age === 65 ? pal.row65 : (r.age === 67 ? pal.row67 : null));
+        if (rbg) {
+          ctx.fillStyle = rbg;
+          ctx.fillRect(padX + 1, ty, CW - 2, rowH);
+        }
+        if (rIdx > 0) {
+          ctx.strokeStyle = pal.border;
+          ctx.beginPath();
+          ctx.moveTo(padX + 1, ty); ctx.lineTo(padX + CW - 1, ty);
+          ctx.stroke();
+        }
+
+        const yrKey = String(r.year);
+        let vals;
+        if (mode === 'balances') {
+          vals = [
+            String(r.age), String(r.year),
+            fmtDollarDash(r.bal.totalNW), fmtDollarDash(r.bal.realNW),
+            fmtDollarDash(r.bal.trad401k), fmtDollarDash(r.bal.roth401k),
+            fmtDollarDash(r.bal.ira), fmtDollarDash(r.bal.brokerage),
+            fmtDollarDash(r.bal.mbcbp), fmtDollarDash(r.bal.cumSaved)
+          ];
+        } else if (mode === 'contributions') {
+          vals = [
+            String(r.age), String(r.year),
+            fmtDollarDash(r.contrib.ira), fmtDollarDash(r.contrib.emp401k),
+            fmtDollarDash(r.contrib.coTrad), fmtDollarDash(r.contrib.coRoth),
+            fmtDollarDash(r.contrib.mbcbp), fmtDollarDash(r.contrib.brokerage),
+            fmtDollarDash(r.contrib.total), `${(r.contrib.empPct * 100).toFixed(1)}%`
+          ];
+        } else if (mode === 'income') {
+          vals = [
+            String(r.age), String(r.year), `Yr ${r.longevity}`, r.seat,
+            `$${r.payRate.toFixed(2)}`, fmtDollarDash(r.monthlyPay),
+            fmtDollarDash(r.annualPay), fmtDollarDash(r.annualPayReal),
+            fmtDollarDash(r.cumEarnings)
+          ];
+        } else {
+          const rothCapTxt = m.coRothMode === 'never'
+            ? 'Never ($0)'
+            : (m.coRothMode === 'always' || r.limits.rothCap >= 5e8 ? 'Always (All)' : fmtDollarDash(r.limits.rothCap));
+          vals = [
+            String(r.age), String(r.year),
+            fmtDollarDash(r.limits.ira), fmtDollarDash(r.limits.c415),
+            fmtDollarDash(r.limits.c402g), fmtDollarDash(r.limits.c50),
+            fmtDollarDash(r.limits.c6063), fmtDollarDash(r.limits.ira50),
+            fmtDollarDash(r.limits.c401a17), rothCapTxt
+          ];
+        }
+
+        const isAgeBold = r.age === 65;
+        cols.forEach((c, ci) => {
+          const isBalCellOv = mode === 'balances' && r.idx > 0 && c.ovKey && balOv[yrKey] && balOv[yrKey][c.ovKey] !== undefined && balOv[yrKey][c.ovKey] !== '';
+          const isContribCellOv = mode === 'contributions' && c.ovKey && contribOv[yrKey] && contribOv[yrKey][c.ovKey] !== undefined && contribOv[yrKey][c.ovKey] !== '';
+          const isSeatCellOv = mode === 'income' && c.ovSeat && !!seatOv[yrKey];
+          const isOv = isBalCellOv || isContribCellOv || isSeatCellOv;
+
+          ctx.font = `${(c.bold || isAgeBold || isOv) ? '700' : '500'} 12px ${FONT}`;
+          if (isOv) {
+            const tw = ctx.measureText(vals[ci]).width + 10;
+            const bx = c.align === 'right' ? c.x - tw + 5 : c.x - 5;
+            rrPath(ctx, bx, ty + 4, tw, rowH - 8, 5);
+            ctx.fillStyle = pal.amberBg;
+            ctx.fill();
+            ctx.fillStyle = pal.amber;
+          } else {
+            ctx.fillStyle = pal.text1;
+          }
+          ctx.textAlign = c.align;
+          ctx.fillText(vals[ci], c.x, ty + rowH / 2);
+        });
+
+        ty += rowH;
+      });
+    }
+
+    y += hTable;
+
+    // 3. Footer
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 11px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('Airlines Retirement & Earnings Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.textAlign = 'right';
+    ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
+
+    return { width: W, height: totalH };
+  }
+
+  function exportLedgerPNG(model, opts, onDone) {
+    if (typeof document === 'undefined' || !model) return;
+    const canvas = document.createElement('canvas');
+    const info = renderLedgerCanvas(canvas, model, opts);
+    if (!info) return;
+    const mode = (opts && opts.ledgerMode) || 'balances';
+    const slugMap = { balances: 'Balances', contributions: 'Contributions', income: 'Income_Seats', limits: 'IRS_Limits' };
+    downloadCanvasPNG(canvas, `Airlines_Retirement_YearByYear_${slugMap[mode] || 'Balances'}`, onDone);
+  }
+
   root.PilotCharts = {
     SERIES,
     renderWealthChart,
@@ -1495,6 +1807,8 @@
     exportOverviewPNG,
     renderGoalSolverCanvas,
     exportGoalSolverPNG,
+    renderLedgerCanvas,
+    exportLedgerPNG,
     fmtCompact,
     fmtDollar
   };

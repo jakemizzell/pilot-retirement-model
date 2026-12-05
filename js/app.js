@@ -830,7 +830,6 @@
       inp.addEventListener('focus', () => {
         inp.dataset.origVal = inp.dataset.edit;
         inp.value = inp.dataset.edit;
-        inp.select();
       });
       inp.addEventListener('keydown', e => {
         if (e.key === 'Enter') {
@@ -1092,6 +1091,30 @@
     });
   }
 
+  function exportLedgerScreenshot(btnEl) {
+    if (!lastModel || !window.PilotCharts || !window.PilotCharts.exportLedgerPNG) return;
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    window.PilotCharts.exportLedgerPNG(lastModel, {
+      inputs: state.inputs,
+      ledgerMode: state.activeLedger,
+      isDark
+    }, () => {
+      if (btnEl) {
+        const orig = btnEl.dataset.origLabel || btnEl.textContent;
+        btnEl.dataset.origLabel = orig;
+        btnEl.textContent = 'Saved PNG ✓';
+        setTimeout(() => { btnEl.textContent = orig; }, 1800);
+      }
+    });
+  }
+
+  function updateScreenshotBtnVisibility() {
+    const topBtn = $('btn-export-png');
+    if (!topBtn) return;
+    const allowed = state.activeTab === 'overview' || state.activeTab === 'ledger' || state.activeTab === 'goal';
+    topBtn.style.display = allowed ? '' : 'none';
+  }
+
   function downloadJSON() {
     const payload = JSON.stringify({ version: '27.0', inputs: state.inputs, payscales: state.payscales }, null, 2);
     downloadFile('pilot-retirement-backup-v27.json', payload, 'application/json');
@@ -1260,12 +1283,17 @@
         state.activeTab = btn.dataset.tab;
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + state.activeTab));
-        $('hero-age-bar').style.display = state.activeTab === 'overview' ? 'inline-flex' : 'none';
+        updateScreenshotBtnVisibility();
         if (lastModel) {
           if (state.activeTab === 'overview') renderWealthChartOnly();
           if (state.activeTab === 'goal') renderGoalSolver();
           if (state.activeTab === 'ledger') renderLedger(lastModel);
           if (state.activeTab === 'payscale') renderPayScaleTab(lastModel);
+        }
+        const mainCol = document.querySelector('.main-col');
+        if (mainCol && mainCol.getBoundingClientRect().top < 0) {
+          const topY = mainCol.getBoundingClientRect().top + window.scrollY - 6;
+          window.scrollTo({ top: Math.max(0, topY), behavior: 'smooth' });
         }
       });
     });
@@ -1344,9 +1372,11 @@
     // Header actions
     $('btn-export-png').addEventListener('click', () => {
       if (state.activeTab === 'goal') exportGoalSolverScreenshot($('btn-export-png'));
-      else exportOverviewScreenshot($('btn-export-png'));
+      else if (state.activeTab === 'ledger') exportLedgerScreenshot($('btn-export-png'));
+      else if (state.activeTab === 'overview') exportOverviewScreenshot($('btn-export-png'));
     });
     $('btn-overview-png').addEventListener('click', () => exportOverviewScreenshot($('btn-overview-png')));
+    $('btn-ledger-png').addEventListener('click', () => exportLedgerScreenshot($('btn-ledger-png')));
     $('btn-goal-png').addEventListener('click', () => exportGoalSolverScreenshot($('btn-goal-png')));
     $('btn-export-csv').addEventListener('click', exportCSV);
     $('btn-ledger-csv').addEventListener('click', exportCSV);
@@ -1472,6 +1502,59 @@
     window.addEventListener('scroll', () => { if (activeDot) hidePop(); }, true);
   }
 
+  /* ---- Move Caret to Far Right on Initial Input Focus ---- */
+  function bindInputCaretEnd() {
+    let justFocused = null;
+
+    function placeAtEnd(el) {
+      if (!el || document.activeElement !== el) return;
+      try {
+        if (el.type === 'number') {
+          const v = el.value;
+          el.value = '';
+          el.value = v;
+        } else if (typeof el.setSelectionRange === 'function') {
+          if (el.selectionStart !== el.selectionEnd) return;
+          const len = el.value.length;
+          el.setSelectionRange(len, len);
+        }
+      } catch (e) {
+        // ignore unsupported input types
+      }
+    }
+
+    document.addEventListener('focusin', e => {
+      const el = e.target;
+      if (!el || el.tagName !== 'INPUT') return;
+      if (el.type !== 'number' && el.type !== 'text') return;
+      justFocused = el;
+      setTimeout(() => placeAtEnd(el), 0);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => placeAtEnd(el));
+      }
+    });
+
+    document.addEventListener('mouseup', e => {
+      if (justFocused && e.target === justFocused) {
+        const el = justFocused;
+        justFocused = null;
+        setTimeout(() => placeAtEnd(el), 0);
+      }
+    });
+
+    document.addEventListener('touchend', e => {
+      if (justFocused && e.target === justFocused) {
+        const el = justFocused;
+        justFocused = null;
+        setTimeout(() => placeAtEnd(el), 20);
+      }
+    }, { passive: true });
+
+    document.addEventListener('focusout', e => {
+      if (justFocused && e.target === justFocused) justFocused = null;
+    });
+  }
+
   /* ---- Boot ---- */
   document.addEventListener('DOMContentLoaded', () => {
     populateDropdowns();
@@ -1479,6 +1562,8 @@
     syncDomFromState();
     bindEvents();
     bindHelpPopovers();
+    bindInputCaretEnd();
+    updateScreenshotBtnVisibility();
     recalculate({ skipSave: true });
   });
 })();
