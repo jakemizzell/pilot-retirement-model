@@ -645,13 +645,13 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Stacked Multi-Year Pay Scale Tables <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Edit any Aircraft name or hourly pay rate directly inline, or add future negotiated contract tables with '+ Add Contract Year' (jumping ahead automatically fills in the in-between years using your current Post-Contract COLA so you can view and tweak every year). A220, 737, and A320/A321 use blended averages across their sub-variant pay bands. Post-Contract COLA applies starting 3 years after the latest contract year.">?</span></h2>
+              <h2 class="panel-title">Stacked Multi-Year Pay Scale Tables <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Edit any Aircraft name or hourly pay rate directly inline, or add future negotiated contract tables with '+ Add Contract Year' (% raise is applied to your latest existing contract table, and any in-between years are filled in with your Post-Contract COLA so you can view and edit every year). A220, 737, and A320/A321 use blended averages across their sub-variant pay bands. Post-Contract COLA applies starting 3 years after the latest contract year.">?</span></h2>
               <p class="panel-subtitle" id="ps-meta">Active Contract Years: 2027 · Post-contract COLA applies starting in 2030</p>
             </div>
             <div class="ps-controls">
               <input type="number" id="in-new-ps-year" style="width:82px" value="2028" min="2023" max="2060" title="New contract effective year" />
               <div class="input-wrap has-suffix" style="width:86px">
-                <input type="number" id="in-new-ps-raise" value="2" step="0.25" min="-60" max="50" title="% raise over prior year's rate (defaults to your Post-Contract COLA)" />
+                <input type="number" id="in-new-ps-raise" value="2" step="0.25" min="-60" max="300" title="% raise over your latest contract table (defaults to your Post-Contract COLA)" />
                 <span class="input-suffix">%</span>
               </div>
               <button type="button" class="btn btn-primary btn-sm" id="btn-add-ps-year">+ Add Contract Year</button>

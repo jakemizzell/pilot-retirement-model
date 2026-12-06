@@ -2458,33 +2458,28 @@
       const existingSet = new Set(existingYrs);
 
       // Fill any in-between years (prevYr+1 .. newYr-1) with their projected base/COLA rates so every year is visible & editable
-      let lastRatesBySeat = new Map(baseRows.map(r => [r.seat, r.rates.slice()]));
       if (newYr > prevYr + 1) {
         for (let y = prevYr + 1; y < newYr; y++) {
-          if (existingSet.has(y)) {
-            const yrRows = state.payscales.filter(r => Number(r.year) === y);
-            lastRatesBySeat = new Map(yrRows.map(r => [r.seat, r.rates.slice()]));
-            continue;
-          }
+          if (existingSet.has(y)) continue;
           const gapColaYrs = Math.max(0, y - prevYr - 2);
           const gapMult = Math.pow(1 + colaRate, gapColaYrs);
-          const nextMap = new Map();
           for (const r of baseRows) {
-            const rates = r.rates.map(x => +(x * gapMult).toFixed(2));
-            state.payscales.push({ year: y, seat: r.seat, rates });
-            nextMap.set(r.seat, rates);
+            state.payscales.push({
+              year: y,
+              seat: r.seat,
+              rates: r.rates.map(x => +(x * gapMult).toFixed(2))
+            });
           }
-          lastRatesBySeat = nextMap;
         }
       }
 
+      // Apply raisePct directly to the prior contract table (prevYr), e.g., +70% over 2027
       const mult = 1 + raisePct / 100;
       for (const r of baseRows) {
-        const priorRates = lastRatesBySeat.get(r.seat) || r.rates;
         state.payscales.push({
           year: newYr,
           seat: r.seat,
-          rates: priorRates.map(x => +(x * mult).toFixed(2))
+          rates: r.rates.map(x => +(x * mult).toFixed(2))
         });
       }
       state.payscales.sort((a, b) => a.year - b.year);
