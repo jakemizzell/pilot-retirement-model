@@ -1130,6 +1130,10 @@ table.bucket-table td {
   color: var(--text-muted);
 }
 
+#ps-year-filter {
+  flex-wrap: wrap;
+}
+
 .ps-aircraft-cell {
   display: inline-flex;
   align-items: center;

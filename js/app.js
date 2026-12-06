@@ -1555,7 +1555,11 @@
     const visibleYearSet = new Set(visibleYears);
     const canDeleteYear = visibleYears.length > 1;
 
-    $('ps-meta').textContent = `Active Contract Years: ${visibleYears.join(', ')} · Post-contract COLA (${fmtPctLabel(m.meta.cola)}) begins 2 years after latest (${latest + 2})`;
+    const isContiguous = visibleYears.length > 5 && visibleYears.every((y, idx) => idx === 0 || y === visibleYears[idx - 1] + 1);
+    const yrsLabel = isContiguous
+      ? `${visibleYears[0]}–${visibleYears[visibleYears.length - 1]} (${visibleYears.length} yrs)`
+      : visibleYears.join(', ');
+    $('ps-meta').textContent = `Active Contract Years: ${yrsLabel} · Post-contract COLA (${fmtPctLabel(m.meta.cola)}) applies starting in ${latest + 3}`;
     $('in-new-ps-year').value = latest + 1;
 
     if (state.psYearFilter !== 'all' && !visibleYears.some(y => String(y) === state.psYearFilter)) {
@@ -2444,14 +2448,43 @@
         alert(`Year ${newYr} already exists in Pay Scale. Edit its rates directly or pick another year.`);
         return;
       }
-      const latestYr = window.PilotEngine.getLatestContractYear(state.payscales);
-      const baseRows = state.payscales.filter(r => Number(r.year) === latestYr);
+      const existingYrs = [...new Set(state.payscales.map(r => Number(r.year)))].sort((a, b) => a - b);
+      let prevYr = existingYrs[existingYrs.length - 1] || 2027;
+      for (let i = existingYrs.length - 1; i >= 0; i--) {
+        if (existingYrs[i] < newYr) { prevYr = existingYrs[i]; break; }
+      }
+      const baseRows = state.payscales.filter(r => Number(r.year) === prevYr);
+      const colaRate = Number(state.inputs.cola) || 0;
+      const existingSet = new Set(existingYrs);
+
+      // Fill any in-between years (prevYr+1 .. newYr-1) with their projected base/COLA rates so every year is visible & editable
+      let lastRatesBySeat = new Map(baseRows.map(r => [r.seat, r.rates.slice()]));
+      if (newYr > prevYr + 1) {
+        for (let y = prevYr + 1; y < newYr; y++) {
+          if (existingSet.has(y)) {
+            const yrRows = state.payscales.filter(r => Number(r.year) === y);
+            lastRatesBySeat = new Map(yrRows.map(r => [r.seat, r.rates.slice()]));
+            continue;
+          }
+          const gapColaYrs = Math.max(0, y - prevYr - 2);
+          const gapMult = Math.pow(1 + colaRate, gapColaYrs);
+          const nextMap = new Map();
+          for (const r of baseRows) {
+            const rates = r.rates.map(x => +(x * gapMult).toFixed(2));
+            state.payscales.push({ year: y, seat: r.seat, rates });
+            nextMap.set(r.seat, rates);
+          }
+          lastRatesBySeat = nextMap;
+        }
+      }
+
       const mult = 1 + raisePct / 100;
       for (const r of baseRows) {
+        const priorRates = lastRatesBySeat.get(r.seat) || r.rates;
         state.payscales.push({
           year: newYr,
           seat: r.seat,
-          rates: r.rates.map(x => +(x * mult).toFixed(2))
+          rates: priorRates.map(x => +(x * mult).toFixed(2))
         });
       }
       state.payscales.sort((a, b) => a.year - b.year);
