@@ -13,12 +13,14 @@
     { key: 'mbcbp',     label: 'MBCBP',              color: '#64748B' }
   ];
 
+  const HYSA_SERIES_ITEM = { key: 'hysa', label: 'HYSA / Cash', color: '#06B6D4' };
   const RE_SERIES_ITEM = { key: 'realEstate', label: 'Real Estate Equity', color: '#0D9488' };
 
   function getActiveSeries(model) {
-    return (model && model.meta && model.meta.hasRealEstate)
-      ? SERIES.concat([RE_SERIES_ITEM])
-      : SERIES;
+    const out = SERIES.slice();
+    if (model && model.meta && model.meta.hasHYSA) out.push(HYSA_SERIES_ITEM);
+    if (model && model.meta && model.meta.hasRealEstate) out.push(RE_SERIES_ITEM);
+    return out;
   }
 
   function fmtCompact(n) {
@@ -476,12 +478,22 @@
       }
       return `Future: ${fmtDollarDash(targetMs.mo)}/mo · ${fmtPctLabel(model.meta.swr)} SWR`;
     })();
+    const nwSubTxt = (() => {
+      if (!targetMs || targetMs.passed) return `Currently: ${fmtCompactCard(model.currently.nw)}`;
+      if (model.meta.hasHYSA || model.meta.hasRealEstate) {
+        const parts = [`Port: ${fmtCompactCard(targetMs.portfolioRealNW)}`];
+        if (model.meta.hasHYSA) parts.push(`HYSA: ${fmtCompactCard(targetMs.hysaReal || 0)}`);
+        if (model.meta.hasRealEstate) parts.push(`RE: ${fmtCompactCard(targetMs.reEquityReal || 0)}`);
+        return parts.join(' · ');
+      }
+      return `Future $: ${fmtCompactCard(targetMs.nw)}`;
+    })();
     const kpis = [
       {
         accent: pal.accent,
         label: `AGE ${heroAge} NET WORTH (TODAY'S $)`,
         val: (targetMs && !targetMs.passed) ? fmtCompactCard(targetMs.realNW) : 'Passed',
-        sub: (targetMs && !targetMs.passed) ? `Future $: ${fmtCompactCard(targetMs.nw)}` : `Currently: ${fmtCompactCard(model.currently.nw)}`
+        sub: nwSubTxt
       },
       {
         accent: '#10B981',
@@ -1734,7 +1746,32 @@
     );
 
     const colSpecs = {
-      balances: m.hasRealEstate ? [
+      balances: (m.hasHYSA && m.hasRealEstate) ? [
+        { label: 'AGE', hx: 50 },
+        { label: 'YEAR', hx: 92 },
+        { label: 'TOTAL NW', hx: 174, bold: true },
+        { label: "TODAY'S $", hx: 268 },
+        { label: 'TRAD 401(K)', hx: 368, ovKey: 'trad401k' },
+        { label: 'ROTH 401(K)', hx: 468, ovKey: 'roth401k' },
+        { label: 'IRA', hx: 564, ovKey: 'ira' },
+        { label: 'BROKERAGE', hx: 662, ovKey: 'brokerage' },
+        { label: 'MBCBP', hx: 760, ovKey: 'mbcbp' },
+        { label: 'HYSA', hx: 856, ovKey: 'hysa' },
+        { label: 'REAL EST.', hx: 966 },
+        { label: 'CUM. SAVED', hx: 1110 }
+      ] : (m.hasHYSA ? [
+        { label: 'AGE', hx: 54 },
+        { label: 'YEAR', hx: 100 },
+        { label: 'TOTAL NW', hx: 192, bold: true },
+        { label: "TODAY'S $", hx: 298 },
+        { label: 'TRAD 401(K)', hx: 410, ovKey: 'trad401k' },
+        { label: 'ROTH 401(K)', hx: 522, ovKey: 'roth401k' },
+        { label: 'IRA', hx: 630, ovKey: 'ira' },
+        { label: 'BROKERAGE', hx: 738, ovKey: 'brokerage' },
+        { label: 'MBCBP', hx: 848, ovKey: 'mbcbp' },
+        { label: 'HYSA / CASH', hx: 970, ovKey: 'hysa' },
+        { label: 'CUM. SAVED', hx: 1110 }
+      ] : (m.hasRealEstate ? [
         { label: 'AGE', hx: 54 },
         { label: 'YEAR', hx: 100 },
         { label: 'TOTAL NW', hx: 192, bold: true },
@@ -1757,7 +1794,7 @@
         { label: 'BROKERAGE', hx: 834, ovKey: 'brokerage' },
         { label: 'MBCBP', hx: 960, ovKey: 'mbcbp' },
         { label: 'CUM. SAVED', hx: 1110 }
-      ],
+      ])),
       contributions: m.spouse401kEnabled ? [
         { label: 'AGE', hx: 56 },
         { label: 'YEAR', hx: 102 },
@@ -1879,19 +1916,15 @@
         const yrKey = String(r.year);
         let vals;
         if (mode === 'balances') {
-          vals = m.hasRealEstate ? [
+          vals = [
             String(r.age), String(r.year),
             fmtDollarDash(r.bal.totalNW), fmtDollarDash(r.bal.realNW),
             fmtDollarDash(r.bal.trad401k), fmtDollarDash(r.bal.roth401k),
             fmtDollarDash(r.bal.ira), fmtDollarDash(r.bal.brokerage),
-            fmtDollarDash(r.bal.mbcbp), fmtDollarDash(r.bal.realEstate || 0),
+            fmtDollarDash(r.bal.mbcbp),
+            ...(m.hasHYSA ? [fmtDollarDash(r.bal.hysa || 0)] : []),
+            ...(m.hasRealEstate ? [fmtDollarDash(r.bal.realEstate || 0)] : []),
             fmtDollarDash(r.bal.cumSaved)
-          ] : [
-            String(r.age), String(r.year),
-            fmtDollarDash(r.bal.totalNW), fmtDollarDash(r.bal.realNW),
-            fmtDollarDash(r.bal.trad401k), fmtDollarDash(r.bal.roth401k),
-            fmtDollarDash(r.bal.ira), fmtDollarDash(r.bal.brokerage),
-            fmtDollarDash(r.bal.mbcbp), fmtDollarDash(r.bal.cumSaved)
           ];
         } else if (mode === 'contributions') {
           vals = m.spouse401kEnabled ? [

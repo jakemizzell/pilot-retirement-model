@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.2" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2a" />
 </head>
 <body>
   <header class="topbar">
@@ -142,6 +142,13 @@
               <input type="text" inputmode="numeric" autocomplete="off" id="in-balMBCBP" data-min="0" data-step="1000" />
             </div>
           </div>
+          <div class="field">
+            <label for="in-balHYSA">HYSA / Cash <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="High-Yield Savings Account or money market emergency fund balance. Tracks in Net Worth and compounds at your fixed HYSA Return Rate, but is excluded from Monthly Spend (SWR) and Goal Solver.">?</span></label>
+            <div class="input-wrap has-prefix">
+              <span class="input-prefix">$</span>
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-balHYSA" data-min="0" data-step="1000" />
+            </div>
+          </div>
         </div>
       </details>
 
@@ -181,6 +188,16 @@
               </div>
             </div>
             <input type="range" id="sl-mbcbpReturn" min="1" max="12" step="0.25" />
+          </div>
+          <div class="field">
+            <div class="slider-header">
+              <label for="in-hysaReturn">HYSA Return Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected annual APY for your High-Yield Savings Account or money market emergency fund. Compounds at this fixed rate (unaffected by ± return sensitivity cones or market crashes) and is excluded from Monthly Spend (SWR).">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="in-hysaReturn" class="slider-num" min="0" max="10" step="0.1" />
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+            <input type="range" id="sl-hysaReturn" min="0" max="7" step="0.1" />
           </div>
           <div class="field">
             <div class="slider-header">
@@ -1126,9 +1143,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.2"></script>
-  <script src="js/engine.js?v=27.2"></script>
-  <script src="js/charts.js?v=27.2"></script>
-  <script src="js/app.js?v=27.2"></script>
+  <script src="js/data.js?v=27.2a"></script>
+  <script src="js/engine.js?v=27.2a"></script>
+  <script src="js/charts.js?v=27.2a"></script>
+  <script src="js/app.js?v=27.2a"></script>
 </body>
 </html>

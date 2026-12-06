@@ -618,11 +618,13 @@
     balTrad401k: 0,
     balBrokerage: 0,
     balMBCBP: 0,
+    balHYSA: 0,
 
     // 3. Investment Assumptions
     inflationRate: 0.03,
     investmentReturn: 0.09,
     mbcbpReturn: 0.065,
+    hysaReturn: 0.038,
     withdrawalRate: 0.04,
     sensitivityBand: 0.015,       // 0.01 | 0.015 | 0.02
 

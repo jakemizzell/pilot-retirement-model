@@ -85,7 +85,8 @@
       Number(i.balRoth401k || 0) === 0 &&
       Number(i.balTrad401k || 0) === 0 &&
       Number(i.balBrokerage || 0) === 0 &&
-      Number(i.balMBCBP || 0) === 0
+      Number(i.balMBCBP || 0) === 0 &&
+      Number(i.balHYSA || 0) === 0
     );
   }
 
@@ -478,6 +479,7 @@
     ['in-inflationRate', 'inflationRate', 'sl-inflationRate'],
     ['in-investmentReturn', 'investmentReturn', 'sl-investmentReturn'],
     ['in-mbcbpReturn', 'mbcbpReturn', 'sl-mbcbpReturn'],
+    ['in-hysaReturn', 'hysaReturn', 'sl-hysaReturn'],
     ['in-withdrawalRate', 'withdrawalRate', 'sl-withdrawalRate'],
     ['in-cola', 'cola'],
     ['in-pct764', 'pct764', 'sl-pct764'],
@@ -495,6 +497,7 @@
     ['in-balTrad401k', 'balTrad401k'],
     ['in-balBrokerage', 'balBrokerage'],
     ['in-balMBCBP', 'balMBCBP'],
+    ['in-balHYSA', 'balHYSA'],
     ['in-hoursPerMonth', 'hoursPerMonth', 'sl-hoursPerMonth'],
     ['in-coRothCap', 'coRothCap'],
     ['in-brokerageFixedAmount', 'brokerageFixedAmount'],
@@ -506,13 +509,13 @@
   ];
 
   const CURRENCY_INPUT_IDS = new Set([
-    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP',
+    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balHYSA',
     'in-coRothCap', 'in-brokerageFixedAmount', 'in-spouseFixedAmount',
     'in-goalMonthly'
   ]);
 
   const EMPTY_ZERO_CURRENCY_IDS = new Set([
-    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP',
+    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balHYSA',
     'in-coRothCap', 'in-brokerageFixedAmount', 'in-spouseFixedAmount'
   ]);
 
@@ -1353,7 +1356,7 @@
   function renderSidebarSummaries(m) {
     const inp = state.inputs;
     $('meta-age-summary').textContent = `Age ${m.meta.startAge}`;
-    const balTot = m.currently.portfolioNW !== undefined ? m.currently.portfolioNW : m.currently.nw;
+    const balTot = (m.currently.portfolioNW !== undefined ? m.currently.portfolioNW : m.currently.nw) + (m.currently.hysa || 0);
     $('meta-bal-total').textContent = fmtCompact(balTot);
     const reMetaEl = $('meta-re-summary');
     if (reMetaEl) {
@@ -1450,9 +1453,14 @@
 
     if (targetMs && !targetMs.passed) {
       $('kpi-nw-val').textContent = fmtCompact(targetMs.realNW);
-      $('kpi-nw-sub').textContent = m.meta.hasRealEstate
-        ? `Portfolio: ${fmtCompact(targetMs.portfolioRealNW)} · RE Equity: ${fmtCompact(targetMs.reEquityReal)}`
-        : `Future $: ${fmtCompact(targetMs.nw)} (${fmtDollar(targetMs.nw)})`;
+      if (m.meta.hasHYSA || m.meta.hasRealEstate) {
+        const nwParts = [`Portfolio: ${fmtCompact(targetMs.portfolioRealNW)}`];
+        if (m.meta.hasHYSA) nwParts.push(`HYSA: ${fmtCompact(targetMs.hysaReal || 0)}`);
+        if (m.meta.hasRealEstate) nwParts.push(`RE Eq: ${fmtCompact(targetMs.reEquityReal || 0)}`);
+        $('kpi-nw-sub').textContent = nwParts.join(' · ');
+      } else {
+        $('kpi-nw-sub').textContent = `Future $: ${fmtCompact(targetMs.nw)} (${fmtDollar(targetMs.nw)})`;
+      }
       $('kpi-spend-val').textContent = fmtDollar(targetMs.realMo) + '/mo';
       const hasRentalAtMs = m.meta.hasInvestmentProperty && Math.abs(targetMs.reRealMo || 0) >= 0.5;
       const hasPenAtMs = m.meta.hasPensions && (targetMs.pensionRealMo || 0) >= 0.5;
@@ -1742,9 +1750,9 @@
       $('goal-req-sub').textContent = `${fmtDollar(targetMo * 12)}/yr at ${fmtPctLabel(res.swr)} SWR`;
     }
 
-    // Transparent Section 6 (Other Assets & Income) flow breakdown in Goal Solver
+    // Transparent Other Assets & Income / HYSA flow breakdown in Goal Solver
     const otherBannerEl = $('goal-other-banner');
-    const hasAnyOther = !!(res.meta.hasPensions || res.meta.hasRealEstate);
+    const hasAnyOther = !!(res.meta.hasPensions || res.meta.hasRealEstate || res.meta.hasHYSA);
     if (otherBannerEl) {
       if (!hasAnyOther || !res.currentAtTarget) {
         otherBannerEl.style.display = 'none';
@@ -1781,15 +1789,23 @@
           const impactTxt = res.targetReRealMo >= 0 ? `−${fmtCompact(nwSaved)} Nest Egg` : `+${fmtCompact(Math.abs(nwSaved))} Nest Egg`;
           items.push(`<div class="goal-other-row"><span><strong>Rental Cash Flow (at Age ${targetAge}):</strong> ${signTxt}${fmtDollar(Math.abs(res.targetReRealMo))}/mo Today's $${reReinvTxt}</span><span class="goal-other-impact${res.targetReRealMo < 0 ? ' is-neutral' : ''} tnum">${impactTxt}</span></div>`);
         }
+        if (res.meta.hasHYSA) {
+          const hysaRealVal = Math.max(0, res.currentAtTarget.hysaReal || 0);
+          const hysaTxt = hysaRealVal >= 1 ? fmtCompact(hysaRealVal) : '';
+          items.push(`<div class="goal-other-row"><span><strong>HYSA / Cash${hysaTxt ? ` (${hysaTxt} at Age ${targetAge})` : ''}:</strong> Emergency fund tracked in Net Worth only (fixed ${fmtPctLabel(res.meta.hysaReturn)}, excluded from SWR)</span><span class="goal-other-impact is-neutral">Excluded from SWR</span></div>`);
+        }
         if (res.meta.hasRealEstate) {
-          const reEqReal = Math.max(0, (res.currentAtTarget.realNW || 0) - (res.currentAtTarget.portfolioRealNW || 0));
+          const reEqReal = Math.max(0, res.currentAtTarget.reEquityReal || 0);
           const eqTxt = reEqReal >= 1 ? fmtCompact(reEqReal) : '';
           items.push(`<div class="goal-other-row"><span><strong>Real Estate Equity${eqTxt ? ` (${eqTxt} at Age ${targetAge})` : ''}:</strong> Tracked in Net Worth only (illiquid equity excluded from SWR)</span><span class="goal-other-impact is-neutral">Excluded from SWR</span></div>`);
         }
 
         if (items.length) {
           otherBannerEl.style.display = '';
-          otherBannerEl.innerHTML = `<div class="goal-other-title">Section 6 · Other Assets &amp; Income Flow (Age ${targetAge})</div><div class="goal-other-items">${items.join('')}</div>`;
+          const bannerTitle = (res.meta.hasPensions || res.meta.hasRealEstate)
+            ? `Other Assets &amp; Income Flow (Age ${targetAge})`
+            : `Emergency Fund / HYSA Note (Age ${targetAge})`;
+          otherBannerEl.innerHTML = `<div class="goal-other-title">${bannerTitle}</div><div class="goal-other-items">${items.join('')}</div>`;
         } else {
           otherBannerEl.style.display = 'none';
           otherBannerEl.innerHTML = '';
@@ -1922,7 +1938,8 @@
     roth401k: 'balRoth401k',
     ira: 'balIRA',
     brokerage: 'balBrokerage',
-    mbcbp: 'balMBCBP'
+    mbcbp: 'balMBCBP',
+    hysa: 'balHYSA'
   };
 
   function countNestedOverrides(map) {
@@ -2132,6 +2149,7 @@
     }
 
     if (mode === 'balances') {
+      const showHYSA = !!m.meta.hasHYSA;
       const showRE = !!m.meta.hasRealEstate;
       const maxCol = key => displayRows.reduce((mx, r) => Math.max(mx, Number(r.bal[key]) || 0), 0);
       const clsMap = {
@@ -2139,11 +2157,12 @@
         roth401k: colSizeClass(maxCol('roth401k'), false),
         ira: colSizeClass(maxCol('ira'), false),
         brokerage: colSizeClass(maxCol('brokerage'), false),
-        mbcbp: colSizeClass(maxCol('mbcbp'), false)
+        mbcbp: colSizeClass(maxCol('mbcbp'), false),
+        hysa: colSizeClass(maxCol('hysa'), false)
       };
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>Total<br>Net Worth</th><th>Today's $</th>
-        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th>${showRE ? '<th>Real Estate<br>Equity</th>' : ''}<th>Cum.<br>Saved</th>
+        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th>${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}${showRE ? '<th>Real Estate<br>Equity</th>' : ''}<th>Cum.<br>Saved</th>
       </tr>`;
       const ovMap = state.inputs.balanceOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
@@ -2160,6 +2179,7 @@
           ${renderEditableCell('bal', r.year, r.idx, 'ira', r.bal.ira, ovMap, clsMap.ira)}
           ${renderEditableCell('bal', r.year, r.idx, 'brokerage', r.bal.brokerage, ovMap, clsMap.brokerage)}
           ${renderEditableCell('bal', r.year, r.idx, 'mbcbp', r.bal.mbcbp, ovMap, clsMap.mbcbp)}
+          ${showHYSA ? renderEditableCell('bal', r.year, r.idx, 'hysa', r.bal.hysa || 0, ovMap, clsMap.hysa) : ''}
           ${showRE ? `<td title="${escapeHtmlAttr(reTip)}">${fmtDollar(r.bal.realEstate || 0)}</td>` : ''}
           <td>${fmtDollar(r.bal.cumSaved)}</td>
         </tr>`;
@@ -2836,6 +2856,7 @@
     if (!lastModel) return;
     const bandTag = fmtPctLabel(lastModel.meta.sensBand).replace('%', 'Pct');
     const includeSpouse = !!lastModel.meta.spouse401kEnabled;
+    const includeHYSA = !!lastModel.meta.hasHYSA;
     const includeRE = !!lastModel.meta.hasRealEstate;
     const includePen = !!lastModel.meta.hasPensions;
     const headers = [
@@ -2844,6 +2865,7 @@
       ...(includeSpouse ? ['Spouse401k_Contrib'] : []),
       'TotalSaved',
       'TotalNW', 'TotalNW_Todays$', 'Trad401k_Bal', 'Roth401k_Bal', 'IRA_Bal', 'Brokerage_Bal', 'MBCBP_Bal',
+      ...(includeHYSA ? ['HYSA_Bal'] : []),
       ...(includeRE ? ['RealEstate_Equity', 'RealEstate_Value', 'RealEstate_Debt', 'Rental_CashFlow_Annual'] : []),
       ...(includePen ? ['Pension_Annual'] : []),
       `NW_Minus${bandTag}`, `NW_Plus${bandTag}`
@@ -2860,6 +2882,7 @@
         r.contrib.total.toFixed(2),
         r.bal.totalNW.toFixed(2), r.bal.realNW.toFixed(2), r.bal.trad401k.toFixed(2), r.bal.roth401k.toFixed(2),
         r.bal.ira.toFixed(2), r.bal.brokerage.toFixed(2), r.bal.mbcbp.toFixed(2),
+        ...(includeHYSA ? [(r.bal.hysa || 0).toFixed(2)] : []),
         ...(includeRE ? [
           (r.re ? r.re.equity : 0).toFixed(2),
           (r.re ? r.re.value : 0).toFixed(2),

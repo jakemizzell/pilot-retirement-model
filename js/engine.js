@@ -560,6 +560,10 @@
     const mbcbpRet = Number(inputs.mbcbpReturn) || 0;
     const mbcbpRetLow = Math.max(-0.99, mbcbpRet - sensBand);
     const mbcbpRetHigh = Math.max(-0.99, mbcbpRet + sensBand);
+    const rawHysaRet = inputs.hysaReturn !== undefined && inputs.hysaReturn !== null && inputs.hysaReturn !== ''
+      ? Number(inputs.hysaReturn)
+      : 0.038;
+    const hysaRet = Number.isFinite(rawHysaRet) ? Math.max(-0.5, rawHysaRet) : 0.038;
     const swr = Math.max(0, Number(inputs.withdrawalRate) || 0);
 
     const hours = Math.max(0, Number(inputs.hoursPerMonth) || 0);
@@ -659,6 +663,11 @@
     let trad401k = Math.max(0, Number(inputs.balTrad401k) || 0);
     let brokerage = Math.max(0, Number(inputs.balBrokerage) || 0);
     let mbcbp = Math.max(0, Number(inputs.balMBCBP) || 0);
+    let hysa = Math.max(0, Number(inputs.balHYSA) || 0);
+    const hasHysaOverride = Object.keys(balanceOverrides).some(yr =>
+      balanceOverrides[yr] && balanceOverrides[yr].hysa !== undefined && balanceOverrides[yr].hysa !== ''
+    );
+    const hasHYSA = hysa > 0 || hasHysaOverride;
 
     let investedLow = ira + roth401k + trad401k + brokerage;
     let investedHigh = ira + roth401k + trad401k + brokerage;
@@ -759,6 +768,7 @@
         ira = applyBalanceOverride(ira, balOv.ira);
         brokerage = applyBalanceOverride(brokerage, balOv.brokerage);
         mbcbp = applyBalanceOverride(mbcbp, balOv.mbcbp);
+        hysa = applyBalanceOverride(hysa, balOv.hysa);
         const newInvested = ira + roth401k + trad401k + brokerage;
         const investedDelta = newInvested - oldInvested;
         if (investedDelta !== 0) {
@@ -778,9 +788,9 @@
       const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
       const portfolioNWLow = investedLow + mbcbpLow;
       const portfolioNWHigh = investedHigh + mbcbpHigh;
-      const totalNW = portfolioNW + reSnap.equity;
-      const totalNWLow = portfolioNWLow + reSnap.equity;
-      const totalNWHigh = portfolioNWHigh + reSnap.equity;
+      const totalNW = portfolioNW + hysa + reSnap.equity;
+      const totalNWLow = portfolioNWLow + hysa + reSnap.equity;
+      const totalNWHigh = portfolioNWHigh + hysa + reSnap.equity;
 
       const discPow = i === 0 ? 0 : (year - startYear) - (currentMonth - 1) / 12;
       const discFactor = Math.pow(1 + infl, discPow);
@@ -791,6 +801,7 @@
       const portfolioRealNW = i === 0 ? portfolioNW : portfolioNW / discFactor;
       const portfolioRealNWLow = i === 0 ? portfolioNWLow : portfolioNWLow / discFactor;
       const portfolioRealNWHigh = i === 0 ? portfolioNWHigh : portfolioNWHigh / discFactor;
+      const hysaReal = i === 0 ? hysa : hysa / discFactor;
       const reEquityReal = i === 0 ? reSnap.equity : reSnap.equity / discFactor;
       const reCashFlowMo = reSnap.monthlyCashFlow;
       const reCashFlowMoReal = i === 0 ? reCashFlowMo : reCashFlowMo / discFactor;
@@ -1047,6 +1058,8 @@
           portfolioRealNWLow,
           portfolioNWHigh,
           portfolioRealNWHigh,
+          hysa,
+          hysaReal,
           realEstate: reSnap.equity,
           realEstateReal: reEquityReal,
           ira,
@@ -1075,6 +1088,7 @@
       const gMbc = Math.pow(1 + mbcbpRet, prorate);
       const gMbcLow = Math.pow(1 + mbcbpRetLow, prorate);
       const gMbcHigh = Math.pow(1 + mbcbpRetHigh, prorate);
+      const gHysa = Math.pow(1 + hysaRet, prorate);
 
       ira = ira * gInv + cIRA;
       const spToRoth = spType === 'Roth' ? cSpouse401k : 0;
@@ -1095,6 +1109,7 @@
       mbcbp = mbcbp * gMbc + cMBCBP;
       mbcbpLow = mbcbpLow * gMbcLow + cMBCBP;
       mbcbpHigh = mbcbpHigh * gMbcHigh + cMBCBP;
+      hysa = hysa * gHysa;
 
       const nonMbcContrib = cTotalSaved - cMBCBP;
       investedLow = investedLow * gLow + nonMbcContrib;
@@ -1120,12 +1135,14 @@
       const nw = interpolateField(targetAge, nwGetter);
       const realNW = interpolateField(targetAge, realGetter);
       if (nw === null || realNW === null) {
-        return { age: targetAge, passed: true, nw: null, awd: null, mo: null, realMo: null, realNW: null, portfolioNW: null, portfolioRealNW: null, reEquity: null, reEquityReal: null, reMo: null, reRealMo: null, pensionMo: null, pensionRealMo: null };
+        return { age: targetAge, passed: true, nw: null, awd: null, mo: null, realMo: null, realNW: null, portfolioNW: null, portfolioRealNW: null, hysa: null, hysaReal: null, reEquity: null, reEquityReal: null, reMo: null, reRealMo: null, pensionMo: null, pensionRealMo: null };
       }
       const portfolioNW = portGetter ? interpolateField(targetAge, portGetter) : nw;
       const portfolioRealNW = portRealGetter ? interpolateField(targetAge, portRealGetter) : realNW;
-      const reEquity = nw - portfolioNW;
-      const reEquityReal = realNW - portfolioRealNW;
+      const hysaVal = hasHYSA ? interpolateField(targetAge, r => r.bal.hysa) : 0;
+      const hysaRealVal = hasHYSA ? interpolateField(targetAge, r => r.bal.hysaReal) : 0;
+      const reEquity = hasRealEstate ? interpolateField(targetAge, r => r.bal.realEstate) : 0;
+      const reEquityReal = hasRealEstate ? interpolateField(targetAge, r => r.bal.realEstateReal) : 0;
       const reMo = hasInvestmentProperty ? interpolateField(targetAge, r => r.re.cashFlowMo) : 0;
       const reRealMo = hasInvestmentProperty ? interpolateField(targetAge, r => r.re.cashFlowMoReal) : 0;
       let pensionMo = 0;
@@ -1146,11 +1163,12 @@
       const mo = (portfolioNW * swr) / 12 + reMo + pensionMo;
       const realMo = (portfolioRealNW / 12) * swr + reRealMo + pensionRealMo;
       const awd = mo * 12;
-      return { age: targetAge, passed: false, nw, awd, mo, realMo, realNW, portfolioNW, portfolioRealNW, reEquity, reEquityReal, reMo, reRealMo, pensionMo, pensionRealMo };
+      return { age: targetAge, passed: false, nw, awd, mo, realMo, realNW, portfolioNW, portfolioRealNW, hysa: hysaVal, hysaReal: hysaRealVal, reEquity, reEquityReal, reMo, reRealMo, pensionMo, pensionRealMo };
     }
 
     const currentTotal = rows[0].bal.totalNW;
     const currentPort = rows[0].bal.portfolioNW;
+    const currentHysa = rows[0].bal.hysa;
     const currentReEq = rows[0].bal.realEstate;
     const currentReMo = hasInvestmentProperty ? rows[0].re.cashFlowMo : 0;
     const currentPenMo = hasPensions ? rows[0].pension.mo : 0;
@@ -1158,6 +1176,8 @@
       label: 'Currently',
       nw: currentTotal,
       portfolioNW: currentPort,
+      hysa: currentHysa,
+      hysaReal: currentHysa,
       reEquity: currentReEq,
       reMo: currentReMo,
       reRealMo: currentReMo,
@@ -1190,6 +1210,16 @@
       { key: 'brokerage', name: 'Brokerage',          tax: 'Capital Gains',      color: '#8B5CF6', getter: r => r.bal.brokerage },
       { key: 'mbcbp',     name: 'MBCBP',              tax: 'Ordinary Income',    color: '#64748B', getter: r => r.bal.mbcbp }
     ];
+    if (hasHYSA) {
+      bucketDefs.push({
+        key: 'hysa',
+        name: 'HYSA / Cash',
+        tax: 'Cash (No SWR)',
+        color: '#06B6D4',
+        getter: r => r.bal.hysa,
+        isHYSA: true
+      });
+    }
     if (hasRealEstate) {
       bucketDefs.push({
         key: 'realEstate',
@@ -1210,7 +1240,7 @@
         const bal = interpolateField(age, def.getter);
         const pct = ms.nw > 0 ? bal / ms.nw : 0;
         const real = ms.nw > 0 ? bal * (ms.realNW / ms.nw) : 0;
-        const realMo = def.isRealEstate ? (ms.reRealMo || 0) : (real / 12) * swr;
+        const realMo = def.isHYSA ? 0 : (def.isRealEstate ? (ms.reRealMo || 0) : (real / 12) * swr);
         return Object.assign({}, def, { bal, pct, real, realMo });
       });
     }
@@ -1271,6 +1301,8 @@
         mbcbpReturnBase: mbcbpRet,
         mbcbpReturnLow: mbcbpRetLow,
         mbcbpReturnHigh: mbcbpRetHigh,
+        hysaReturn: hysaRet,
+        hasHYSA,
         infl,
         cola,
         colaCycle,
@@ -1343,6 +1375,10 @@
       + frac * ((r1.bal[portKey] !== undefined ? r1.bal[portKey] : r1.bal[nwKey]) - (r0.bal[portKey] !== undefined ? r0.bal[portKey] : r0.bal[nwKey]));
     const portfolioRealNW = (r0.bal[portRealKey] !== undefined ? r0.bal[portRealKey] : r0.bal[realKey])
       + frac * ((r1.bal[portRealKey] !== undefined ? r1.bal[portRealKey] : r1.bal[realKey]) - (r0.bal[portRealKey] !== undefined ? r0.bal[portRealKey] : r0.bal[realKey]));
+    const hysa = (r0.bal.hysa || 0) + frac * ((r1.bal.hysa || 0) - (r0.bal.hysa || 0));
+    const hysaReal = (r0.bal.hysaReal || 0) + frac * ((r1.bal.hysaReal || 0) - (r0.bal.hysaReal || 0));
+    const reEquity = (r0.bal.realEstate || 0) + frac * ((r1.bal.realEstate || 0) - (r0.bal.realEstate || 0));
+    const reEquityReal = (r0.bal.realEstateReal || 0) + frac * ((r1.bal.realEstateReal || 0) - (r0.bal.realEstateReal || 0));
     const reMo = (r0.re ? r0.re.cashFlowMo : 0) + frac * ((r1.re ? r1.re.cashFlowMo : 0) - (r0.re ? r0.re.cashFlowMo : 0));
     const reRealMo = (r0.re ? r0.re.cashFlowMoReal : 0) + frac * ((r1.re ? r1.re.cashFlowMoReal : 0) - (r0.re ? r0.re.cashFlowMoReal : 0));
 
@@ -1376,6 +1412,7 @@
     const effectiveRealMo = realMo + pensionBridgeCreditMo;
     return {
       nw, realNW, portfolioNW, portfolioRealNW,
+      hysa, hysaReal, reEquity, reEquityReal,
       reMo, reRealMo,
       pensionMo, pensionRealMo,
       pensionBridgeCreditMo, pensionBridgeReserveReal, pensionDeferredAppliedMo, pensionEarliestDeferredYear, pensionEarliestDeferredAge,
@@ -1628,6 +1665,10 @@
     const baseInfl = Math.max(-0.5, Number(inputs.inflationRate) || 0);
     const baseInvRet = Number(inputs.investmentReturn) || 0;
     const baseMbcRet = Number(inputs.mbcbpReturn) || 0;
+    const rawStressHysaRet = inputs.hysaReturn !== undefined && inputs.hysaReturn !== null && inputs.hysaReturn !== ''
+      ? Number(inputs.hysaReturn)
+      : 0.038;
+    const baseHysaRet = Number.isFinite(rawStressHysaRet) ? Math.max(-0.5, rawStressHysaRet) : 0.038;
     const swr = Math.max(0, Number(inputs.withdrawalRate) || 0);
 
     const hours = Math.max(0, Number(inputs.hoursPerMonth) || 0);
@@ -1778,6 +1819,7 @@
     let trad401k = Math.max(0, Number(inputs.balTrad401k) || 0);
     let brokerage = Math.max(0, Number(inputs.balBrokerage) || 0);
     let mbcbp = Math.max(0, Number(inputs.balMBCBP) || 0);
+    let hysa = Math.max(0, Number(inputs.balHYSA) || 0);
 
     // Cumulative inflation factors (matches linear model identically when annual infl === baseInfl)
     let cumRealDisc = 1.0;        // cumulative real NW discount factor from currentMonth of Year 0
@@ -1789,7 +1831,7 @@
     let pausedColaYears = 0;
     let worstYearRet = Infinity;
     let worstYearHist = null;
-    let peakRealNW = ira + roth401k + trad401k + brokerage + mbcbp;
+    let peakRealNW = ira + roth401k + trad401k + brokerage + mbcbp + hysa;
     let maxRealDrawdown = 0;
     let histYearsApplied = 0;
 
@@ -1974,6 +2016,7 @@
         ira = applyBalanceOverride(ira, balOv.ira);
         brokerage = applyBalanceOverride(brokerage, balOv.brokerage);
         mbcbp = applyBalanceOverride(mbcbp, balOv.mbcbp);
+        hysa = applyBalanceOverride(hysa, balOv.hysa);
       }
 
       const reSnap = hasRealEstate ? snapshotRealEstate(reState) : ZERO_RE_SNAP;
@@ -1982,7 +2025,7 @@
       const penSnap = hasPensions ? evalPensionsAtYear(pensionList, year, rowDiscFactor, i === 0 ? (13 - currentMonth) : 12) : ZERO_PENSION_ROW;
 
       const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
-      const totalNW = portfolioNW + reSnap.equity;
+      const totalNW = portfolioNW + hysa + reSnap.equity;
       const realNW = i === 0 ? totalNW : totalNW / cumRealDisc;
       const portfolioRealNW = i === 0 ? portfolioNW : portfolioNW / cumRealDisc;
       const reCashFlowMo = reSnap.monthlyCashFlow;
@@ -2220,6 +2263,7 @@
           realNW,
           portfolioNW,
           portfolioRealNW,
+          hysa,
           realEstate: reSnap.equity,
           ira,
           roth401k,
@@ -2235,6 +2279,7 @@
       // 5. Advance balances & cumulative inflation factors
       const gInv = Math.pow(Math.max(0.01, 1 + yearInvRet), prorate);
       const gMbc = Math.pow(Math.max(0.01, 1 + yearMbcRet), prorate);
+      const gHysa = Math.pow(Math.max(0.01, 1 + baseHysaRet), prorate);
 
       ira = Math.max(0, ira * gInv + cIRA);
       const spToRoth = spType === 'Roth' ? cSpouse401k : 0;
@@ -2251,6 +2296,7 @@
       }
       brokerage = Math.max(0, brokerage * gInv + cBrokerage);
       mbcbp = Math.max(0, mbcbp * gMbc + cMBCBP);
+      hysa = Math.max(0, hysa * gHysa);
       cumSaved += cTotalSaved;
 
       const inflStep = Math.max(0.5, 1 + yearInfl);
