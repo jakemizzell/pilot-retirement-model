@@ -889,8 +889,16 @@
       $('kpi-spend-sub').textContent = `Based on current balances`;
     }
 
-    $('kpi-earn-val').textContent = fmtCompact(m.meta.lifetimeEarnings65);
-    $('kpi-earn-sub').textContent = `Today's $: ${fmtCompact(m.meta.lifetimeEarnings65Real)}`;
+    const earnTarget = (m.meta.lifetimeEarningsByAge && m.meta.lifetimeEarningsByAge[state.heroAge])
+      || { nom: m.meta.lifetimeEarnings65, real: m.meta.lifetimeEarnings65Real };
+    $('kpi-earn-label').textContent = `Career Earnings (To Age ${state.heroAge})`;
+    if (targetMs && !targetMs.passed) {
+      $('kpi-earn-val').textContent = fmtCompact(earnTarget.nom);
+      $('kpi-earn-sub').textContent = `Today's $: ${fmtCompact(earnTarget.real)}`;
+    } else {
+      $('kpi-earn-val').textContent = '—';
+      $('kpi-earn-sub').textContent = `Age ${state.heroAge} already passed`;
+    }
 
     // Tax-Free Share at KPI Focus age (Roth 401k + IRA if Roth)
     const activeBuckets = (m.taxBucketsByAge && m.taxBucketsByAge[state.heroAge]) || m.age65TaxBuckets;

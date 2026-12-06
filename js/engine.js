@@ -686,20 +686,32 @@
     };
     const age65TaxBuckets = taxBucketsByAge[65];
 
-    // Lifetime career earnings through Age 65 (inclusive of prior working years up to 65)
-    let lifetimeEarnings65 = 0;
-    let lifetimeEarnings65Real = 0;
-    for (const r of rows) {
-      if (r.age < 65) {
-        lifetimeEarnings65 += r.annualPay;
-        lifetimeEarnings65Real += r.annualPayReal;
-      } else if (r.age === 65) {
-        const frac = (birthMonth - 1) / 12;
-        lifetimeEarnings65 += r.annualPay * frac;
-        lifetimeEarnings65Real += r.annualPayReal * frac;
-        break;
+    // Lifetime career earnings through each KPI Focus age (60 / 65 / 67)
+    function computeEarningsToAge(targetAge) {
+      let nom = 0;
+      let real = 0;
+      for (const r of rows) {
+        if (r.age < targetAge) {
+          nom += r.annualPay;
+          real += r.annualPayReal;
+        } else if (r.age === targetAge) {
+          const frac = r.age === startAge
+            ? Math.max(0, birthMonth - currentMonth) / (13 - currentMonth)
+            : (birthMonth - 1) / 12;
+          nom += r.annualPay * frac;
+          real += r.annualPayReal * frac;
+          break;
+        }
       }
+      return { nom, real };
     }
+    const lifetimeEarningsByAge = {
+      60: computeEarningsToAge(60),
+      65: computeEarningsToAge(65),
+      67: computeEarningsToAge(67)
+    };
+    const lifetimeEarnings65 = lifetimeEarningsByAge[65].nom;
+    const lifetimeEarnings65Real = lifetimeEarningsByAge[65].real;
 
     return {
       meta: {
@@ -736,7 +748,8 @@
         spouseRetireMonth: spRetireMonth,
         spouseYr1MaxCap: rows.length ? rows[0].contrib.spouseMaxCap : 0,
         lifetimeEarnings65,
-        lifetimeEarnings65Real
+        lifetimeEarnings65Real,
+        lifetimeEarningsByAge
       },
       currently,
       milestones,

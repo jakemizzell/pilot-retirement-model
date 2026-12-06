@@ -412,6 +412,8 @@
     const bMBC = activeBuckets.find(b => b.key === 'mbcbp');
     const hasRothTarget = bRoth && bRoth.pct !== null;
 
+    const earnTarget = (model.meta.lifetimeEarningsByAge && model.meta.lifetimeEarningsByAge[heroAge])
+      || { nom: model.meta.lifetimeEarnings65, real: model.meta.lifetimeEarnings65Real };
     const kpis = [
       {
         accent: pal.accent,
@@ -427,9 +429,9 @@
       },
       {
         accent: '#F59E0B',
-        label: 'CAREER EARNINGS (TO AGE 65)',
-        val: fmtCompactCard(model.meta.lifetimeEarnings65),
-        sub: `Today's $: ${fmtCompactCard(model.meta.lifetimeEarnings65Real)}`
+        label: `CAREER EARNINGS (TO AGE ${heroAge})`,
+        val: (targetMs && !targetMs.passed) ? fmtCompactCard(earnTarget.nom) : '—',
+        sub: (targetMs && !targetMs.passed) ? `Today's $: ${fmtCompactCard(earnTarget.real)}` : `Age ${heroAge} already passed`
       },
       {
         accent: pal.navy2,
