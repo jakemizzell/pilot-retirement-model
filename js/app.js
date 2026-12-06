@@ -1757,7 +1757,7 @@
         let yrBadge = '';
         if (r.milLeave) {
           const accTot = (r.milAccruedPrap || 0) + (r.milAccruedMbcbp || 0);
-          const milTip = `Military Leave (USERRA): Airline pay & payroll deferrals paused. Accrued ${fmtDollar(accTot)} in Company PRAP/MBCBP (0% lost earnings) for lump-sum deposit in ${m.meta.milReturnYear}.`;
+          const milTip = `Military Leave (USERRA): Airline pay & Employee 401(k) deferrals paused (IRA & Brokerage continue). Accrued ${fmtDollar(accTot)} in Company PRAP/MBCBP (0% lost earnings) for lump-sum deposit in ${m.meta.milReturnYear}.`;
           yrBadge = `<span class="mil-badge" title="${escapeHtmlAttr(milTip)}">Mil</span>`;
         } else if (r.milMakeupTotal > 0) {
           const mbcTxt = r.milMakeupMbcbp > 0 ? ` + ${fmtDollar(r.milMakeupMbcbp)} MBCBP` : '';

@@ -576,9 +576,9 @@
       let milMakeupRoth = 0;
 
       if (isMilLeaveYr) {
-        // USERRA Military Leave (AGR / Orders): Airline pay & payroll deferrals pause while on orders;
-        // Company PRAP / MBCBP make-up accrues against deemed base pay & that leave year's IRS caps (0% lost earnings)
-        // and deposits as a lump sum upon return in milReturnYear.
+        // USERRA Military Leave (AGR / Orders): Airline pay & Employee 401(k) PRAP deferrals pause while on orders
+        // (IRA, Brokerage & Spouse 401(k) continue); Company PRAP / MBCBP make-up accrues against deemed base pay
+        // & that leave year's IRS caps (0% lost earnings) and deposits as a lump sum upon return in milReturnYear.
         const milProrate = (i === 0 && milStart === startYear) ? prorate : 1;
         const deemedRate = (i === 0 && milStart < startYear)
           ? (fullYearBlendedBase * Math.pow(1 + cola, colaYears))
@@ -591,12 +591,30 @@
         pendingMilMbcbp += acc.mbcbp;
         milLeaveYearsCount++;
 
-        if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
+        const periodDeemedPay = activeMonthlyPay * (i === 0 ? (13 - currentMonth) : 12);
+        if (hasNumericOverride(contribOv, 'ira')) {
+          cIRA = Math.max(0, Number(contribOv.ira));
+        } else if (iraMode === 'Max') {
+          cIRA = effIRAMax;
+        } else {
+          cIRA = Math.min(periodDeemedPay * (Number(iraMode) || 0), effIRAMax);
+        }
+        cBrokerage = computeBrokerageContrib({
+          mode: brokMode,
+          pct: brokPct,
+          fixedAmount: brokFixedAmount,
+          annualIncrease: brokAnnualIncrease,
+          annualPay: periodDeemedPay,
+          year,
+          startYear,
+          prorate,
+          contribOv
+        });
+
         if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
         if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
         if (hasNumericOverride(contribOv, 'mbcbp')) cMBCBP = Math.max(0, Number(contribOv.mbcbp));
-        if (hasNumericOverride(contribOv, 'brokerage')) cBrokerage = Math.max(0, Number(contribOv.brokerage));
       } else {
         // IRA Contribution
         if (hasNumericOverride(contribOv, 'ira')) {
@@ -1594,12 +1612,30 @@
         pendingMilPrap += acc.prap;
         pendingMilMbcbp += acc.mbcbp;
 
-        if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
+        const periodDeemedPay = activePayRate * hours * (i === 0 ? (13 - currentMonth) : 12);
+        if (hasNumericOverride(contribOv, 'ira')) {
+          cIRA = Math.max(0, Number(contribOv.ira));
+        } else if (iraMode === 'Max') {
+          cIRA = effIRAMax;
+        } else {
+          cIRA = Math.min(periodDeemedPay * (Number(iraMode) || 0), effIRAMax);
+        }
+        cBrokerage = computeBrokerageContrib({
+          mode: brokMode,
+          pct: brokPct,
+          fixedAmount: brokFixedAmount,
+          annualIncrease: brokAnnualIncrease,
+          annualPay: periodDeemedPay,
+          year,
+          startYear,
+          prorate,
+          contribOv
+        });
+
         if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
         if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
         if (hasNumericOverride(contribOv, 'mbcbp')) cMBCBP = Math.max(0, Number(contribOv.mbcbp));
-        if (hasNumericOverride(contribOv, 'brokerage')) cBrokerage = Math.max(0, Number(contribOv.brokerage));
       } else if (!zeroIncomeYr) {
         const yrBcRate = getYearBcRate(year);
         const empMax = Math.min(eff402g + effCU, annualPay);
