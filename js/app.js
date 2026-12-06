@@ -159,7 +159,17 @@
     const allKnown = payscales.every(r => r && knownSeats.has(r.seat));
     if (allKnown && existingYrs.has(2026) && existingYrs.has(2027) && !existingYrs.has(2023) && !existingYrs.has(2024) && !existingYrs.has(2025)) {
       const olderRows = window.PilotData.clonePayScales().filter(r => r.year >= 2023 && r.year <= 2025);
-      return olderRows.concat(payscales).sort((a, b) => a.year - b.year);
+      payscales = olderRows.concat(payscales);
+    }
+    const seatRank = new Map((window.PilotData.SEAT_LIST || []).map((s, idx) => [s, idx]));
+    if (seatRank.size) {
+      payscales = payscales.slice().sort((a, b) => {
+        const dy = Number(a.year) - Number(b.year);
+        if (dy !== 0) return dy;
+        const ra = seatRank.has(a.seat) ? seatRank.get(a.seat) : 999;
+        const rb = seatRank.has(b.seat) ? seatRank.get(b.seat) : 999;
+        return ra - rb;
+      });
     }
     return payscales;
   }
@@ -326,6 +336,7 @@
       .map(o => `<option value="${o.value}">${o.label}</option>`).join('');
 
     $('in-iraMode').innerHTML = IRA_MODES
+      .filter(o => o.value !== '0')
       .map(o => `<option value="${o.value}">${o.label}</option>`).join('');
 
     $('in-coRothMode').innerHTML = CO_ROTH_MODES
@@ -340,8 +351,7 @@
     $('in-stressAlloc').innerHTML = STRESS_ALLOCATIONS
       .map(o => `<option value="${o.value}">${o.label}</option>`).join('');
 
-    $('in-stressAvShock').innerHTML = AVIATION_SHOCKS
-      .map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+    syncStressAvShockOptions();
   }
 
   /* ---- Sync Inputs <-> DOM ---- */
@@ -371,21 +381,12 @@
     ['in-brokerageFixedAmount', 'brokerageFixedAmount'],
     ['in-spouseBirthYear', 'spouseBirthYear'],
     ['in-spouseRetireYear', 'spouseRetireYear'],
-    ['in-spouseFixedAmount', 'spouseFixedAmount'],
-    ['in-irs401a17', 'irs401a17'],
-    ['in-irs415c', 'irs415c'],
-    ['in-irs402g', 'irs402g'],
-    ['in-irsIRA', 'irsIRA'],
-    ['in-irs50Catchup', 'irs50Catchup'],
-    ['in-irs6063Add', 'irs6063Add'],
-    ['in-irs50IRA', 'irs50IRA']
+    ['in-spouseFixedAmount', 'spouseFixedAmount']
   ];
 
   const CURRENCY_INPUT_IDS = new Set([
     'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP',
     'in-coRothCap', 'in-brokerageFixedAmount', 'in-spouseFixedAmount',
-    'in-irs401a17', 'in-irs415c', 'in-irs402g', 'in-irsIRA',
-    'in-irs50Catchup', 'in-irs6063Add', 'in-irs50IRA',
     'in-goalMonthly'
   ]);
 
@@ -628,34 +629,32 @@
     return true;
   }
 
+  let lastActiveIraMode = 'Max';
+
+  function getSingleIraAmt(yr, irs) {
+    if (!irs) return 7500;
+    const rawHalf = irs.irsIRA / 2;
+    return yr <= 2027 ? Math.round(rawHalf) : (Math.floor(rawHalf / 500) * 500 || Math.round(rawHalf));
+  }
+
+  function deriveIraScope(inp) {
+    if (String(inp.iraMode) === '0') return 'none';
+    const yr = Math.round(Number(inp.currentYear) || 2027);
+    const irs = window.PilotData.getIrsForYear ? window.PilotData.getIrsForYear(yr, inp.inflationRate) : null;
+    const mAmt = irs ? irs.irsIRA : 15000;
+    return Number(inp.irsIRA) <= mAmt * 0.6 ? 'single' : 'married';
+  }
+
   function syncYearDependentUI(year) {
     const yr = Math.round(Number(year) || 2027);
-    const irsTitle = $('irs-card-title');
-    if (irsTitle) {
-      irsTitle.textContent = `6. Current Year IRS Limits (${yr})`;
-    }
     const irs = window.PilotData.getIrsForYear ? window.PilotData.getIrsForYear(yr, state.inputs.inflationRate) : null;
     if (irs) {
       const mAmt = irs.irsIRA;
-      const sAmt = Math.round(mAmt / 2);
-      const mBtn = $('btn-ira-married');
-      const sBtn = $('btn-ira-single');
-      if (mBtn) {
-        mBtn.textContent = `Married ($${mAmt.toLocaleString('en-US')})`;
-        mBtn.dataset.iraAmt = String(mAmt);
-        mBtn.classList.toggle('active', Number(state.inputs.irsIRA) === mAmt);
-      }
-      if (sBtn) {
-        sBtn.textContent = `Single ($${sAmt.toLocaleString('en-US')})`;
-        sBtn.dataset.iraAmt = String(sAmt);
-        sBtn.classList.toggle('active', Number(state.inputs.irsIRA) === sAmt);
-      }
-      const noteMfj = $('note-ira-mfj');
-      const noteSingle = $('note-ira-single');
-      const noteYear = $('note-ira-year');
-      if (noteMfj) noteMfj.textContent = `$${mAmt.toLocaleString('en-US')}`;
-      if (noteSingle) noteSingle.textContent = `Single ($${sAmt.toLocaleString('en-US')})`;
-      if (noteYear) noteYear.textContent = String(yr);
+      const sAmt = getSingleIraAmt(yr, irs);
+      const optM = $('opt-ira-married');
+      const optS = $('opt-ira-single');
+      if (optM) optM.textContent = `Yes — Me + Spouse ($${mAmt.toLocaleString('en-US')})`;
+      if (optS) optS.textContent = `Yes — Just Me ($${sAmt.toLocaleString('en-US')})`;
     }
     const presets = window.PilotData.getRothPresetsForYear ? window.PilotData.getRothPresetsForYear(yr) : [];
     const byKey = {};
@@ -688,7 +687,13 @@
     $('in-empContribType').value = inp.empContribType;
     $('in-catchup50').value = inp.catchup50 ? 'Yes' : 'No';
     setSelectWithCustom($('in-emp401kMode'), inp.emp401kMode);
-    setSelectWithCustom($('in-iraMode'), inp.iraMode);
+    const iraScope = deriveIraScope(inp);
+    $('in-iraScope').value = iraScope;
+    $('wrap-iraMode').style.display = iraScope === 'none' ? 'none' : '';
+    if (iraScope !== 'none') {
+      lastActiveIraMode = String(inp.iraMode);
+      setSelectWithCustom($('in-iraMode'), inp.iraMode);
+    }
     $('in-coRothMode').value = inp.coRothMode || 'under_cap';
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
     const bMode = inp.brokerageMode === 'pct' ? 'pct' : 'fixed';
@@ -735,9 +740,9 @@
     if (psRaiseEl) psRaiseEl.value = +(inp.cola * 100).toFixed(2);
 
     // Sync Stress Test controls
+    syncStressAvShockOptions();
     $('in-stressTiming').value = state.stressTiming;
     $('in-stressAlloc').value = String(state.stressAlloc);
-    $('in-stressAvShock').value = state.stressAvShock;
     $('in-stressShockDur').value = state.stressAvShock === 'stagnate5' ? state.stressStagnateYrs : state.stressFurloughYrs;
     $('in-stressBankruptcyYear').value = state.stressBankruptcyYear;
     $('in-stressBankruptcyCut').value = state.stressBankruptcyCut;
@@ -1559,7 +1564,39 @@
     const yrsLabel = isContiguous
       ? `${visibleYears[0]}–${visibleYears[visibleYears.length - 1]} (${visibleYears.length} yrs)`
       : visibleYears.join(', ');
-    $('ps-meta').textContent = `Active Contract Years: ${yrsLabel} · Post-contract COLA (${fmtPctLabel(m.meta.cola)}) applies starting in ${latest + 3}`;
+    const byYrMap = new Map();
+    for (const r of state.payscales) {
+      const y = Number(r.year);
+      if (!byYrMap.has(y)) byYrMap.set(y, []);
+      byYrMap.get(y).push(r);
+    }
+    const autoColaYrs = [];
+    for (let i = 0; i < allYears.length; i++) {
+      const y = allYears[i];
+      if (y <= 2027 || y >= latest) continue;
+      const yrRows = byYrMap.get(y) || [];
+      if (yrRows.some(r => r.autoCola)) {
+        autoColaYrs.push(y);
+      } else if (m.meta.cola > 0 && i > 0 && allYears[i - 1] === y - 1) {
+        const prevBySeat = new Map((byYrMap.get(y - 1) || []).map(r => [r.seat, r.rates]));
+        if (yrRows.length && yrRows.every(r => {
+          const pr = prevBySeat.get(r.seat);
+          return pr && pr.length === r.rates.length && r.rates.every((val, k) => Math.abs(val - pr[k] * (1 + m.meta.cola)) <= 0.05);
+        })) {
+          autoColaYrs.push(y);
+        }
+      }
+    }
+    const colaRanges = [];
+    for (const y of autoColaYrs) {
+      if (!colaRanges.length || y !== colaRanges[colaRanges.length - 1][1] + 1) colaRanges.push([y, y]);
+      else colaRanges[colaRanges.length - 1][1] = y;
+    }
+    const colaRangeTxt = colaRanges.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)).join(', ');
+    const colaSummary = colaRangeTxt
+      ? `Post-contract COLA (${fmtPctLabel(m.meta.cola)}) applies ${colaRangeTxt}, then again starting in ${latest + 3}`
+      : `Post-contract COLA (${fmtPctLabel(m.meta.cola)}) applies starting in ${latest + 3}`;
+    $('ps-meta').textContent = `Active Contract Years: ${yrsLabel} · ${colaSummary}`;
     $('in-new-ps-year').value = latest + 1;
 
     if (state.psYearFilter !== 'all' && !visibleYears.some(y => String(y) === state.psYearFilter)) {
@@ -1643,6 +1680,10 @@
         const val = parseFloat(e.target.value);
         if (Number.isFinite(val) && val >= 0) {
           state.payscales[r].rates[c] = val;
+          const editYr = Number(state.payscales[r].year);
+          for (const row of state.payscales) {
+            if (Number(row.year) === editYr && row.autoCola) delete row.autoCola;
+          }
           recalculate();
         }
       });
@@ -1704,7 +1745,24 @@
     return 'Market Only';
   }
 
+  function syncStressAvShockOptions() {
+    const sel = $('in-stressAvShock');
+    if (!sel) return;
+    const isLinearOnly = state.stressScenario === 'linear_only';
+    if (isLinearOnly && state.stressAvShock === 'none') {
+      state.stressAvShock = 'medical';
+    }
+    const list = (window.PilotData.AVIATION_SHOCKS || []).filter(o => !isLinearOnly || o.value !== 'none');
+    const sig = list.map(o => o.value).join(',');
+    if (sel.dataset.optsSig !== sig) {
+      sel.innerHTML = list.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+      sel.dataset.optsSig = sig;
+    }
+    sel.value = state.stressAvShock;
+  }
+
   function renderStressTab() {
+    syncStressAvShockOptions();
     const suite = window.PilotEngine.runStressSuite(state.inputs, state.payscales, buildStressOpts());
     lastStressSuite = suite;
 
@@ -2160,25 +2218,19 @@
                 ['irs401a17', 'irs415c', 'irs402g', 'irs50Catchup', 'irs6063Add'].forEach(ik => {
                   if (Number(state.inputs[ik]) === prevIrs[ik]) {
                     state.inputs[ik] = nextIrs[ik];
-                    setCurrencyInputValue($('in-' + ik), nextIrs[ik]);
                   }
                 });
                 // Sync Married or Single IRA limit cleanly across 2023-2060
                 if (Number(state.inputs.irsIRA) === prevIrs.irsIRA) {
                   state.inputs.irsIRA = nextIrs.irsIRA;
-                  setCurrencyInputValue($('in-irsIRA'), nextIrs.irsIRA);
                 } else if (Math.abs(Number(state.inputs.irsIRA) - prevIrs.irsIRA / 2) <= 250) {
-                  const halfNext = Math.floor((nextIrs.irsIRA / 2) / 500) * 500 || nextIrs.irsIRA / 2;
-                  state.inputs.irsIRA = v <= 2027 ? (nextIrs.irsIRA / 2) : halfNext;
-                  setCurrencyInputValue($('in-irsIRA'), state.inputs.irsIRA);
+                  state.inputs.irsIRA = getSingleIraAmt(v, nextIrs);
                 }
                 // Sync 1-person or 2-person 50+ IRA catch-up
                 if (Number(state.inputs.irs50IRA) === prevIrs.irs50IRA) {
                   state.inputs.irs50IRA = nextIrs.irs50IRA;
-                  setCurrencyInputValue($('in-irs50IRA'), nextIrs.irs50IRA);
                 } else if (Number(state.inputs.irs50IRA) === prevIrs.irs50IRA * 2) {
                   state.inputs.irs50IRA = nextIrs.irs50IRA * 2;
-                  setCurrencyInputValue($('in-irs50IRA'), nextIrs.irs50IRA * 2);
                 }
                 // Sync UPA23 § 22-A-1-a PRAP DC rate (17% in 2023-2025 <-> 18% in 2026+)
                 if (prevIrs.bcRate !== undefined && nextIrs.bcRate !== undefined && Math.abs(Number(state.inputs.bcRate) - prevIrs.bcRate) < 1e-6) {
@@ -2231,8 +2283,29 @@
       Array.from(e.target.querySelectorAll('option[data-custom="1"]')).forEach(o => { if (o.value !== e.target.value) o.remove(); });
       recalculate();
     });
+    $('in-iraScope').addEventListener('change', e => {
+      const scope = e.target.value;
+      if (scope === 'none') {
+        if (String(state.inputs.iraMode) !== '0') lastActiveIraMode = String(state.inputs.iraMode);
+        state.inputs.iraMode = '0';
+        $('wrap-iraMode').style.display = 'none';
+      } else {
+        const yr = Math.round(Number(state.inputs.currentYear) || 2027);
+        const irs = window.PilotData.getIrsForYear ? window.PilotData.getIrsForYear(yr, state.inputs.inflationRate) : null;
+        if (irs) {
+          state.inputs.irsIRA = scope === 'single' ? getSingleIraAmt(yr, irs) : irs.irsIRA;
+        }
+        if (String(state.inputs.iraMode) === '0') {
+          state.inputs.iraMode = (lastActiveIraMode && lastActiveIraMode !== '0') ? lastActiveIraMode : 'Max';
+        }
+        setSelectWithCustom($('in-iraMode'), state.inputs.iraMode);
+        $('wrap-iraMode').style.display = '';
+      }
+      recalculate();
+    });
     $('in-iraMode').addEventListener('change', e => {
       state.inputs.iraMode = e.target.value;
+      if (String(e.target.value) !== '0') lastActiveIraMode = String(e.target.value);
       Array.from(e.target.querySelectorAll('option[data-custom="1"]')).forEach(o => { if (o.value !== e.target.value) o.remove(); });
       recalculate();
     });
@@ -2345,19 +2418,6 @@
       if (lastGoalResult) applyRecipe(lastGoalResult.lowSol, $('btn-apply-low'));
     });
 
-    $('btn-ira-married').addEventListener('click', () => {
-      const amt = Number($('btn-ira-married').dataset.iraAmt) || 15000;
-      state.inputs.irsIRA = amt;
-      setCurrencyInputValue($('in-irsIRA'), amt);
-      recalculate();
-    });
-    $('btn-ira-single').addEventListener('click', () => {
-      const amt = Number($('btn-ira-single').dataset.iraAmt) || 7500;
-      state.inputs.irsIRA = amt;
-      setCurrencyInputValue($('in-irsIRA'), amt);
-      recalculate();
-    });
-
     $('btn-add-seat').addEventListener('click', () => {
       const ms = state.inputs.seatMilestones;
       const last = ms[ms.length - 1] || { year: state.inputs.currentYear, seat: '737 FO' };
@@ -2463,12 +2523,15 @@
           if (existingSet.has(y)) continue;
           const gapColaYrs = Math.max(0, y - prevYr - 2);
           const gapMult = Math.pow(1 + colaRate, gapColaYrs);
+          const isAutoCola = gapColaYrs > 0 && colaRate !== 0;
           for (const r of baseRows) {
-            state.payscales.push({
+            const rowObj = {
               year: y,
               seat: r.seat,
               rates: r.rates.map(x => +(x * gapMult).toFixed(2))
-            });
+            };
+            if (isAutoCola) rowObj.autoCola = true;
+            state.payscales.push(rowObj);
           }
         }
       }

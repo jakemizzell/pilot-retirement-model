@@ -1001,6 +1001,12 @@ table.bucket-table td {
   padding: 9px 8px;
 }
 
+table.bucket-table th:first-child,
+table.bucket-table td:first-child {
+  text-align: left;
+  padding-left: 16px;
+}
+
 .tax-pill {
   display: inline-block;
   font-size: 11px;
@@ -1622,6 +1628,10 @@ tr.stress-row-active td {
   table.bucket-table td:last-child {
     white-space: normal;
     line-height: 1.2;
+  }
+  table.bucket-table th:first-child,
+  table.bucket-table td:first-child {
+    padding-left: 8px;
   }
   table.bucket-table .legend-swatch {
     width: 8px;

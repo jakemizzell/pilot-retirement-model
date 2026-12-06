@@ -213,7 +213,7 @@
           </div>
           <div class="field-grid-2">
             <div class="field">
-              <label for="in-cola">Post-Contract COLA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Assumed annual pay growth effective 2 years after the latest contract year on the Pay Scale tab.">?</span></label>
+              <label for="in-cola">Post-Contract COLA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Assumed annual pay growth starting after a 2-year lag following the latest contract year on the Pay Scale tab (e.g., 2030 after 2027).">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-cola" min="0" max="10" step="0.25" />
                 <span class="input-suffix">%</span>
@@ -245,7 +245,15 @@
             <select id="in-emp401kMode"></select>
           </div>
           <div class="field">
-            <label for="in-iraMode">IRA Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual IRA contribution target (capped at the inflation-indexed IRS IRA limit in Section 6, plus age 50+ IRA catch-up if enabled).">?</span></label>
+            <label for="in-iraScope">Contribute to an IRA? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose whether you fund one IRA (Just Me), two IRAs (Me + Spouse), or none. Uses official 2023–2027 IRS IRA limits ($7,500 single / $15,000 married in 2026–27) plus age 50+ catch-up when enabled, indexed by inflation from 2028+.">?</span></label>
+            <select id="in-iraScope">
+              <option value="married" id="opt-ira-married">Yes — Me + Spouse ($15,000)</option>
+              <option value="single" id="opt-ira-single">Yes — Just Me ($7,500)</option>
+              <option value="none">No</option>
+            </select>
+          </div>
+          <div class="field sub-field" id="wrap-iraMode">
+            <label for="in-iraMode">IRA Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual IRA contribution target (capped at your selected IRS IRA limit above, plus age 50+ IRA catch-up if enabled).">?</span></label>
             <select id="in-iraMode"></select>
           </div>
           <div class="field">
@@ -386,53 +394,6 @@
         </div>
       </details>
 
-      <!-- 6. Current Year IRS Limits (Collapsed by Default) -->
-      <details class="input-card">
-        <summary>
-          <span class="summary-left"><span id="irs-card-title">6. Current Year IRS Limits (2026)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="2023–2027 use official historical/published IRS limits. After 2027, each limit is assumed to increase by your Inflation Rate and is floored to statutory IRS increments ($500 for 402(g), 415(c), 50+ 401(k), 60–63 Extra &amp; IRA; $5,000 for 401(a)(17); $100 for 50+ IRA).">?</span></span>
-          <span class="summary-meta">Optional</span>
-        </summary>
-        <div class="card-body">
-          <div class="field">
-            <label>IRA Filing Preset (Quick Toggle) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Quickly sets your starting annual IRA limit for the selected Current Year: Married Filing Jointly (two IRAs: $13k in 2023, $14k in 2024–25, $15k in 2026–27) or Single ($6.5k / $7k / $7.5k).">?</span></label>
-            <div class="mini-pills">
-              <button type="button" class="mini-pill" id="btn-ira-married" data-ira-amt="15000">Married ($15,000)</button>
-              <button type="button" class="mini-pill" id="btn-ira-single" data-ira-amt="7500">Single ($7,500)</button>
-            </div>
-          </div>
-          <div class="field-grid-2">
-            <div class="field">
-              <label for="in-irs401a17">401(a)(17) Comp <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Maximum eligible annual compensation that can receive employer 401(k) contributions inside the plan ($330k in 2023, $345k in 2024, $350k in 2025, $360k in 2026, $375k in 2027). Pay above this cap spills to MBCBP.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs401a17" data-min="0" data-step="5000" /></div>
-            </div>
-            <div class="field">
-              <label for="in-irs415c">415(c) Limit <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined annual ceiling for base Employee + Company 401(k) additions before age 50+ catch-ups ($66k in 2023, $69k in 2024, $70k in 2025, $72k in 2026, $75k in 2027). Excess company contributions spill to MBCBP.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs415c" data-min="0" data-step="500" /></div>
-            </div>
-            <div class="field">
-              <label for="in-irs402g">402(g) Employee <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual employee elective deferral cap across all employer 401(k)/TSP/403(b) plans ($22.5k in 2023, $23k in 2024, $23.5k in 2025, $24.5k in 2026, $25.5k in 2027), before age 50+ catch-ups.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs402g" data-min="0" data-step="500" /></div>
-            </div>
-            <div class="field">
-              <label for="in-irsIRA">IRA Limit <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual IRA contribution limit: Married Filing Jointly (two IRAs) = $13,000 in 2023, $14,000 in 2024–25, $15,000 in 2026–27; Single = $6,500 / $7,000 / $7,500. Indexed by inflation from 2028+.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irsIRA" data-min="0" data-step="500" /></div>
-            </div>
-            <div class="field">
-              <label for="in-irs50Catchup">50+ 401(k) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Additional annual 401(k) catch-up allowed starting the year you turn 50 ($7,500 in 2023–25, $8,000 in 2026, $8,500 in 2027). Stacks on top of the § 415(c) limit.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs50Catchup" data-min="0" data-step="500" /></div>
-            </div>
-            <div class="field">
-              <label for="in-irs6063Add">60–63 Extra <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="SECURE 2.0 enhanced super catch-up added on top of the regular 50+ 401(k) catch-up during ages 60–63 ($0 in 2023–24, +$3,750 in 2025, +$3,250 in 2026–27).">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs6063Add" data-min="0" data-step="250" /></div>
-            </div>
-          </div>
-          <div class="field">
-            <label for="in-irs50IRA">50+ IRA Catch-Up <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Additional annual IRA catch-up allowed starting at age 50 ($1,000 per person in 2023–25; $1,100 in 2026–27; double to $2,000 / $2,200 if both spouses are 50+ and funding two IRAs).">?</span></label>
-            <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs50IRA" data-min="0" data-step="100" /></div>
-          </div>
-        </div>
-      </details>
-
       <button type="button" class="btn btn-primary mobile-jump-btn" id="btn-jump-results">Jump to Results ↓</button>
     </aside>
 
@@ -441,8 +402,8 @@
       <div class="tabs-bar">
         <div class="tab-group" role="tablist">
           <button type="button" class="tab-btn active" data-tab="overview" role="tab">Overview</button>
-          <button type="button" class="tab-btn" data-tab="ledger" role="tab">Year-by-Year</button>
           <button type="button" class="tab-btn" data-tab="payscale" role="tab">Pay Scale</button>
+          <button type="button" class="tab-btn" data-tab="ledger" role="tab">Year-by-Year</button>
           <button type="button" class="tab-btn" data-tab="goal" role="tab">Goal Solver</button>
           <button type="button" class="tab-btn" data-tab="stress" role="tab">Stress Test</button>
           <button type="button" class="tab-btn" data-tab="rules" role="tab">Notes &amp; Rules</button>
@@ -1017,45 +978,44 @@
       <div class="tab-panel" id="tab-rules">
         <div class="rule-card about-card">
           <h3>About This Calculator</h3>
-          <p>This calculator is an independent planning tool built to visualize airline pilot earnings, IRS retirement limits, and compounding scenarios.</p>
-          <p>Overview &amp; Goal Solver assume steady linear returns and steady post-contract COLA increases, but you can customize future pay rates more in depth.</p>
+          <p>This calculator is an independent planning tool created by a United pilot for United pilots to visualize airline pilot earnings, IRS retirement limits, and compounding scenarios—though it's flexible enough to work for pilots at other airlines too.</p>
+          <p>Calculations assume steady linear returns and steady post-contract COLA increases by default.</p>
         </div>
 
         <div class="rules-grid">
           <div class="rule-card">
-            <h3>2023–2027 IRS Rules &amp; Catch-Up Stacking</h3>
+            <h3>Caveats &amp; Customization</h3>
             <ul>
-              <li><strong>Official Multi-Year Rules:</strong> Supports published IRS notices from <strong>2023 through 2027</strong> (<code>Notice 2022-55</code>, <code>2023-75</code>, <code>2024-80</code>, <code>2025-67</code>, and <code>2026-66</code>). Starting in any year 2023–2026 automatically steps through each published year up to 2027 before indexing by inflation in 2028+.</li>
-              <li><strong>IRC § 402(g) ($22.5k→$25.5k) &amp; § 415(c) ($66k→$75k):</strong> Base employee deferral and combined annual additions ceilings (automatic deferrals are also capped at 100% of modeled airline pay).</li>
-              <li><strong>IRC § 401(a)(17) ($330k→$375k):</strong> Eligible compensation cap for employer 401(k) contributions (floored to $5,000 from 2028+).</li>
-              <li><strong>50+ ($7.5k→$8.5k) &amp; 60–63 Super Catch-Up:</strong> Under § 414(v), catch-ups stack <em>on top of</em> § 415(c). SECURE 2.0 60–63 super catch-up begins in 2025 (+$3,750 in 2025; +$3,250 in 2026–2027). If you choose <code>Traditional</code>, 50+ catch-up dollars route to Roth 401(k).</li>
-              <li><strong>IRA Limits (2023: $13k · 2024–25: $14k · 2026–27: $15k MFJ):</strong> Defaults to Married Filing Jointly (<span id="note-ira-mfj">$15,000</span> for two IRAs in <span id="note-ira-year">2027</span>; Single is half: $6.5k / $7k / $7.5k). Single filers can click <em id="note-ira-single">Single ($7,500)</em> under Section 6. Age 50+ IRA catch-up is $1,000/person in 2023–25 and $1,100/person in 2026–27 (double if both spouses are 50+).</li>
+              <li><strong>Airline Pay Only:</strong> Models flight credit hours + profit sharing only—excludes per diem, military/Guard pay, and spouse income.</li>
+              <li><strong>Pay Rate Overrides:</strong> Under <strong>Pay Scale</strong>, you can customize equipment names and hourly rates, or add future contract years that differ from a standard COLA-adjusted rate.</li>
+              <li><strong>Year-by-Year Overrides:</strong> Under <strong>Year-by-Year</strong>, you can manually adjust balances or contributions for any year.</li>
+              <li>Enter your desired monthly spending in retirement under <strong>Goal Solver</strong> to get savings recommendations based on your balances and assumptions.</li>
+              <li>Model "What if?" scenarios with <strong>Stress Test</strong> — including major pay cuts, years on Loss of Medical (LTD), furloughs, industry stagnation, and/or real historical markets.</li>
             </ul>
           </div>
 
           <div class="rule-card">
             <h3>Model Timing, Spill &amp; Sensitivity</h3>
             <ul>
-              <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; Pay Scale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month; Post-Contract COLA starts 2 years after the newest Pay Scale contract year.</li>
-              <li><strong>Pay-in-Arrears Simplification:</strong> Paychecks and PRAP contributions are modeled on a calendar-year basis rather than shifting December flying into January. Over multi-decade horizons this 1-month lag has a negligible impact. Future seat changes are also kept simple by year, effective in January. Any single year can still be tweaked in the <strong>Year-by-Year → Contributions</strong> table.</li>
+              <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; Pay Scale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month.</li>
+              <li><strong>Pay-in-Arrears Simplification:</strong> Paychecks and 401(k) contributions are modeled on a calendar-year basis rather than shifting December flying into January. Over multi-decade horizons this 1-month lag has a negligible impact.</li>
+              <li><strong>Equipment &amp; Seat Changes:</strong> Future seat changes are kept simple by year, effective in January. Any single year can still be tweaked in the <strong>Year-by-Year → Contributions</strong> table.</li>
               <li><strong>Return Sensitivity Bands (±1% / ±1.5% / ±2%):</strong> Shifts 401(k), IRA, Brokerage, and MBCBP returns.</li>
-              <li><strong>Historical Stress Test:</strong> Use the <strong>Stress Test</strong> tab to model historical crashes, stagflation, and customizable airline career shocks (Furlough, Industry Stagnation, Bankruptcy / Pay Cut, or UPA23 Loss of Medical LTD)—together or Career Shock Only—against your current plan.</li>
             </ul>
           </div>
 
           <div class="rule-card">
-            <h3>Caveats &amp; Customization</h3>
+            <h3>2023–2027 Pay Rates &amp; IRS Rules</h3>
             <ul>
-              <li><strong>Airline Pay Only:</strong> Models flight credit hours + profit sharing only—excludes per diem, military/Guard pay, and spouse income. Default Pay Scale loads full UPA 23.3 tables from 2023 (post-snap-up) through January 2027 (blended A220, 737, and A320/A321 fleets; separate 757/767-300, 767-400, 777/787, A330/A350, and non-property fleets) and aircraft names/rates can be edited for any airline.</li>
-              <li><strong>Company 401(k) Roth Conversion:</strong> In <em>Convert Under Income Cap</em> mode, compares annual pay against your inflation-indexed Today's $ threshold (quick presets automatically match 2023–2027 Single and Married Filing Jointly / MFJ federal tax brackets; subtract spouse or outside income for higher accuracy).</li>
-              <li><strong>Year-by-Year Overrides:</strong> Click any Year-by-Year Balance or Contribution cell (through Age 67) to enter a custom amount—or prefix a Balance entry with <code>+</code> or <code>-</code> (such as a windfall, inheritance, or one-time expense) to add or subtract from the projected balance.</li>
+              <li><strong>Pay Scales &amp; COLA:</strong> Uses actual United pay rates from 2023 (post-UPA23 snap-up) through 2027. Your custom COLA applies annual pay increases after a 2-year lag following the latest pay table.</li>
+              <li><strong>IRS Limits:</strong> Supports published IRS notices from 2023 through 2027; 2028+ uses your inflation rate (floored to statutory IRS increments) to project future limits.</li>
             </ul>
           </div>
 
           <div class="rule-card" id="card-backup">
             <h3>Privacy, Open-Source Audit &amp; Data Backup</h3>
             <p>Everything—including PNG screenshot exports—runs 100% inside your browser. Your balances and settings are stored only in your device's <code>localStorage</code> and are never sent to any server.</p>
-            <p>Want to verify the math or inspect the code? View the open-source repository on <a href="https://github.com/jakemizzell/pilot-retirement-model" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+            <p>View the open-source repository on <a href="https://github.com/jakemizzell/pilot-retirement-model" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
               <button type="button" class="btn btn-sm" id="btn-download-json">Download Settings Backup (.json)</button>
               <label class="btn btn-sm" style="cursor:pointer">
@@ -1068,7 +1028,7 @@
 
         <div class="rule-card support-card">
           <h3>Support This Project (Optional)</h3>
-          <p>This calculator is 100% free with zero ads, accounts, or subscriptions. If it helped you plan your career or saved you some spreadsheet time, a voluntary coffee or beer tip is always appreciated (never expected).</p>
+          <p>This calculator is 100% free with zero ads, accounts, or subscriptions—and no plans to ever add them. However, if you found it useful, a voluntary coffee or beer tip is always appreciated (never expected).</p>
           <div class="support-links">
             <a class="btn btn-sm" href="https://venmo.com/u/JakeMizzell" target="_blank" rel="noopener noreferrer">Venmo</a>
             <a class="btn btn-sm" href="https://cash.app/$JakeMizzell" target="_blank" rel="noopener noreferrer">Cash App</a>
@@ -1077,7 +1037,7 @@
         </div>
 
         <div class="disclaimer-banner">
-          <strong>Not Financial Advice:</strong> Always verify tax elections with a CPA or qualified advisor.
+          <strong>Not Financial Advice:</strong> Verify investment decisions with a qualified Financial Advisor &amp; tax implications with a CPA.
         </div>
       </div>
     </section>

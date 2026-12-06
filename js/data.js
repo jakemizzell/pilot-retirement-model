@@ -6,14 +6,14 @@
   'use strict';
 
   const AIRCRAFT_FAMILIES = [
-    'CRJ900',
-    'E190/195',
-    'A220',
     '737',
     'A320/A321',
     '757/767-300',
     '767-400',
     '777/787',
+    'CRJ900',
+    'E190/195',
+    'A220',
     'A330/A350',
     'A380'
   ];
@@ -597,11 +597,11 @@
   }
 
   const AVIATION_SHOCKS = [
-    { value: 'none',       label: 'None (Market Sequence Only)' },
-    { value: 'furlough2',  label: 'Furlough' },
+    { value: 'medical',    label: 'Loss of Medical' },
     { value: 'stagnate5',  label: 'Industry Stagnation' },
-    { value: 'bankruptcy', label: 'Bankruptcy / Pay Cut' },
-    { value: 'medical',    label: 'Loss of Medical' }
+    { value: 'bankruptcy', label: 'Pay Cut' },
+    { value: 'furlough2',  label: 'Furlough' },
+    { value: 'none',       label: 'None (Market Sequence Only)' }
   ];
 
   const SPOUSE_401K_MODES = [
@@ -629,8 +629,8 @@
 
     // 3. Investment Assumptions
     inflationRate: 0.03,
-    investmentReturn: 0.10,
-    mbcbpReturn: 0.06,
+    investmentReturn: 0.09,
+    mbcbpReturn: 0.065,
     withdrawalRate: 0.04,
     sensitivityBand: 0.015,       // 0.01 | 0.015 | 0.02
 

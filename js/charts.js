@@ -883,7 +883,7 @@
     ctx.stroke();
 
     const bCols = [
-      { label: 'TAX BUCKET', hx: padX + 98 },
+      { label: 'TAX BUCKET', hx: padX + 18, align: 'left' },
       { label: 'AGE 65 BALANCE', hx: padX + 335 },
       { label: '% OF TOTAL', hx: padX + 492 },
       { label: "AGE 65 (TODAY'S $)", hx: padX + 670 },
@@ -901,8 +901,10 @@
     ctx.stroke();
     ctx.fillStyle = pal.muted;
     ctx.font = `700 11px ${FONT}`;
-    ctx.textAlign = 'center';
-    bCols.forEach(c => { ctx.fillText(c.label, c.hx, by + 16); });
+    bCols.forEach(c => {
+      ctx.textAlign = c.align || 'center';
+      ctx.fillText(c.label, c.hx, by + 16);
+    });
     by += 32;
 
     model.age65TaxBuckets.forEach((b, idx) => {
@@ -913,8 +915,7 @@
         ctx.stroke();
       }
       ctx.font = `700 13px ${FONT}`;
-      const nameW = ctx.measureText(b.name).width;
-      const startX = bCols[0].hx - (18 + nameW) / 2;
+      const startX = bCols[0].hx;
       rrPath(ctx, startX, by + 11.5, 11, 11, 3);
       ctx.fillStyle = b.color;
       ctx.fill();
