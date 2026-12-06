@@ -6,9 +6,9 @@
   'use strict';
 
   const AIRCRAFT_FAMILIES = [
-    'Narrow Body',
+    'Narrowbody',
     '757/767',
-    'Wide Body'
+    'Widebody'
   ];
 
   const SEAT_LIST = [
@@ -18,69 +18,69 @@
 
   // Backward-compatible mapping for saved localStorage / JSON backups / benchmark tests
   const LEGACY_SEAT_MAP = {
-    'NB FO':               'Narrow Body FO',
-    'Narrowbody FO':       'Narrow Body FO',
-    'WB FO':               'Wide Body FO',
-    'Widebody FO':         'Wide Body FO',
-    '737 FO':              'Narrow Body FO',
-    'A320/A321 FO':        'Narrow Body FO',
+    'NB FO':               'Narrowbody FO',
+    'Narrow Body FO':      'Narrowbody FO',
+    'WB FO':               'Widebody FO',
+    'Wide Body FO':        'Widebody FO',
+    '737 FO':              'Narrowbody FO',
+    'A320/A321 FO':        'Narrowbody FO',
     '757 FO':              '757/767 FO',
     '757/764 FO':          '757/767 FO',
     '757/767-300 FO':      '757/767 FO',
-    '767-400 FO':          'Wide Body FO',
-    '777/787 FO':          'Wide Body FO',
-    '787 FO':              'Wide Body FO',
-    '777 FO':              'Wide Body FO',
-    'A330/A350 FO':        'Wide Body FO',
-    'A330 FO':             'Wide Body FO',
-    'A350 FO':             'Wide Body FO',
-    'A380 FO':             'Wide Body FO',
-    'A220 FO':             'Narrow Body FO',
-    'A220-100 FO':         'Narrow Body FO',
-    'A220-300 FO':         'Narrow Body FO',
-    'CRJ900 FO':           'Narrow Body FO',
-    'E190/195 FO':         'Narrow Body FO',
-    'A319/A320 FO':        'Narrow Body FO',
-    'A321 FO':             'Narrow Body FO',
-    'A321neo/XLR FO':      'Narrow Body FO',
-    '737-700/800 FO':      'Narrow Body FO',
-    '737-700/800/Max8 FO': 'Narrow Body FO',
-    '737-900/Max FO':      'Narrow Body FO',
-    '737-900/Max9/10 FO':  'Narrow Body FO',
+    '767-400 FO':          'Widebody FO',
+    '777/787 FO':          'Widebody FO',
+    '787 FO':              'Widebody FO',
+    '777 FO':              'Widebody FO',
+    'A330/A350 FO':        'Widebody FO',
+    'A330 FO':             'Widebody FO',
+    'A350 FO':             'Widebody FO',
+    'A380 FO':             'Widebody FO',
+    'A220 FO':             'Narrowbody FO',
+    'A220-100 FO':         'Narrowbody FO',
+    'A220-300 FO':         'Narrowbody FO',
+    'CRJ900 FO':           'Narrowbody FO',
+    'E190/195 FO':         'Narrowbody FO',
+    'A319/A320 FO':        'Narrowbody FO',
+    'A321 FO':             'Narrowbody FO',
+    'A321neo/XLR FO':      'Narrowbody FO',
+    '737-700/800 FO':      'Narrowbody FO',
+    '737-700/800/Max8 FO': 'Narrowbody FO',
+    '737-900/Max FO':      'Narrowbody FO',
+    '737-900/Max9/10 FO':  'Narrowbody FO',
 
-    'NB CA':               'Narrow Body CA',
-    'Narrowbody CA':       'Narrow Body CA',
-    'WB CA':               'Wide Body CA',
-    'Widebody CA':         'Wide Body CA',
-    '737 CA':              'Narrow Body CA',
-    'A320/A321 CA':        'Narrow Body CA',
+    'NB CA':               'Narrowbody CA',
+    'Narrow Body CA':      'Narrowbody CA',
+    'WB CA':               'Widebody CA',
+    'Wide Body CA':        'Widebody CA',
+    '737 CA':              'Narrowbody CA',
+    'A320/A321 CA':        'Narrowbody CA',
     '757 CA':              '757/767 CA',
     '757/764 CA':          '757/767 CA',
     '757/767-300 CA':      '757/767 CA',
-    '767-400 CA':          'Wide Body CA',
-    '777/787 CA':          'Wide Body CA',
-    '787 CA':              'Wide Body CA',
-    '777 CA':              'Wide Body CA',
-    'A330/A350 CA':        'Wide Body CA',
-    'A330 CA':             'Wide Body CA',
-    'A350 CA':             'Wide Body CA',
-    'A380 CA':             'Wide Body CA',
-    'A220 CA':             'Narrow Body CA',
-    'A220-100 CA':         'Narrow Body CA',
-    'A220-300 CA':         'Narrow Body CA',
-    'CRJ900 CA':           'Narrow Body CA',
-    'E190/195 CA':         'Narrow Body CA',
-    'A319/A320 CA':        'Narrow Body CA',
-    'A321 CA':             'Narrow Body CA',
-    'A321neo/XLR CA':      'Narrow Body CA',
-    '737-700/800 CA':      'Narrow Body CA',
-    '737-700/800/Max8 CA': 'Narrow Body CA',
-    '737-900/Max CA':      'Narrow Body CA',
-    '737-900/Max9/10 CA':  'Narrow Body CA'
+    '767-400 CA':          'Widebody CA',
+    '777/787 CA':          'Widebody CA',
+    '787 CA':              'Widebody CA',
+    '777 CA':              'Widebody CA',
+    'A330/A350 CA':        'Widebody CA',
+    'A330 CA':             'Widebody CA',
+    'A350 CA':             'Widebody CA',
+    'A380 CA':             'Widebody CA',
+    'A220 CA':             'Narrowbody CA',
+    'A220-100 CA':         'Narrowbody CA',
+    'A220-300 CA':         'Narrowbody CA',
+    'CRJ900 CA':           'Narrowbody CA',
+    'E190/195 CA':         'Narrowbody CA',
+    'A319/A320 CA':        'Narrowbody CA',
+    'A321 CA':             'Narrowbody CA',
+    'A321neo/XLR CA':      'Narrowbody CA',
+    '737-700/800 CA':      'Narrowbody CA',
+    '737-700/800/Max8 CA': 'Narrowbody CA',
+    '737-900/Max CA':      'Narrowbody CA',
+    '737-900/Max9/10 CA':  'Narrowbody CA'
   };
 
   function normalizeSeatName(seat) {
-    if (!seat) return 'Narrow Body FO';
+    if (!seat) return 'Narrowbody FO';
     return LEGACY_SEAT_MAP[seat] || seat;
   }
 
@@ -173,13 +173,13 @@
 
   function buildPayBands(raw) {
     return {
-      'Narrow Body FO': blendRates(raw.nb_lo_fo, raw.nb_hi_fo),
-      '757/767 FO':     raw.mid_fo.slice(),
-      'Wide Body FO':   raw.wb_fo.slice(),
+      'Narrowbody FO': blendRates(raw.nb_lo_fo, raw.nb_hi_fo),
+      '757/767 FO':    raw.mid_fo.slice(),
+      'Widebody FO':   raw.wb_fo.slice(),
 
-      'Narrow Body CA': blendRates(raw.nb_lo_ca, raw.nb_hi_ca),
-      '757/767 CA':     raw.mid_ca.slice(),
-      'Wide Body CA':   raw.wb_ca.slice()
+      'Narrowbody CA': blendRates(raw.nb_lo_ca, raw.nb_hi_ca),
+      '757/767 CA':    raw.mid_ca.slice(),
+      'Widebody CA':   raw.wb_ca.slice()
     };
   }
 
@@ -653,18 +653,18 @@
     spouseFixedAmount: 15000,       // Manual annual $
     spouseAnnualIncrease: 0,        // Optional annual % increase for Fixed Annual Amount
 
-    // 5. Career Seat Milestones (effective year -> seat: 5 yrs Narrow Body FO, 20 yrs Wide Body FO, Wide Body CA at Yr +25)
-    pct764: 0,                    // Optional 0..1 share of 757/767 flying on 767-400 (Wide Body pay); labels seat 757/764 when > 0
+    // 5. Career Seat Milestones (effective year -> seat: 5 yrs Narrowbody FO, 20 yrs Widebody FO, Widebody CA at Yr +25)
+    pct764: 0,                    // Optional 0..1 share of 757/767 flying on 767-400 (Widebody pay); labels seat 757/764 when > 0
     milLeaveEnabled: false,       // Optional extended military leave (AGR / orders) under USERRA
     milLeaveStart: 2028,          // First calendar year on military leave (inclusive)
     milLeaveEnd: 2030,            // Last calendar year on military leave (inclusive; returns milLeaveEnd + 1)
     seatMilestones: [
-      { year: 2027, seat: 'Narrow Body FO' },
-      { year: 2032, seat: 'Wide Body FO' },
-      { year: 2052, seat: 'Wide Body CA' }
+      { year: 2027, seat: 'Narrowbody FO' },
+      { year: 2032, seat: 'Widebody FO' },
+      { year: 2052, seat: 'Widebody CA' }
     ],
     // Optional per-year manual overrides in Year-by-Year tab
-    seatOverrides: {},            // { "2035": "Narrow Body CA" }
+    seatOverrides: {},            // { "2035": "Narrowbody CA" }
     balanceOverrides: {},         // { "2038": { brokerage: "+50000" | 500000 } }
     contribOverrides: {},         // { "2028": { emp401k: 5000, ira: 0 } }
 
@@ -695,9 +695,9 @@
     d.milLeaveStart = yr + 1;
     d.milLeaveEnd = yr + 3;
     d.seatMilestones = [
-      { year: yr, seat: 'Narrow Body FO' },
-      { year: yr + 5, seat: 'Wide Body FO' },
-      { year: yr + 25, seat: 'Wide Body CA' }
+      { year: yr, seat: 'Narrowbody FO' },
+      { year: yr + 5, seat: 'Widebody FO' },
+      { year: yr + 25, seat: 'Widebody CA' }
     ];
     const irs = getIrsForYear(yr);
     if (irs) {

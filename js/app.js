@@ -95,20 +95,24 @@
   ]);
   const OLD_SPLIT_EXACT_MATCH_AIRCRAFT = new Set(['737', '757/767-300', '767-400', '777/787']);
   const LEGACY_SHORT_BODY_MAP = {
-    'NB FO': 'Narrow Body FO',
-    'NB CA': 'Narrow Body CA',
-    'WB FO': 'Wide Body FO',
-    'WB CA': 'Wide Body CA'
+    'NB FO': 'Narrowbody FO',
+    'NB CA': 'Narrowbody CA',
+    'WB FO': 'Widebody FO',
+    'WB CA': 'Widebody CA',
+    'Narrow Body FO': 'Narrowbody FO',
+    'Narrow Body CA': 'Narrowbody CA',
+    'Wide Body FO': 'Widebody FO',
+    'Wide Body CA': 'Widebody CA'
   };
 
   function shouldExpandShortBodySeats(payscales, parsedMeta) {
-    if (parsedMeta && Number(parsedMeta.seatNamingVersion) >= 2) return false;
+    if (parsedMeta && Number(parsedMeta.seatNamingVersion) >= 3) return false;
     if (!Array.isArray(payscales) || !payscales.length) return false;
     const seats = new Set(payscales.map(r => r && r.seat));
-    const hasShort = seats.has('NB FO') || seats.has('NB CA') || seats.has('WB FO') || seats.has('WB CA');
-    if (!hasShort) return false;
-    const hasExpanded = seats.has('Narrow Body FO') || seats.has('Narrow Body CA') || seats.has('Wide Body FO') || seats.has('Wide Body CA');
-    return !hasExpanded;
+    const hasLegacyBody = Object.keys(LEGACY_SHORT_BODY_MAP).some(k => seats.has(k));
+    if (!hasLegacyBody) return false;
+    const hasCurrent = seats.has('Narrowbody FO') || seats.has('Narrowbody CA') || seats.has('Widebody FO') || seats.has('Widebody CA');
+    return !hasCurrent;
   }
 
   function isUnmodifiedLegacySplitPayScales(payscales) {
@@ -239,19 +243,20 @@
 
   function upgradeStoredPayScales(payscales, parsedMeta) {
     if (!Array.isArray(payscales) || !payscales.length) return window.PilotData.clonePayScales();
-    // Legacy 6-row generic table -> full 2023-2027 6-seat Narrow Body / 757/767 / Wide Body table
+    // Legacy 6-row generic table -> full 2023-2027 6-seat Narrowbody / 757/767 / Widebody table
     if (payscales.length === 6) {
       const seats = new Set(payscales.map(r => r && r.seat));
       if ((seats.has('NB FO') && seats.has('WB FO') && seats.has('WB CA'))
-        || (seats.has('Narrow Body FO') && seats.has('Wide Body FO') && seats.has('Wide Body CA'))) {
+        || (seats.has('Narrow Body FO') && seats.has('Wide Body FO') && seats.has('Wide Body CA'))
+        || (seats.has('Narrowbody FO') && seats.has('Widebody FO') && seats.has('Widebody CA'))) {
         return window.PilotData.clonePayScales();
       }
     }
-    // Unmodified legacy fleet-split tables (2023-2027) -> clean 6-seat Narrow Body / 757/767 / Wide Body defaults
+    // Unmodified legacy fleet-split tables (2023-2027) -> clean 6-seat Narrowbody / 757/767 / Widebody defaults
     if (isUnmodifiedLegacySplitPayScales(payscales)) {
       return window.PilotData.clonePayScales();
     }
-    // One-time upgrade of legacy NB/WB short codes -> Narrow Body / Wide Body (preserves custom rates, extra years & added aircraft)
+    // One-time upgrade of legacy NB/WB or Narrow Body/Wide Body -> Narrowbody / Widebody (preserves custom rates, extra years & added aircraft)
     if (shouldExpandShortBodySeats(payscales, parsedMeta)) {
       payscales = payscales.map(r => (r && LEGACY_SHORT_BODY_MAP[r.seat])
         ? Object.assign({}, r, { seat: LEGACY_SHORT_BODY_MAP[r.seat] })
@@ -366,7 +371,7 @@
         if (parsed.chartMode) state.chartMode = parsed.chartMode;
         if (typeof parsed.showBands === 'boolean') state.showBands = parsed.showBands;
         if (parsed.stress) applyStressSnapshot(parsed.stress);
-        if (parsed.appVersion !== APP_VERSION) {
+        if (parsed.appVersion !== APP_VERSION || Number(parsed.seatNamingVersion) < 3) {
           saveState();
         }
       }
@@ -393,7 +398,7 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         userModified: true,
         appVersion: APP_VERSION,
-        seatNamingVersion: 2,
+        seatNamingVersion: 3,
         inputs: state.inputs,
         payscales: state.payscales,
         heroAge: state.heroAge,
@@ -662,9 +667,11 @@
   }
 
   function findWideBodyRow(year, isCA) {
-    const primary = isCA ? 'Wide Body CA' : 'Wide Body FO';
+    const primary = isCA ? 'Widebody CA' : 'Widebody FO';
+    const spaced = isCA ? 'Wide Body CA' : 'Wide Body FO';
     const legacy = isCA ? 'WB CA' : 'WB FO';
     return state.payscales.find(r => Number(r.year) === Number(year) && r.seat === primary)
+      || state.payscales.find(r => Number(r.year) === Number(year) && r.seat === spaced)
       || state.payscales.find(r => Number(r.year) === Number(year) && r.seat === legacy);
   }
 
@@ -712,22 +719,22 @@
         list.push(air);
       }
     }
-    return list.length ? list : (window.PilotData.AIRCRAFT_FAMILIES || ['Narrow Body', '757/767', 'Wide Body']);
+    return list.length ? list : (window.PilotData.AIRCRAFT_FAMILIES || ['Narrowbody', '757/767', 'Widebody']);
   }
 
   function suggestNextSeat(currentSeat) {
     const seats = getActiveSeatList();
     const s = (currentSeat && seats.includes(currentSeat))
       ? currentSeat
-      : (window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(currentSeat) : (currentSeat || seats[0] || 'Narrow Body FO'));
-    const wbFams = ['Wide Body', 'WB', '767-400', '777/787'];
+      : (window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(currentSeat) : (currentSeat || seats[0] || 'Narrowbody FO'));
+    const wbFams = ['Widebody', 'Wide Body', 'WB', '767-400', '777/787'];
     const isFO = s.endsWith(' FO');
     const isWB = wbFams.some(f => s.startsWith(f + ' '));
     let cand;
-    if (isFO && !isWB) cand = 'Wide Body FO';
-    else if (isFO && isWB) cand = 'Narrow Body CA';
-    else if (!isFO && !isWB) cand = 'Wide Body CA';
-    else cand = s === 'Wide Body CA' ? '757/767 CA' : 'Wide Body CA';
+    if (isFO && !isWB) cand = 'Widebody FO';
+    else if (isFO && isWB) cand = 'Narrowbody CA';
+    else if (!isFO && !isWB) cand = 'Widebody CA';
+    else cand = s === 'Widebody CA' ? '757/767 CA' : 'Widebody CA';
     if (seats.includes(cand)) return cand;
     const caSeats = seats.filter(x => x.endsWith(' CA'));
     if (isFO && caSeats.length) return caSeats[0];
@@ -785,7 +792,7 @@
     const fallbackFor = oldSeat => {
       const role = parseSeatRole(oldSeat).role;
       const sameRole = remainingSeats.find(s => role && s.endsWith(` ${role}`));
-      return sameRole || remainingSeats[0] || 'Narrow Body FO';
+      return sameRole || remainingSeats[0] || 'Narrowbody FO';
     };
     if (Array.isArray(state.inputs.seatMilestones)) {
       for (const m of state.inputs.seatMilestones) {
@@ -1954,6 +1961,8 @@
       copyFromEl.innerHTML = opts.join('');
       if (prevCopy && (activeFamilies.includes(prevCopy) || prevCopy === '__blank__')) {
         copyFromEl.value = prevCopy;
+      } else if (activeFamilies.includes('Widebody')) {
+        copyFromEl.value = 'Widebody';
       } else if (activeFamilies.includes('Wide Body')) {
         copyFromEl.value = 'Wide Body';
       } else if (activeFamilies.includes('WB')) {
@@ -1981,7 +1990,7 @@
       const dispRates = getBlendedRowRates(row);
       const is764Blended = activePct764 > 0 && (row.seat === '757/767 FO' || row.seat === '757/767 CA');
       const rateTitle = is764Blended
-        ? `Blended rate (${Math.round((1 - activePct764) * 100)}% 757/767 + ${Math.round(activePct764 * 100)}% 767-400/Wide Body)`
+        ? `Blended rate (${Math.round((1 - activePct764) * 100)}% 757/767 + ${Math.round(activePct764 * 100)}% 767-400/Widebody)`
         : '';
       const cells = dispRates.map((rate, cIdx) =>
         `<td><input type="number" class="ps-rate-input" data-r="${rIdx}" data-c="${cIdx}" value="${rate.toFixed(2)}" step="0.50" min="0"${rateTitle ? ` title="${escapeHtmlAttr(rateTitle)}"` : ''} /></td>`
@@ -2519,7 +2528,7 @@
     const payload = JSON.stringify({
       version: APP_VERSION,
       appVersion: APP_VERSION,
-      seatNamingVersion: 2,
+      seatNamingVersion: 3,
       inputs: state.inputs,
       payscales: state.payscales,
       stress: getStressSnapshot()
@@ -2825,7 +2834,7 @@
 
     $('btn-add-seat').addEventListener('click', () => {
       const ms = state.inputs.seatMilestones;
-      const last = ms[ms.length - 1] || { year: state.inputs.currentYear, seat: 'Narrow Body FO' };
+      const last = ms[ms.length - 1] || { year: state.inputs.currentYear, seat: 'Narrowbody FO' };
       ms.push({ year: Number(last.year) + 4, seat: suggestNextSeat(last.seat) });
       renderSeatMilestones();
       recalculate();
@@ -3025,7 +3034,7 @@
       const mapToDefaultSeat = s => {
         const mapped = restoreMap[s] || normSeat(s);
         if (defSet.has(mapped)) return mapped;
-        return parseSeatRole(s).role === 'CA' ? 'Narrow Body CA' : 'Narrow Body FO';
+        return parseSeatRole(s).role === 'CA' ? 'Narrowbody CA' : 'Narrowbody FO';
       };
       if (Array.isArray(state.inputs.seatMilestones)) {
         for (const m of state.inputs.seatMilestones) {

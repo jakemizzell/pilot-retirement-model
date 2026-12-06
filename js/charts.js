@@ -399,7 +399,7 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => fmtSeatLbl(s.seat, model.meta.pct764)).join(' → ')
-      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, model.meta.pct764) : 'Narrow Body FO');
+      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, model.meta.pct764) : 'Narrowbody FO');
     const summaryStr = [
       `Age ${model.meta.startAge}`,
       `Current Bal: ${fmtCompactCard(model.currently.nw)}`,
@@ -1159,7 +1159,7 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => fmtSeatLbl(s.seat, m.pct764)).join(' → ')
-      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, m.pct764) : 'Narrow Body FO');
+      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, m.pct764) : 'Narrowbody FO');
     const summaryStr = [
       `Age ${m.startAge}`,
       `Current Bal: ${fmtCompactCard(currentNW)}`,
@@ -1619,7 +1619,7 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => fmtSeatLbl(s.seat, m.pct764)).join(' → ')
-      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, m.pct764) : 'Narrow Body FO');
+      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, m.pct764) : 'Narrowbody FO');
     const summaryStr = [
       `Age ${m.startAge}`,
       `Current Bal: ${fmtCompactCard(model.currently.nw)}`,
