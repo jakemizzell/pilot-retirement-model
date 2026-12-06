@@ -436,7 +436,7 @@
             <div class="kpi-sub tnum" id="kpi-earn-sub">Today's $: $0</div>
           </div>
           <div class="kpi-card kpi-navy">
-            <div class="kpi-label">Age 65 Tax-Free Share <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined share of your Age 65 portfolio held in Roth 401(k) plus IRA (assuming Roth / Backdoor Roth IRA). See the Tax-Bucket table below for the exact 5-account split.">?</span></div>
+            <div class="kpi-label"><span id="kpi-roth-label-txt">Age 65 Tax-Free Share</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined share of your KPI Focus age portfolio held in Roth 401(k) plus IRA (assuming Roth / Backdoor Roth IRA). See the Tax-Bucket table below for the exact 5-account split.">?</span></div>
             <div class="kpi-value tnum" id="kpi-roth-val">0%</div>
             <div class="kpi-sub tnum" id="kpi-roth-sub">Roth 401(k) + IRA (if Roth)</div>
           </div>
@@ -548,7 +548,7 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Age 65 Tax-Bucket Breakdown (Base Return) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Shows how your projected Age 65 portfolio splits across Ordinary Income (Traditional 401(k) &amp; MBCBP), Tax-Free (Roth 401(k)), IRA, and Capital Gains (Brokerage).">?</span></h2>
+              <h2 class="panel-title"><span id="bucket-card-title">Age 65 Tax-Bucket Breakdown (Base Return)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Shows how your projected portfolio at the selected KPI Focus age splits across Ordinary Income (Traditional 401(k) &amp; MBCBP), Tax-Free (Roth 401(k)), IRA, and Capital Gains (Brokerage).">?</span></h2>
               <p class="panel-subtitle">Exact 5-account split matching Balances (Current) — IRA shown separately without assuming Roth vs. Pre-Tax</p>
             </div>
           </div>
@@ -560,9 +560,9 @@
               <thead>
                 <tr>
                   <th>Tax Bucket</th>
-                  <th>Age 65 Balance</th>
+                  <th id="bucket-th-bal">Age 65 Balance</th>
                   <th>% of Total</th>
-                  <th>Age 65 <span class="th-sub">(Today's $)</span></th>
+                  <th id="bucket-th-real">Age 65 <span class="th-sub">(Today's $)</span></th>
                   <th>Monthly Spend <span class="th-sub">(Today's $)</span></th>
                   <th>Tax Treatment</th>
                 </tr>

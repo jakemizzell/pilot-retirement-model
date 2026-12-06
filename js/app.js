@@ -892,10 +892,12 @@
     $('kpi-earn-val').textContent = fmtCompact(m.meta.lifetimeEarnings65);
     $('kpi-earn-sub').textContent = `Today's $: ${fmtCompact(m.meta.lifetimeEarnings65Real)}`;
 
-    // Tax-Free Share at Age 65 (Roth 401k + IRA if Roth)
-    const bRoth = m.age65TaxBuckets.find(b => b.key === 'roth401k');
-    const bIRA = m.age65TaxBuckets.find(b => b.key === 'ira');
-    const bMBC = m.age65TaxBuckets.find(b => b.key === 'mbcbp');
+    // Tax-Free Share at KPI Focus age (Roth 401k + IRA if Roth)
+    const activeBuckets = (m.taxBucketsByAge && m.taxBucketsByAge[state.heroAge]) || m.age65TaxBuckets;
+    $('kpi-roth-label-txt').textContent = `Age ${state.heroAge} Tax-Free Share`;
+    const bRoth = activeBuckets.find(b => b.key === 'roth401k');
+    const bIRA = activeBuckets.find(b => b.key === 'ira');
+    const bMBC = activeBuckets.find(b => b.key === 'mbcbp');
     if (bRoth && bRoth.pct !== null) {
       const rothOnly = bRoth.pct * 100;
       const withIRA = (bRoth.pct + (bIRA ? bIRA.pct : 0)) * 100;
@@ -903,7 +905,7 @@
       $('kpi-roth-sub').textContent = `Roth 401(k): ${rothOnly.toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%`;
     } else {
       $('kpi-roth-val').textContent = '—';
-      $('kpi-roth-sub').textContent = 'Age 65 already passed';
+      $('kpi-roth-sub').textContent = `Age ${state.heroAge} already passed`;
     }
 
     // 2. Wealth Chart + Legend (dynamic sensitivity band)
@@ -982,9 +984,12 @@
     $('tbody-sens-low').innerHTML = renderSensRows(m.sensitivityLow);
     $('tbody-sens-high').innerHTML = renderSensRows(m.sensitivityHigh);
 
-    // 5. Age 65 Tax-Bucket Breakdown
-    window.PilotCharts.renderBucketBar($('bucket-bar'), m.age65TaxBuckets);
-    $('tbody-buckets').innerHTML = m.age65TaxBuckets.map(b => {
+    // 5. Tax-Bucket Breakdown (matches KPI Focus age: 60 / 65 / 67)
+    $('bucket-card-title').textContent = `Age ${state.heroAge} Tax-Bucket Breakdown (Base Return)`;
+    $('bucket-th-bal').textContent = `Age ${state.heroAge} Balance`;
+    $('bucket-th-real').innerHTML = `Age ${state.heroAge} <span class="th-sub">(Today's $)</span>`;
+    window.PilotCharts.renderBucketBar($('bucket-bar'), activeBuckets);
+    $('tbody-buckets').innerHTML = activeBuckets.map(b => {
       const pillCls = b.tax === 'Tax-Free' ? 'tax-free'
         : (b.tax === 'Capital Gains' ? 'tax-cap'
         : (b.tax.includes('Roth') ? 'tax-ira' : 'tax-ord'));

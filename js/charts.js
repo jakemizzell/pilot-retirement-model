@@ -319,7 +319,8 @@
     const hChart = 376;
     const hMilestones = 56 + 32 + (1 + futureMilestones.length) * 32 + 10;
     const hSens = 58 + 30 + sensRowCount * 32 + 10;
-    const hBuckets = 56 + 40 + 32 + model.age65TaxBuckets.length * 34 + 10;
+    const activeBuckets = (model.taxBucketsByAge && model.taxBucketsByAge[heroAge]) || model.age65TaxBuckets;
+    const hBuckets = 56 + 40 + 32 + activeBuckets.length * 34 + 10;
     const hFooter = 42;
 
     const totalH = hHeader + gap + hKpi + gap + hChart + gap + hMilestones + gap + hSens + gap + hBuckets + hFooter;
@@ -406,10 +407,10 @@
 
     // 2. Four Hero KPI Cards
     const targetMs = model.milestones.find(x => x.age === heroAge) || model.milestones[model.milestones.length - 1];
-    const bRoth = model.age65TaxBuckets.find(b => b.key === 'roth401k');
-    const bIRA = model.age65TaxBuckets.find(b => b.key === 'ira');
-    const bMBC = model.age65TaxBuckets.find(b => b.key === 'mbcbp');
-    const hasRoth65 = bRoth && bRoth.pct !== null;
+    const bRoth = activeBuckets.find(b => b.key === 'roth401k');
+    const bIRA = activeBuckets.find(b => b.key === 'ira');
+    const bMBC = activeBuckets.find(b => b.key === 'mbcbp');
+    const hasRothTarget = bRoth && bRoth.pct !== null;
 
     const kpis = [
       {
@@ -432,9 +433,9 @@
       },
       {
         accent: pal.navy2,
-        label: 'AGE 65 TAX-FREE SHARE',
-        val: hasRoth65 ? `${((bRoth.pct + (bIRA ? bIRA.pct : 0)) * 100).toFixed(1)}%` : '—',
-        sub: hasRoth65 ? `Roth 401(k): ${(bRoth.pct * 100).toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%` : 'Age 65 already passed'
+        label: `AGE ${heroAge} TAX-FREE SHARE`,
+        val: hasRothTarget ? `${((bRoth.pct + (bIRA ? bIRA.pct : 0)) * 100).toFixed(1)}%` : '—',
+        sub: hasRothTarget ? `Roth 401(k): ${(bRoth.pct * 100).toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%` : `Age ${heroAge} already passed`
       }
     ];
 
@@ -848,12 +849,12 @@
 
     y += hSens + gap;
 
-    // 6. Age 65 Tax-Bucket Breakdown Card
+    // 6. Tax-Bucket Breakdown Card (matches KPI Focus age)
     drawCardShell(padX, y, CW, hBuckets);
     ctx.textAlign = 'left';
     ctx.fillStyle = pal.text1;
     ctx.font = `700 15px ${FONT}`;
-    ctx.fillText('Age 65 Tax-Bucket Breakdown (Base Return)', padX + 18, y + 21);
+    ctx.fillText(`Age ${heroAge} Tax-Bucket Breakdown (Base Return)`, padX + 18, y + 21);
     ctx.fillStyle = pal.muted;
     ctx.font = `500 12px ${FONT}`;
     ctx.fillText('Exact 5-account split matching Balances (Current) — IRA shown separately without assuming Roth vs. Pre-Tax', padX + 18, y + 40);
@@ -869,7 +870,7 @@
     ctx.fill();
     ctx.clip();
     let bx = barX;
-    for (const b of model.age65TaxBuckets) {
+    for (const b of activeBuckets) {
       if (b.pct && b.pct > 0.0005) {
         const segW = b.pct * barW;
         ctx.fillStyle = b.color;
@@ -884,9 +885,9 @@
 
     const bCols = [
       { label: 'TAX BUCKET', hx: padX + 18, align: 'left' },
-      { label: 'AGE 65 BALANCE', hx: padX + 335 },
+      { label: `AGE ${heroAge} BALANCE`, hx: padX + 335 },
       { label: '% OF TOTAL', hx: padX + 492 },
-      { label: "AGE 65 (TODAY'S $)", hx: padX + 670 },
+      { label: `AGE ${heroAge} (TODAY'S $)`, hx: padX + 670 },
       { label: "MONTHLY SPEND (TODAY'S $)", hx: padX + 900 },
       { label: 'TAX TREATMENT', hx: padX + CW - 84 }
     ];
@@ -907,7 +908,7 @@
     });
     by += 32;
 
-    model.age65TaxBuckets.forEach((b, idx) => {
+    activeBuckets.forEach((b, idx) => {
       if (idx > 0) {
         ctx.strokeStyle = pal.border;
         ctx.beginPath();

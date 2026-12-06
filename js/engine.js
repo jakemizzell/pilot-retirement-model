@@ -656,8 +656,7 @@
       buildMilestone(a, r => r.bal.totalNWHigh, r => r.bal.realNWHigh)
     );
 
-    // Exact Age 65 5-account Tax-Bucket Breakdown
-    const age65Ms = milestones.find(m => m.age === 65);
+    // Exact 5-account Tax-Bucket Breakdown at KPI focus ages (60 / 65 / 67)
     const bucketDefs = [
       { key: 'trad401k',  name: 'Traditional 401(k)', tax: 'Ordinary Income',    color: '#F59E0B', getter: r => r.bal.trad401k },
       { key: 'roth401k',  name: 'Roth 401(k)',        tax: 'Tax-Free',           color: '#10B981', getter: r => r.bal.roth401k },
@@ -666,16 +665,26 @@
       { key: 'mbcbp',     name: 'MBCBP',              tax: 'Ordinary Income',    color: '#64748B', getter: r => r.bal.mbcbp }
     ];
 
-    const age65TaxBuckets = bucketDefs.map(def => {
-      if (!age65Ms || age65Ms.passed || !age65Ms.nw) {
-        return Object.assign({}, def, { bal: null, pct: null, real: null, realMo: null });
-      }
-      const bal = interpolateField(65, def.getter);
-      const pct = age65Ms.nw > 0 ? bal / age65Ms.nw : 0;
-      const real = age65Ms.nw > 0 ? bal * (age65Ms.realNW / age65Ms.nw) : 0;
-      const realMo = (real / 12) * swr;
-      return Object.assign({}, def, { bal, pct, real, realMo });
-    });
+    function buildTaxBucketsAtAge(age) {
+      const ms = milestones.find(m => m.age === age);
+      return bucketDefs.map(def => {
+        if (!ms || ms.passed || !ms.nw) {
+          return Object.assign({}, def, { bal: null, pct: null, real: null, realMo: null });
+        }
+        const bal = interpolateField(age, def.getter);
+        const pct = ms.nw > 0 ? bal / ms.nw : 0;
+        const real = ms.nw > 0 ? bal * (ms.realNW / ms.nw) : 0;
+        const realMo = (real / 12) * swr;
+        return Object.assign({}, def, { bal, pct, real, realMo });
+      });
+    }
+
+    const taxBucketsByAge = {
+      60: buildTaxBucketsAtAge(60),
+      65: buildTaxBucketsAtAge(65),
+      67: buildTaxBucketsAtAge(67)
+    };
+    const age65TaxBuckets = taxBucketsByAge[65];
 
     // Lifetime career earnings through Age 65 (inclusive of prior working years up to 65)
     let lifetimeEarnings65 = 0;
@@ -734,6 +743,7 @@
       sensitivityLow,
       sensitivityHigh,
       age65TaxBuckets,
+      taxBucketsByAge,
       rows,
       byAge
     };
