@@ -75,7 +75,7 @@
       .filter(m => m && m.seat && Number.isFinite(Number(m.year)))
       .slice()
       .sort((a, b) => Number(a.year) - Number(b.year));
-    if (sorted.length === 0) return 'NB FO';
+    if (sorted.length === 0) return 'Narrow Body FO';
     let seat = sorted[0].seat;
     for (let i = 0; i < sorted.length; i++) {
       if (Number(sorted[i].year) <= year) {
@@ -193,8 +193,9 @@
     const base = lookupIndexedRate(psIdx, calYear, seat, longevityStep);
     const w = Math.min(1, Math.max(0, Number(pct764) || 0));
     if (w > 0 && (seat === '757/767 FO' || seat === '757/767 CA' || seat === '757/764 FO' || seat === '757/764 CA')) {
-      const wbSeat = seat.endsWith(' CA') ? 'WB CA' : 'WB FO';
-      const wbRate = lookupIndexedRate(psIdx, calYear, wbSeat, longevityStep);
+      const isCA = seat.endsWith(' CA');
+      const wbRate = lookupIndexedRate(psIdx, calYear, isCA ? 'Wide Body CA' : 'Wide Body FO', longevityStep)
+        || lookupIndexedRate(psIdx, calYear, isCA ? 'WB CA' : 'WB FO', longevityStep);
       if (wbRate > 0) return base * (1 - w) + wbRate * w;
     }
     return base;
