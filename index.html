@@ -392,7 +392,7 @@
           <button type="button" class="btn btn-sm" id="btn-add-seat">+ Add Seat Change</button>
           <div class="field sub-field" id="wrap-pct764" style="display:none;margin-top:8px">
             <div class="slider-header">
-              <label for="in-pct764">767-400 Flying Mix <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of your 757/767 flying spent on the 767-400ER (which pays the WB rate). Blends your 757/767 pay rate toward WB and changes the seat label to 757/764 when above 0% (leave at 0% for pure 757-200/300 &amp; 767-300ER).">?</span></label>
+              <label for="in-pct764">767-400 Blend <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of your 757/767 flying spent on the 767-400ER (which pays the WB rate). Blends your 757/767 pay rate toward WB and changes the seat label to 757/764 when above 0% (leave at 0% for pure 757-200/300 &amp; 767-300ER).">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-pct764" class="slider-num" min="0" max="100" step="5" />
                 <span class="input-suffix">%</span>
@@ -616,7 +616,7 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Stacked Multi-Year Pay Scale Tables <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Edit any Aircraft name or hourly pay rate directly inline, add a custom fleet with '+ Add Aircraft', or add future negotiated contract tables with '+ Add Contract Year' (% raise is applied to your latest existing contract table, and any in-between years are filled in using your Post-Contract COLA schedule so you can view and edit every year). NB blends 737/A320 narrowbody bands; 757/767 covers 757-200, 757-300, and 767-300ER (set 767-400 Mix % above 0% to bias toward WB pay and label it 757/764); WB covers 767-400, 777, and 787. After the latest contract year, Post-Contract COLA repeats in a 2-year negotiation pause / 4-year active contract cycle (e.g., 2028–2029 pause, 2030–2033 active, 2034–2035 pause).">?</span></h2>
+              <h2 class="panel-title">Stacked Multi-Year Pay Scale Tables <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Edit any Aircraft name or hourly pay rate directly inline, add a custom fleet with '+ Add Aircraft', or add future negotiated contract tables with '+ Add Contract Year' (% raise is applied to your latest existing contract table, and any in-between years are filled in using your Post-Contract COLA schedule so you can view and edit every year). NB blends 737/A320 narrowbody bands; 757/767 covers 757-200, 757-300, and 767-300ER (set 767-400 Blend % above 0% to bias toward WB pay and label it 757/764); WB covers 767-400, 777, and 787. After the latest contract year, Post-Contract COLA repeats in a 2-year negotiation pause / 4-year active contract cycle (e.g., 2028–2029 pause, 2030–2033 active, 2034–2035 pause).">?</span></h2>
               <p class="panel-subtitle" id="ps-meta">Active Contract Years: 2027 · Post-contract COLA (2.75%) repeats 4 yrs active / 2 yrs pause (2030–2033, 2036–2039, …)</p>
             </div>
             <div class="ps-controls">
@@ -641,14 +641,14 @@
                 <button type="button" class="seg-btn" data-ps-role="FO">First Officer</button>
                 <button type="button" class="seg-btn" data-ps-role="CA">Captain</button>
               </div>
+              <button type="button" class="btn btn-sm" id="btn-add-aircraft" title="Add a custom aircraft (FO &amp; CA) across all contract years">+ Add Aircraft</button>
               <div class="ps-filter-group" id="wrap-ps-pct764">
-                <span class="ps-filter-label">767-400 Mix <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Blends the 757/767 pay rate toward WB by the % of flying spent on the 767-400ER, and changes the seat label to 757/764 when above 0%.">?</span>:</span>
+                <span class="ps-filter-label">767-400 Blend <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Blends the 757/767 pay rate toward WB by the % of flying spent on the 767-400ER, and changes the seat label to 757/764 when above 0%.">?</span>:</span>
                 <div class="input-wrap has-suffix" style="width:74px">
-                  <input type="number" id="in-ps-pct764" min="0" max="100" step="5" value="0" aria-label="767-400 percentage mix for 757/767" />
+                  <input type="number" id="in-ps-pct764" min="0" max="100" step="5" value="0" aria-label="767-400 percentage blend for 757/767" />
                   <span class="input-suffix">%</span>
                 </div>
               </div>
-              <button type="button" class="btn btn-sm" id="btn-add-aircraft" title="Add a custom aircraft (FO &amp; CA) across all contract years">+ Add Aircraft</button>
             </div>
           </div>
           <div class="ps-add-aircraft-bar" id="ps-add-aircraft-bar" style="display:none">
