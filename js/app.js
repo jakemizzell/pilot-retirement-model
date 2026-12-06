@@ -1,10 +1,10 @@
 /* ==========================================================================
-   Airline Pilot Earnings & Retirement Model v27.1 — Interactive UI Controller
+   Airline Pilot Earnings & Retirement Model v27.2 — Interactive UI Controller
    ========================================================================== */
 (function () {
   'use strict';
 
-  const APP_VERSION = '27.1';
+  const APP_VERSION = '27.2';
   const STORAGE_KEY = 'pilot_retirement_model_v27_state';
   const THEME_KEY = 'pilot_retirement_model_theme';
   const CARD_STATE_KEY = 'pilot_retirement_model_card_states';
@@ -205,6 +205,17 @@
     if (!merged.balanceOverrides || typeof merged.balanceOverrides !== 'object') merged.balanceOverrides = {};
     if (!merged.contribOverrides || typeof merged.contribOverrides !== 'object') merged.contribOverrides = {};
     if (!Array.isArray(merged.properties)) merged.properties = [];
+    if (!Array.isArray(merged.pensions)) {
+      merged.pensions = [];
+    } else {
+      const by = Math.round(Number(merged.birthYear) || 1996);
+      merged.pensions = merged.pensions.filter(p => p && typeof p === 'object').map(p => {
+        if (p.startAge === undefined && Number.isFinite(Number(p.startYear))) {
+          return Object.assign({}, p, { startAge: Math.max(18, Math.min(100, Math.round(Number(p.startYear) - by))) });
+        }
+        return p;
+      });
+    }
     // Snap any legacy Profit Sharing % (e.g. 3% or 9%) to nearest 2% step (0%..10%)
     const psValid = (window.PilotData.PROFIT_SHARING_OPTIONS || []).map(o => o.value);
     if (psValid.length && !psValid.some(v => Math.abs(v - Number(merged.profitSharing)) < 1e-6)) {
@@ -1006,6 +1017,7 @@
 
     renderSeatMilestones();
     renderRealEstateList();
+    renderPensionsList();
   }
 
   function renderSeatMilestones() {
@@ -1205,6 +1217,107 @@
     });
   }
 
+  function formatPensionSummaryHtml(p) {
+    const amt = Math.max(0, Number(p.monthlyAmount) || 0);
+    const startAge = Math.max(18, Math.min(100, Math.round(Number(p.startAge) || 60)));
+    const birthYr = Math.round(Number(state.inputs.birthYear) || 1996);
+    const startYr = birthYr + startAge;
+    const colaTxt = p.cola !== false ? 'Inflation COLA' : 'Fixed $';
+    const reinvTxt = p.reinvest ? ' · → Brokerage' : '';
+    return `<strong>Starts Age ${startAge} (${startYr})</strong> · ${fmtDollar(amt)}/mo Today's $ · ${colaTxt}${reinvTxt}`;
+  }
+
+  function renderPensionsList() {
+    const listEl = $('pensions-list');
+    if (!listEl) return;
+    const pens = Array.isArray(state.inputs.pensions) ? state.inputs.pensions : [];
+    listEl.innerHTML = pens.map((p, idx) => {
+      const startAge = Math.max(18, Math.min(100, Math.round(Number(p.startAge) || 60)));
+      const isCola = p.cola !== false;
+      const isReinv = !!p.reinvest;
+      return `
+        <div class="re-prop-card" data-pen-idx="${idx}">
+          <div class="pen-card-head">
+            <input type="text" class="pen-name-in" value="${escapeHtmlAttr(p.name || `Pension ${idx + 1}`)}" placeholder="e.g. Military Pension" aria-label="Income name" />
+            <button type="button" class="icon-btn pen-del-btn" title="Remove pension / income">×</button>
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label>Monthly (Today's $)</label>
+              <div class="input-wrap has-prefix">
+                <span class="input-prefix">$</span>
+                <input type="text" inputmode="numeric" autocomplete="off" class="pen-amt-in" value="${fmtCommaNum(p.monthlyAmount || 0)}" data-min="0" data-step="100" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Start Age</label>
+              <input type="number" class="pen-age-in" value="${startAge}" min="18" max="100" step="1" />
+            </div>
+            <div class="field">
+              <label>Inflation COLA?</label>
+              <select class="pen-cola-in">
+                <option value="Yes"${isCola ? ' selected' : ''}>Yes — Tracks Infl.</option>
+                <option value="No"${!isCola ? ' selected' : ''}>No — Fixed $</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Add to Brokerage?</label>
+              <select class="pen-reinv-in">
+                <option value="No"${!isReinv ? ' selected' : ''}>No — Spend Now</option>
+                <option value="Yes"${isReinv ? ' selected' : ''}>Yes — Invest All</option>
+              </select>
+            </div>
+          </div>
+          <div class="re-prop-summary pen-card-summary">${formatPensionSummaryHtml(p)}</div>
+        </div>`;
+    }).join('');
+
+    listEl.querySelectorAll('.re-prop-card[data-pen-idx]').forEach(card => {
+      const idx = Number(card.dataset.penIdx);
+      const pen = state.inputs.pensions[idx];
+      if (!pen) return;
+      const summaryEl = card.querySelector('.pen-card-summary');
+      const refreshSummary = () => { if (summaryEl) summaryEl.innerHTML = formatPensionSummaryHtml(pen); };
+
+      card.querySelector('.pen-name-in').addEventListener('input', e => {
+        pen.name = e.target.value;
+        saveState();
+      });
+      card.querySelector('.pen-del-btn').addEventListener('click', () => {
+        state.inputs.pensions.splice(idx, 1);
+        renderPensionsList();
+        recalculate();
+      });
+      wireCurrencyInput(card.querySelector('.pen-amt-in'), {
+        emptyIsZero: true,
+        getValue: () => pen.monthlyAmount,
+        onChange: v => {
+          pen.monthlyAmount = Number.isFinite(v) ? Math.max(0, v) : 0;
+          refreshSummary();
+          recalculate();
+        }
+      });
+      card.querySelector('.pen-age-in').addEventListener('input', e => {
+        const v = parseInt(e.target.value, 10);
+        if (Number.isFinite(v) && v >= 18 && v <= 100) {
+          pen.startAge = v;
+          refreshSummary();
+          recalculate();
+        }
+      });
+      card.querySelector('.pen-cola-in').addEventListener('change', e => {
+        pen.cola = e.target.value === 'Yes';
+        refreshSummary();
+        recalculate();
+      });
+      card.querySelector('.pen-reinv-in').addEventListener('change', e => {
+        pen.reinvest = e.target.value === 'Yes';
+        refreshSummary();
+        recalculate();
+      });
+    });
+  }
+
   /* ---- Render Outputs ---- */
   function recalculate(opts) {
     if (!opts || !opts.skipSave) saveState();
@@ -1244,10 +1357,23 @@
     $('meta-bal-total').textContent = fmtCompact(balTot);
     const reMetaEl = $('meta-re-summary');
     if (reMetaEl) {
-      const cnt = m.meta.rePropertyCount || 0;
-      reMetaEl.textContent = cnt > 0
-        ? `${cnt} ${cnt === 1 ? 'Prop' : 'Props'} · ${fmtCompact(m.currently.reEquity || 0)} Eq`
-        : 'None';
+      const propCnt = m.meta.rePropertyCount || 0;
+      const penCnt = m.meta.pensionCount || 0;
+      if (propCnt > 0 && penCnt > 0) {
+        reMetaEl.textContent = `${propCnt} ${propCnt === 1 ? 'Prop' : 'Props'} · ${penCnt} ${penCnt === 1 ? 'Pension' : 'Pensions'}`;
+      } else if (propCnt > 0) {
+        reMetaEl.textContent = `${propCnt} ${propCnt === 1 ? 'Prop' : 'Props'} · ${fmtCompact(m.currently.reEquity || 0)} Eq`;
+      } else if (penCnt > 0) {
+        reMetaEl.textContent = `${penCnt} ${penCnt === 1 ? 'Pension' : 'Pensions'} · ${fmtCompact(m.meta.pensionTotalTodayMo || 0)}/mo`;
+      } else {
+        reMetaEl.textContent = 'None';
+      }
+    }
+    const penSummaryEls = document.querySelectorAll('#pensions-list .pen-card-summary');
+    if (penSummaryEls.length && Array.isArray(inp.pensions)) {
+      penSummaryEls.forEach((el, idx) => {
+        if (inp.pensions[idx]) el.innerHTML = formatPensionSummaryHtml(inp.pensions[idx]);
+      });
     }
     const wrapReinv = $('wrap-reReinvest');
     if (wrapReinv) wrapReinv.style.display = m.meta.hasInvestmentProperty ? '' : 'none';
@@ -1255,13 +1381,14 @@
     $('meta-hours-ps').textContent = `${inp.hoursPerMonth} hrs/mo`;
 
     const sorted = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
+    const fmtShortSeat = seat => fmtSeatLbl(seat).replace(/^Narrowbody\b/, 'NB').replace(/^Widebody\b/, 'WB');
     const seatPathEl = $('meta-seat-path');
     if (sorted.length >= 2) {
-      const txt = `${fmtSeatLbl(sorted[0].seat)} → ${fmtSeatLbl(sorted[sorted.length - 1].seat)}`;
+      const txt = `${fmtShortSeat(sorted[0].seat)} → ${fmtShortSeat(sorted[sorted.length - 1].seat)}`;
       seatPathEl.textContent = txt;
       seatPathEl.title = sorted.map(s => `${s.year}: ${fmtSeatLbl(s.seat)}`).join(' → ');
     } else if (sorted.length === 1) {
-      seatPathEl.textContent = fmtSeatLbl(sorted[0].seat);
+      seatPathEl.textContent = fmtShortSeat(sorted[0].seat);
       seatPathEl.title = `${sorted[0].year}: ${fmtSeatLbl(sorted[0].seat)}`;
     }
     const wrapPct764 = $('wrap-pct764');
@@ -1327,9 +1454,17 @@
         ? `Portfolio: ${fmtCompact(targetMs.portfolioRealNW)} · RE Equity: ${fmtCompact(targetMs.reEquityReal)}`
         : `Future $: ${fmtCompact(targetMs.nw)} (${fmtDollar(targetMs.nw)})`;
       $('kpi-spend-val').textContent = fmtDollar(targetMs.realMo) + '/mo';
-      $('kpi-spend-sub').textContent = (m.meta.hasInvestmentProperty && Math.abs(targetMs.reRealMo || 0) >= 0.5)
-        ? `Portfolio: ${fmtDollar(targetMs.realMo - targetMs.reRealMo)}/mo + Rental: ${fmtDollar(targetMs.reRealMo)}/mo`
-        : `Future: ${fmtDollar(targetMs.mo)}/mo · ${fmtPctLabel(m.meta.swr)} SWR`;
+      const hasRentalAtMs = m.meta.hasInvestmentProperty && Math.abs(targetMs.reRealMo || 0) >= 0.5;
+      const hasPenAtMs = m.meta.hasPensions && (targetMs.pensionRealMo || 0) >= 0.5;
+      if (hasRentalAtMs || hasPenAtMs) {
+        const portMo = targetMs.realMo - (targetMs.reRealMo || 0) - (targetMs.pensionRealMo || 0);
+        const parts = [`Portfolio: ${fmtDollar(portMo)}/mo`];
+        if (hasRentalAtMs) parts.push(`Rental: ${fmtDollar(targetMs.reRealMo)}/mo`);
+        if (hasPenAtMs) parts.push(`Pension: ${fmtDollar(targetMs.pensionRealMo)}/mo`);
+        $('kpi-spend-sub').textContent = parts.join(' + ');
+      } else {
+        $('kpi-spend-sub').textContent = `Future: ${fmtDollar(targetMs.mo)}/mo · ${fmtPctLabel(m.meta.swr)} SWR`;
+      }
     } else {
       $('kpi-nw-val').textContent = 'Passed';
       $('kpi-nw-sub').textContent = `Currently: ${fmtCompact(m.currently.nw)}`;
@@ -1587,17 +1722,96 @@
 
     // Required nest egg box
     $('goal-req-nw').textContent = fmtCompact(res.requiredRealNW);
-    $('goal-req-sub').textContent = (res.targetReRealMo && Math.abs(res.targetReRealMo) >= 0.5)
-      ? `${fmtDollar(Math.max(0, targetMo - res.targetReRealMo) * 12)}/yr portfolio (+ ${fmtDollar(res.targetReRealMo)}/mo rental)`
-      : `${fmtDollar(targetMo * 12)}/yr at ${fmtPctLabel(res.swr)} SWR`;
+    const hasReCred = !!(res.targetReRealMo && Math.abs(res.targetReRealMo) >= 0.5);
+    const hasPenAct = !!(res.targetPensionActiveMo && res.targetPensionActiveMo >= 0.5);
+    const hasPenBridge = !!(res.targetPensionBridgeReserve && res.targetPensionBridgeReserve >= 1);
+    if (hasPenBridge) {
+      const defAgeLbl = res.targetPensionEarliestDeferredAge ? `Age ${res.targetPensionEarliestDeferredAge}` : 'deferred';
+      const extraParts = [];
+      if (hasReCred) extraParts.push(`+${fmtDollar(res.targetReRealMo)}/mo rental`);
+      if (hasPenAct) extraParts.push(`+${fmtDollar(res.targetPensionActiveMo)}/mo active pension`);
+      const extraTxt = extraParts.length ? ` · ${extraParts.join(', ')}` : '';
+      $('goal-req-sub').textContent = `${fmtCompact(res.targetPensionPermPort)} perm + ${fmtCompact(res.targetPensionBridgeReserve)} bridge (until ${defAgeLbl} pension)${extraTxt}`;
+    } else if (hasReCred || hasPenAct) {
+      const credParts = [];
+      if (hasReCred) credParts.push(`${fmtDollar(res.targetReRealMo)}/mo rental`);
+      if (hasPenAct) credParts.push(`${fmtDollar(res.targetPensionActiveMo)}/mo pension`);
+      const netPortMo = Math.max(0, targetMo - (res.targetReRealMo || 0) - (res.targetPensionActiveMo || 0));
+      $('goal-req-sub').textContent = `${fmtDollar(netPortMo * 12)}/yr portfolio (+ ${credParts.join(' + ')})`;
+    } else {
+      $('goal-req-sub').textContent = `${fmtDollar(targetMo * 12)}/yr at ${fmtPctLabel(res.swr)} SWR`;
+    }
+
+    // Transparent Section 6 (Other Assets & Income) flow breakdown in Goal Solver
+    const otherBannerEl = $('goal-other-banner');
+    const hasAnyOther = !!(res.meta.hasPensions || res.meta.hasRealEstate);
+    if (otherBannerEl) {
+      if (!hasAnyOther || !res.currentAtTarget) {
+        otherBannerEl.style.display = 'none';
+        otherBannerEl.innerHTML = '';
+      } else {
+        const items = [];
+        const swrVal = res.swr > 0 ? res.swr : 0.04;
+        const pens = res.meta.pensions || [];
+        const hasReinvPen = pens.some(p => p.monthlyAmount > 0 && p.reinvest);
+        const beyondBridgePens = pens.filter(p => p.monthlyAmount > 0 && p.startAge > targetAge && ((p.startAge - targetAge) * swrVal >= 1));
+
+        if (hasPenAct) {
+          const nwSaved = (res.targetPensionActiveMo * 12) / swrVal;
+          const reinvTxt = hasReinvPen ? ' · also reinvests into Brokerage while working' : '';
+          items.push(`<div class="goal-other-row"><span><strong>Active Pensions (at Age ${targetAge}):</strong> +${fmtDollar(res.targetPensionActiveMo)}/mo Today's $${reinvTxt}</span><span class="goal-other-impact tnum">−${fmtCompact(nwSaved)} Nest Egg</span></div>`);
+        }
+        if (hasPenBridge) {
+          const nwSaved = (res.targetPensionBridgeCreditMo * 12) / swrVal;
+          const defAge = res.targetPensionEarliestDeferredAge;
+          const gapYrs = defAge ? Math.max(0, defAge - targetAge) : 0;
+          items.push(`<div class="goal-other-row"><span><strong>Deferred Pension Bridge (starts Age ${defAge}, ${gapYrs}-yr gap):</strong> ${fmtDollar(res.targetPensionDeferredAppliedMo)}/mo → +${fmtDollar(res.targetPensionBridgeCreditMo)}/mo net credit (${fmtCompact(res.targetPensionPermPort)} perm + ${fmtCompact(res.targetPensionBridgeReserve)} cash bridge)</span><span class="goal-other-impact tnum">−${fmtCompact(nwSaved)} Nest Egg</span></div>`);
+        }
+        if (beyondBridgePens.length) {
+          const labels = beyondBridgePens.map(p => `${escapeHtmlAttr(p.name)} (Age ${p.startAge})`).join(', ');
+          items.push(`<div class="goal-other-row"><span><strong>Deferred Beyond Bridge Window:</strong> ${labels} — gap exceeds ${fmtPctLabel(swrVal)} SWR horizon at Age ${targetAge}</span><span class="goal-other-impact is-neutral">$0 bridge credit</span></div>`);
+        }
+        if (hasReinvPen && !hasPenAct) {
+          items.push(`<div class="goal-other-row"><span><strong>Reinvested Pension:</strong> Active pension payments before Age ${targetAge} compound inside Brokerage</span><span class="goal-other-impact is-neutral">Boosts Portfolio</span></div>`);
+        }
+        if (hasReCred) {
+          const nwSaved = (res.targetReRealMo * 12) / swrVal;
+          const reReinvTxt = res.meta.reReinvestCashFlow ? ' · annual CF also reinvests into Brokerage' : '';
+          const signTxt = res.targetReRealMo >= 0 ? '+' : '−';
+          const impactTxt = res.targetReRealMo >= 0 ? `−${fmtCompact(nwSaved)} Nest Egg` : `+${fmtCompact(Math.abs(nwSaved))} Nest Egg`;
+          items.push(`<div class="goal-other-row"><span><strong>Rental Cash Flow (at Age ${targetAge}):</strong> ${signTxt}${fmtDollar(Math.abs(res.targetReRealMo))}/mo Today's $${reReinvTxt}</span><span class="goal-other-impact${res.targetReRealMo < 0 ? ' is-neutral' : ''} tnum">${impactTxt}</span></div>`);
+        }
+        if (res.meta.hasRealEstate) {
+          const reEqReal = Math.max(0, (res.currentAtTarget.realNW || 0) - (res.currentAtTarget.portfolioRealNW || 0));
+          const eqTxt = reEqReal >= 1 ? fmtCompact(reEqReal) : '';
+          items.push(`<div class="goal-other-row"><span><strong>Real Estate Equity${eqTxt ? ` (${eqTxt} at Age ${targetAge})` : ''}:</strong> Tracked in Net Worth only (illiquid equity excluded from SWR)</span><span class="goal-other-impact is-neutral">Excluded from SWR</span></div>`);
+        }
+
+        if (items.length) {
+          otherBannerEl.style.display = '';
+          otherBannerEl.innerHTML = `<div class="goal-other-title">Section 6 · Other Assets &amp; Income Flow (Age ${targetAge})</div><div class="goal-other-items">${items.join('')}</div>`;
+        } else {
+          otherBannerEl.style.display = 'none';
+          otherBannerEl.innerHTML = '';
+        }
+      }
+    }
 
     const bandLbl = fmtPctLabel(res.meta.sensBand);
     const bcLbl = res.meta.bcSteppedTo18 ? '17%→18%' : fmtPctLabel(res.meta.bcRate);
     const spLbl = res.meta.spouse401kEnabled ? ' + Spouse 401(k)' : '';
-    $('goal-base-comp-lbl').textContent = `Company ${bcLbl}${spLbl} + Current Bal. Alone`;
-    $('goal-low-comp-lbl').textContent = `Company ${bcLbl}${spLbl} + Current Bal. Alone`;
+    const hasPenFlow = !!(res.meta.hasPensions);
+    const hasRentFlow = !!(res.meta.hasInvestmentProperty);
+    const otherRecipeLbl = (hasPenFlow && hasRentFlow)
+      ? ' + Pension + Rental'
+      : (hasPenFlow ? ' + Pension' : (hasRentFlow ? ' + Rental' : ''));
+    const otherMatrixLbl = (hasPenFlow && hasRentFlow)
+      ? ' + Other Inc.'
+      : (hasPenFlow ? ' + Pension' : (hasRentFlow ? ' + Rental' : ''));
+    $('goal-base-comp-lbl').textContent = `Company ${bcLbl}${spLbl} + Current Bal.${otherRecipeLbl || ' Alone'}`;
+    $('goal-low-comp-lbl').textContent = `Company ${bcLbl}${spLbl} + Current Bal.${otherRecipeLbl || ' Alone'}`;
     $('goal-low-badge-chip').textContent = `-${bandLbl} Return`;
-    $('goal-matrix-comp-th').textContent = `Company ${bcLbl}${spLbl} Alone`;
+    $('goal-matrix-comp-th').textContent = `Company ${bcLbl}${spLbl}${otherMatrixLbl || ' Alone'}`;
     $('goal-matrix-low-th').textContent = `Conservative (-${bandLbl}) Recipe`;
     const applyLowBtn = $('btn-apply-low');
     if (applyLowBtn && applyLowBtn.textContent !== 'Applied ✓') {
@@ -1612,16 +1826,23 @@
       $('goal-status-title').textContent = `Age ${targetAge} is outside your projection range (currently Age ${res.meta.startAge}).`;
       $('goal-status-detail').textContent = `Pick a target retirement age higher than ${res.meta.startAge} to solve your required savings rate.`;
     } else {
-      const diff = res.currentAtTarget.realMo - targetMo;
+      const curEffMo = res.currentAtTarget.effectiveRealMo !== undefined ? res.currentAtTarget.effectiveRealMo : res.currentAtTarget.realMo;
+      const diff = curEffMo - targetMo;
       const onTrack = diff >= -0.5;
       bannerEl.className = `goal-status-banner ${onTrack ? 'on-track' : 'needs-more'}`;
       if (onTrack) {
-        $('goal-status-title').textContent = `On Track! Your current sidebar plan delivers ${fmtDollar(res.currentAtTarget.realMo)}/mo at Age ${targetAge} (+${fmtDollar(diff)}/mo surplus).`;
+        $('goal-status-title').textContent = `On Track! Your current sidebar plan delivers ${fmtDollar(curEffMo)}/mo at Age ${targetAge} (+${fmtDollar(diff)}/mo surplus).`;
       } else {
-        $('goal-status-title').textContent = `Current plan projects ${fmtDollar(res.currentAtTarget.realMo)}/mo at Age ${targetAge} (${fmtDollar(Math.abs(diff))}/mo short of ${fmtDollar(targetMo)}/mo).`;
+        $('goal-status-title').textContent = `Current plan projects ${fmtDollar(curEffMo)}/mo at Age ${targetAge} (${fmtDollar(Math.abs(diff))}/mo short of ${fmtDollar(targetMo)}/mo).`;
       }
-      const lowMoTxt = res.currentAtTargetLow ? fmtDollar(res.currentAtTargetLow.realMo) + '/mo' : '—';
-      $('goal-status-detail').textContent = `At -${bandLbl} conservative return, your current plan delivers ${lowMoTxt} at Age ${targetAge}. See exact recipes below to hit ${fmtDollar(targetMo)}/mo cleanly.`;
+      const lowEffMo = res.currentAtTargetLow
+        ? (res.currentAtTargetLow.effectiveRealMo !== undefined ? res.currentAtTargetLow.effectiveRealMo : res.currentAtTargetLow.realMo)
+        : null;
+      const lowMoTxt = lowEffMo !== null ? fmtDollar(lowEffMo) + '/mo' : '—';
+      const bridgeNote = hasPenBridge
+        ? ` Includes ${fmtDollar(res.targetPensionBridgeCreditMo)}/mo net bridge credit for your Age ${res.targetPensionEarliestDeferredAge} pension.`
+        : '';
+      $('goal-status-detail').textContent = `At -${bandLbl} conservative return, your current plan delivers ${lowMoTxt} at Age ${targetAge}.${bridgeNote} See exact recipes below to hit ${fmtDollar(targetMo)}/mo cleanly.`;
     }
 
     $('goal-earliest-val').textContent = fmtEarliestAge(res.earliestBase);
@@ -1632,7 +1853,9 @@
     renderRecipeCard('low', res.lowSol, res.meta.realReturnLow, res.meta.nomReturnLow, targetMo, targetAge, 'btn-apply-low');
 
     // Age comparison matrix
-    $('goal-matrix-sub').textContent = `Minimum savings waterfall needed to generate ${fmtDollar(targetMo)}/mo (${fmtCompact(res.requiredRealNW)} Today's $ at ${fmtPctLabel(res.swr)} SWR) at each age`;
+    $('goal-matrix-sub').textContent = (hasPenFlow || hasRentFlow)
+      ? `Minimum savings waterfall needed to generate ${fmtDollar(targetMo)}/mo in Today's $ (after rental cash flow & pension / bridge credits at each age)`
+      : `Minimum savings waterfall needed to generate ${fmtDollar(targetMo)}/mo (${fmtCompact(res.requiredRealNW)} Today's $ at ${fmtPctLabel(res.swr)} SWR) at each age`;
     $('tbody-goal-matrix').innerHTML = res.matrix.map(row => {
       const isSelected = row.age === targetAge;
       const cls = isSelected ? 'row-age-60' : (row.age === 65 ? 'row-age-65' : '');
@@ -1987,9 +2210,10 @@
       wireLedgerInputs(tbody);
     } else if (mode === 'income') {
       const showRentalCF = !!m.meta.hasInvestmentProperty;
+      const showPension = !!m.meta.hasPensions;
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>Longevity</th><th>Position</th>
-        <th>Pay Rate</th><th>Monthly Pay</th><th>Annual Pay <span class="th-sub">(w/ PS)</span></th><th>Annual <span class="th-sub">(Today's $)</span></th>${showRentalCF ? '<th>Rental<br>Cash Flow</th>' : ''}<th>Cum. Earnings</th>
+        <th>Pay Rate</th><th>Monthly Pay</th><th>Annual Pay <span class="th-sub">(w/ PS)</span></th><th>Annual <span class="th-sub">(Today's $)</span></th>${showRentalCF ? '<th>Rental<br>Cash Flow</th>' : ''}${showPension ? '<th>Pension /<br>Fixed</th>' : ''}<th>Cum. Earnings</th>
       </tr>`;
       tbody.innerHTML = displayRows.map(r => {
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
@@ -2008,6 +2232,9 @@
         const cfTip = (showRentalCF && r.re)
           ? `Run-rate: ${fmtDollar(r.re.cashFlowMo)}/mo (${fmtDollar(r.re.cashFlowMoReal)}/mo in Today's $)`
           : '';
+        const penTip = (showPension && r.pension && r.pension.annual > 0)
+          ? `${fmtDollar(r.pension.mo)}/mo (${fmtDollar(r.pension.moReal)}/mo in Today's $)`
+          : '';
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}${incBadge}</td><td>Yr ${r.longevity}</td>
           <td>
@@ -2020,6 +2247,7 @@
           <td><strong>${fmtDollar(r.annualPay)}</strong></td>
           <td>${fmtDollar(r.annualPayReal)}</td>
           ${showRentalCF ? `<td title="${escapeHtmlAttr(cfTip)}">${fmtDollar(r.re ? r.re.cashFlowAnnual : 0)}</td>` : ''}
+          ${showPension ? `<td title="${escapeHtmlAttr(penTip)}">${fmtDollar(r.pension ? r.pension.annual : 0)}</td>` : ''}
           <td>${fmtDollar(r.cumEarnings)}</td>
         </tr>`;
       }).join('');
@@ -2609,6 +2837,7 @@
     const bandTag = fmtPctLabel(lastModel.meta.sensBand).replace('%', 'Pct');
     const includeSpouse = !!lastModel.meta.spouse401kEnabled;
     const includeRE = !!lastModel.meta.hasRealEstate;
+    const includePen = !!lastModel.meta.hasPensions;
     const headers = [
       'Age', 'Year', 'Longevity', 'Seat', 'PayRate', 'AnnualPay', 'AnnualPay_Todays$',
       'IRA_Contrib', 'Emp401k_Contrib', 'CoTrad_Contrib', 'CoRoth_Contrib', 'MBCBP_Spill', 'Brok_Contrib',
@@ -2616,6 +2845,7 @@
       'TotalSaved',
       'TotalNW', 'TotalNW_Todays$', 'Trad401k_Bal', 'Roth401k_Bal', 'IRA_Bal', 'Brokerage_Bal', 'MBCBP_Bal',
       ...(includeRE ? ['RealEstate_Equity', 'RealEstate_Value', 'RealEstate_Debt', 'Rental_CashFlow_Annual'] : []),
+      ...(includePen ? ['Pension_Annual'] : []),
       `NW_Minus${bandTag}`, `NW_Plus${bandTag}`
     ];
     const lines = [headers.join(',')];
@@ -2636,10 +2866,11 @@
           (r.re ? r.re.debt : 0).toFixed(2),
           (r.re ? r.re.cashFlowAnnual : 0).toFixed(2)
         ] : []),
+        ...(includePen ? [(r.pension ? r.pension.annual : 0).toFixed(2)] : []),
         r.bal.totalNWLow.toFixed(2), r.bal.totalNWHigh.toFixed(2)
       ].join(','));
     }
-    downloadFile('Airline_Pilot_Earnings_Retirement_Model_v27.1.csv', lines.join('\n'), 'text/csv');
+    downloadFile('Airline_Pilot_Earnings_Retirement_Model_v27.2.csv', lines.join('\n'), 'text/csv');
   }
 
   function exportOverviewScreenshot(btnEl) {
@@ -2733,7 +2964,7 @@
       payscales: state.payscales,
       stress: getStressSnapshot()
     }, null, 2);
-    downloadFile('pilot-earnings-retirement-backup-v27.1.json', payload, 'application/json');
+    downloadFile('pilot-earnings-retirement-backup-v27.2.json', payload, 'application/json');
   }
 
   function downloadFile(filename, content, mime) {
@@ -3059,6 +3290,19 @@
 
     $('in-reReinvestCashFlow').addEventListener('change', e => {
       state.inputs.reReinvestCashFlow = e.target.value === 'Yes';
+      recalculate();
+    });
+
+    $('btn-add-pension').addEventListener('click', () => {
+      if (!Array.isArray(state.inputs.pensions)) state.inputs.pensions = [];
+      const n = state.inputs.pensions.length + 1;
+      const preset = n === 1
+        ? { name: 'Military Pension', monthlyAmount: 4000, startAge: 60, cola: true, reinvest: false }
+        : (n === 2
+          ? { name: 'Social Security', monthlyAmount: 3000, startAge: 67, cola: true, reinvest: false }
+          : { name: `Pension ${n}`, monthlyAmount: 2000, startAge: 60, cola: true, reinvest: false });
+      state.inputs.pensions.push(preset);
+      renderPensionsList();
       recalculate();
     });
 

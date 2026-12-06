@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Airline Pilot Earnings & Retirement Model v27.1 — Default Data & Constants
+   Airline Pilot Earnings & Retirement Model v27.2 — Default Data & Constants
    Matches Airline Pilot Earnings & Retirement Model v27.0 (Shared)
    ========================================================================== */
 (function (root) {
@@ -663,9 +663,10 @@
       { year: 2032, seat: 'Widebody FO' },
       { year: 2052, seat: 'Widebody CA' }
     ],
-    // 6. Real Estate (optional — primary residences & investment properties)
+    // 6. Other Assets & Income (optional — Real Estate & Pensions / Fixed Income)
     reReinvestCashFlow: false,    // If true, positive annual net rental cash flow reinvests into Brokerage
     properties: [],               // [{ name, type: 'investment'|'primary', value, balance, rate, yearsLeft, appreciation, monthlyCashFlow }]
+    pensions: [],                 // [{ name, monthlyAmount, startAge, cola: true, reinvest: false }]
     // Optional per-year manual overrides in Year-by-Year tab
     seatOverrides: {},            // { "2035": "Narrowbody CA" }
     balanceOverrides: {},         // { "2038": { brokerage: "+50000" | 500000 } }

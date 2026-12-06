@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Airline Pilot Earnings & Retirement Model v27.1 — Responsive SVG Charts
+   Airline Pilot Earnings & Retirement Model v27.2 — Responsive SVG Charts
    Zero external chart library dependencies; interactive hover crosshair
    ========================================================================== */
 (function (root) {
@@ -68,6 +68,7 @@
         milLeave: !!r.milLeave,
         milMakeupTotal: r.milMakeupTotal || 0,
         reCashFlowMo: r.re ? (useReal ? r.re.cashFlowMoReal : r.re.cashFlowMo) : 0,
+        pensionMo: r.pension ? (useReal ? r.pension.moReal : r.pension.mo) : 0,
         total: useReal ? r.bal.realNW : r.bal.totalNW,
         low: useReal ? r.bal.realNWLow : r.bal.totalNWLow,
         high: useReal ? r.bal.realNWHigh : r.bal.totalNWHigh,
@@ -198,6 +199,13 @@
         rowsHtml += `
           <div class="tt-row" style="color:#5EEAD4;margin-top:4px">
             <span>Rental Cash Flow</span><span class="tnum">${cfSign}${fmtDollar(Math.abs(d.reCashFlowMo))}/mo</span>
+          </div>`;
+      }
+
+      if (d.pensionMo >= 0.5) {
+        rowsHtml += `
+          <div class="tt-row" style="color:#93C5FD;margin-top:4px">
+            <span>Pension / Fixed</span><span class="tnum">+${fmtDollar(d.pensionMo)}/mo</span>
           </div>`;
       }
 
@@ -400,7 +408,7 @@
     ctx.fillStyle = '#DBEAFE';
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('v27.1', padX + titleW + 34, 30);
+    ctx.fillText('v27.2', padX + titleW + 34, 30);
 
     ctx.fillStyle = 'rgba(226,232,240,0.82)';
     ctx.font = `500 12px ${FONT}`;
@@ -455,6 +463,19 @@
 
     const earnTarget = (model.meta.lifetimeEarningsByAge && model.meta.lifetimeEarningsByAge[heroAge])
       || { nom: model.meta.lifetimeEarnings65, real: model.meta.lifetimeEarnings65Real };
+    const spendSubTxt = (() => {
+      if (!targetMs || targetMs.passed) return 'Based on current balances';
+      const hasRent = model.meta.hasInvestmentProperty && Math.abs(targetMs.reRealMo || 0) >= 0.5;
+      const hasPen = model.meta.hasPensions && (targetMs.pensionRealMo || 0) >= 0.5;
+      if (hasRent || hasPen) {
+        const portMo = targetMs.realMo - (targetMs.reRealMo || 0) - (targetMs.pensionRealMo || 0);
+        const parts = [`Port: ${fmtDollarDash(portMo)}`];
+        if (hasRent) parts.push(`Rent: ${fmtDollarDash(targetMs.reRealMo)}`);
+        if (hasPen) parts.push(`Pen: ${fmtDollarDash(targetMs.pensionRealMo)}`);
+        return parts.join(' + ') + '/mo';
+      }
+      return `Future: ${fmtDollarDash(targetMs.mo)}/mo · ${fmtPctLabel(model.meta.swr)} SWR`;
+    })();
     const kpis = [
       {
         accent: pal.accent,
@@ -466,7 +487,7 @@
         accent: '#10B981',
         label: `AGE ${heroAge} MONTHLY SPEND (TODAY'S $)`,
         val: (targetMs && !targetMs.passed) ? `${fmtDollarDash(targetMs.realMo)}/mo` : `${fmtDollarDash(model.currently.realMo)}/mo`,
-        sub: (targetMs && !targetMs.passed) ? `Future: ${fmtDollarDash(targetMs.mo)}/mo · ${fmtPctLabel(model.meta.swr)} SWR` : 'Based on current balances'
+        sub: spendSubTxt
       },
       {
         accent: '#F59E0B',
@@ -1002,7 +1023,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.1 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.2 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -1163,7 +1184,7 @@
     ctx.fillStyle = '#DBEAFE';
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('v27.1', padX + titleW + 34, 30);
+    ctx.fillText('v27.2', padX + titleW + 34, 30);
 
     ctx.fillStyle = 'rgba(226,232,240,0.84)';
     ctx.font = `500 12px ${FONT}`;
@@ -1210,6 +1231,23 @@
     // 2. Three Goal Target Cards
     const tGap = 14;
     const tW = (CW - tGap * 2) / 3;
+    const reqSubTxt = (() => {
+      const hasRe = !!(goalRes.targetReRealMo && Math.abs(goalRes.targetReRealMo) >= 0.5);
+      const hasPenAct = !!(goalRes.targetPensionActiveMo && goalRes.targetPensionActiveMo >= 0.5);
+      const hasBridge = !!(goalRes.targetPensionBridgeReserve && goalRes.targetPensionBridgeReserve >= 1);
+      if (hasBridge) {
+        const ageLbl = goalRes.targetPensionEarliestDeferredAge ? `Age ${goalRes.targetPensionEarliestDeferredAge}` : 'deferred';
+        return `${fmtCompactCard(goalRes.targetPensionPermPort)} perm + ${fmtCompactCard(goalRes.targetPensionBridgeReserve)} bridge (${ageLbl})`;
+      }
+      if (hasRe || hasPenAct) {
+        const parts = [];
+        if (hasRe) parts.push(`${fmtDollarDash(goalRes.targetReRealMo)}/mo rental`);
+        if (hasPenAct) parts.push(`${fmtDollarDash(goalRes.targetPensionActiveMo)}/mo pen`);
+        const netPort = Math.max(0, goalRes.targetMonthlyReal - (goalRes.targetReRealMo || 0) - (goalRes.targetPensionActiveMo || 0));
+        return `${fmtDollarDash(netPort * 12)}/yr port (+ ${parts.join(', ')})`;
+      }
+      return `${fmtDollarDash(goalRes.targetMonthlyReal * 12)}/yr at ${fmtPctLabel(goalRes.swr)} SWR`;
+    })();
     const targetCards = [
       {
         accent: pal.accent,
@@ -1227,7 +1265,7 @@
         accent: '#F59E0B',
         label: "REQUIRED NEST EGG (TODAY'S $)",
         val: fmtCompactCard(goalRes.requiredRealNW),
-        sub: `${fmtDollarDash(goalRes.targetMonthlyReal * 12)}/yr at ${fmtPctLabel(goalRes.swr)} SWR`
+        sub: reqSubTxt
       }
     ];
 
@@ -1259,7 +1297,8 @@
 
     // 3. Current Plan Status Banner
     const curAt = goalRes.currentAtTarget;
-    const onTrack = !!(curAt && (curAt.realMo - goalRes.targetMonthlyReal) >= -0.5);
+    const curEffMo = curAt ? (curAt.effectiveRealMo !== undefined ? curAt.effectiveRealMo : curAt.realMo) : null;
+    const onTrack = !!(curAt && (curEffMo - goalRes.targetMonthlyReal) >= -0.5);
     ctx.save();
     drawCardShell(padX, y, CW, hBanner);
     rrPath(ctx, padX, y, CW, hBanner, 12);
@@ -1273,11 +1312,14 @@
       statusTitle = `Age ${goalRes.targetAge} is outside your projection range (currently Age ${m.startAge}).`;
       statusSub = `Pick a target retirement age higher than ${m.startAge} to solve your required savings rate.`;
     } else {
-      const diff = curAt.realMo - goalRes.targetMonthlyReal;
+      const diff = curEffMo - goalRes.targetMonthlyReal;
       statusTitle = onTrack
-        ? `On Track! Current sidebar plan delivers ${fmtDollarDash(curAt.realMo)}/mo at Age ${goalRes.targetAge} (+${fmtDollarDash(diff)}/mo surplus).`
-        : `Current plan projects ${fmtDollarDash(curAt.realMo)}/mo at Age ${goalRes.targetAge} (${fmtDollarDash(Math.abs(diff))}/mo short of ${fmtDollarDash(goalRes.targetMonthlyReal)}/mo).`;
-      const lowTxt = goalRes.currentAtTargetLow ? `${fmtDollarDash(goalRes.currentAtTargetLow.realMo)}/mo` : '—';
+        ? `On Track! Current sidebar plan delivers ${fmtDollarDash(curEffMo)}/mo at Age ${goalRes.targetAge} (+${fmtDollarDash(diff)}/mo surplus).`
+        : `Current plan projects ${fmtDollarDash(curEffMo)}/mo at Age ${goalRes.targetAge} (${fmtDollarDash(Math.abs(diff))}/mo short of ${fmtDollarDash(goalRes.targetMonthlyReal)}/mo).`;
+      const lowEffMo = goalRes.currentAtTargetLow
+        ? (goalRes.currentAtTargetLow.effectiveRealMo !== undefined ? goalRes.currentAtTargetLow.effectiveRealMo : goalRes.currentAtTargetLow.realMo)
+        : null;
+      const lowTxt = lowEffMo !== null ? `${fmtDollarDash(lowEffMo)}/mo` : '—';
       statusSub = `At -${bandLbl} conservative return, your current plan delivers ${lowTxt} at Age ${goalRes.targetAge}.`;
     }
 
@@ -1405,8 +1447,11 @@
 
       // 3 Meta Rows
       const spLbl = m.spouse401kEnabled ? ' + Spouse 401(k)' : '';
+      const otherLbl = (m.hasPensions && m.hasInvestmentProperty)
+        ? ' + Pension + Rental'
+        : (m.hasPensions ? ' + Pension' : (m.hasInvestmentProperty ? ' + Rental' : ''));
       const metaRows = [
-        [`Company ${bcLbl}${spLbl} + Current Bal. Alone`, passed ? '—' : `${fmtDollarDash(sol.compOnlyMo)}/mo`],
+        [`Company ${bcLbl}${spLbl} + Current Bal.${otherLbl || ' Alone'}`, passed ? '—' : `${fmtDollarDash(sol.compOnlyMo)}/mo`],
         ['Avg Employee Savings Rate (to Target Age)', passed ? '—' : `${(sol.avgEmpPct * 100).toFixed(1)}%`],
         ['Year 1 Monthly Out-of-Pocket', passed ? '—' : `${fmtDollarDash(sol.yr1PersonalMo)}/mo`]
       ];
@@ -1532,7 +1577,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.1 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.2 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -1623,7 +1668,7 @@
     ctx.fillStyle = '#DBEAFE';
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('v27.1', padX + titleW + 34, 30);
+    ctx.fillText('v27.2', padX + titleW + 34, 30);
 
     ctx.fillStyle = 'rgba(226,232,240,0.84)';
     ctx.font = `500 12px ${FONT}`;
@@ -1737,7 +1782,19 @@
         { label: 'TOTAL SAVED', hx: 988, bold: true },
         { label: 'EMP %', hx: 1126 }
       ],
-      income: m.hasInvestmentProperty ? [
+      income: (m.hasInvestmentProperty && m.hasPensions) ? [
+        { label: 'AGE', hx: 52 },
+        { label: 'YEAR', hx: 96 },
+        { label: 'LONGEV.', hx: 152 },
+        { label: 'POSITION', hx: 248, ovSeat: true },
+        { label: 'RATE', hx: 356 },
+        { label: 'MONTHLY', hx: 454 },
+        { label: 'ANNUAL PAY', hx: 576, bold: true },
+        { label: "TODAY'S $", hx: 702 },
+        { label: 'RENTAL CF', hx: 830 },
+        { label: 'PENSION/YR', hx: 956 },
+        { label: 'CUM. EARN', hx: 1110 }
+      ] : (m.hasInvestmentProperty ? [
         { label: 'AGE', hx: 54 },
         { label: 'YEAR', hx: 100 },
         { label: 'LONGEVITY', hx: 162 },
@@ -1747,6 +1804,17 @@
         { label: 'ANNUAL PAY', hx: 636, bold: true },
         { label: "TODAY'S $", hx: 778 },
         { label: 'RENTAL CF/YR', hx: 924 },
+        { label: 'CUM. EARNINGS', hx: 1094 }
+      ] : (m.hasPensions ? [
+        { label: 'AGE', hx: 54 },
+        { label: 'YEAR', hx: 100 },
+        { label: 'LONGEVITY', hx: 162 },
+        { label: 'POSITION', hx: 268, ovSeat: true },
+        { label: 'PAY RATE', hx: 386 },
+        { label: 'MONTHLY PAY', hx: 498 },
+        { label: 'ANNUAL PAY', hx: 636, bold: true },
+        { label: "TODAY'S $", hx: 778 },
+        { label: 'PENSION/YR', hx: 924 },
         { label: 'CUM. EARNINGS', hx: 1094 }
       ] : [
         { label: 'AGE', hx: 58 },
@@ -1758,7 +1826,7 @@
         { label: 'ANNUAL PAY (W/ PS)', hx: 706, bold: true },
         { label: "ANNUAL (TODAY'S $)", hx: 896 },
         { label: 'CUM. EARNINGS', hx: 1104 }
-      ],
+      ])),
       limits: [
         { label: 'AGE', hx: 58 },
         { label: 'YEAR', hx: 108 },
@@ -1841,16 +1909,12 @@
             fmtDollarDash(r.contrib.total), `${(r.contrib.empPct * 100).toFixed(1)}%`
           ];
         } else if (mode === 'income') {
-          vals = m.hasInvestmentProperty ? [
+          vals = [
             String(r.age), String(r.year), `Yr ${r.longevity}`, r.seat,
             `$${r.payRate.toFixed(2)}`, fmtDollarDash(r.monthlyPay),
             fmtDollarDash(r.annualPay), fmtDollarDash(r.annualPayReal),
-            fmtDollarDash(r.re ? r.re.cashFlowAnnual : 0),
-            fmtDollarDash(r.cumEarnings)
-          ] : [
-            String(r.age), String(r.year), `Yr ${r.longevity}`, r.seat,
-            `$${r.payRate.toFixed(2)}`, fmtDollarDash(r.monthlyPay),
-            fmtDollarDash(r.annualPay), fmtDollarDash(r.annualPayReal),
+            ...(m.hasInvestmentProperty ? [fmtDollarDash(r.re ? r.re.cashFlowAnnual : 0)] : []),
+            ...(m.hasPensions ? [fmtDollarDash(r.pension ? r.pension.annual : 0)] : []),
             fmtDollarDash(r.cumEarnings)
           ];
         } else {
@@ -1898,7 +1962,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.1 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.2 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -2226,7 +2290,7 @@
     ctx.fillStyle = '#DBEAFE';
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('v27.1', padX + titleW + 34, 30);
+    ctx.fillText('v27.2', padX + titleW + 34, 30);
 
     ctx.fillStyle = 'rgba(226,232,240,0.84)';
     ctx.font = `500 12px ${FONT}`;
@@ -2625,7 +2689,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.1 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.2 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('Historical returns (1928–2025) are illustrative only — not financial advice', W - padX, y + 22);
 

@@ -5,22 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
-  <title>Airline Pilot Earnings &amp; Retirement Model · v27.1</title>
+  <title>Airline Pilot Earnings &amp; Retirement Model · v27.2</title>
   <meta name="description" content="100% private, client-side airline pilot career earnings, 401(k), MBCBP spill, Goal Solver, and historical market &amp; career stress test calculator." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://pilot-retirement-model.pages.dev/" />
   <meta property="og:site_name" content="Airline Pilot Earnings &amp; Retirement Model" />
-  <meta property="og:title" content="Airline Pilot Earnings &amp; Retirement Model · v27.1" />
+  <meta property="og:title" content="Airline Pilot Earnings &amp; Retirement Model · v27.2" />
   <meta property="og:description" content="100% private, client-side airline pilot earnings &amp; retirement calculator — 2023–2027 IRS rules, editable Pay Scales, MBCBP spill, Goal Solver, and Historical Market &amp; Career Stress Test." />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Airline Pilot Earnings &amp; Retirement Model · v27.1" />
+  <meta name="twitter:title" content="Airline Pilot Earnings &amp; Retirement Model · v27.2" />
   <meta name="twitter:description" content="100% private, client-side airline pilot earnings &amp; retirement calculator with editable Pay Scales, Goal Solver, and Stress Test." />
-  <link rel="manifest" href="manifest.json?v=27.1" />
+  <link rel="manifest" href="manifest.json?v=27.2" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%230B2545'/%3E%3Cpath d='M8 21l20-8-8 14-3-6-9 0z' fill='%2360A5FA'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.1c" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2" />
 </head>
 <body>
   <header class="topbar">
@@ -34,7 +34,7 @@
         <div>
           <div class="brand-title">
             Airline Pilot Earnings &amp; Retirement Model
-            <span class="version-pill">v27.1</span>
+            <span class="version-pill">v27.2</span>
           </div>
         </div>
       </div>
@@ -380,7 +380,7 @@
       <details class="input-card" open>
         <summary>
           <span class="summary-left">5. Seat Progression</span>
-          <span class="summary-meta" id="meta-seat-path">Narrowbody FO → Widebody CA</span>
+          <span class="summary-meta" id="meta-seat-path">NB FO → WB CA</span>
         </summary>
         <div class="card-body">
           <div class="seat-col-head">
@@ -424,13 +424,27 @@
         </div>
       </details>
 
-      <!-- 6. Real Estate (Optional — Collapsed by Default) -->
+      <!-- 6. Other Assets & Income (Optional — Collapsed by Default) -->
       <details class="input-card" id="card-realestate">
         <summary>
-          <span class="summary-left">6. Real Estate</span>
+          <span class="summary-left">6. Other Assets &amp; Income</span>
           <span class="summary-meta" id="meta-re-summary">None</span>
         </summary>
         <div class="card-body">
+          <div class="misc-subhead">
+            <span>Pensions &amp; Fixed Income</span>
+            <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Add Military Pension (Active Duty or Guard/Reserve), VA Disability, Social Security, Spouse Pension, or other fixed income. Enter Monthly Amount in Today's $ and the Start Age when payments begin. In Goal Solver, deferred pensions starting after your target retirement age automatically use a 0%-real cash bridge reserve.">?</span>
+          </div>
+          <div class="re-list" id="pensions-list"></div>
+          <button type="button" class="btn btn-sm" id="btn-add-pension">+ Add Pension / Income</button>
+          <p class="hint-text">Active pensions add directly to Monthly Retirement Spend (unaffected by market crashes or airline shocks). Deferred pensions reduce Goal Solver targets using smart bridge-gap math.</p>
+
+          <hr class="misc-divider" />
+
+          <div class="misc-subhead">
+            <span>Real Estate</span>
+            <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Tracks property appreciation &amp; mortgage principal paydown in Net Worth. Investment cash flow adds to Monthly Spend (grows with inflation and steps up once paid off) without applying SWR to illiquid equity.">?</span>
+          </div>
           <div class="re-list" id="re-properties-list"></div>
           <button type="button" class="btn btn-sm" id="btn-add-property">+ Add Property</button>
           <div class="field" id="wrap-reReinvest" style="display:none;margin-top:8px">
@@ -440,7 +454,7 @@
               <option value="Yes">Yes — Add to Brokerage</option>
             </select>
           </div>
-          <p class="hint-text">Tracks property appreciation &amp; mortgage principal paydown in Net Worth. Investment cash flow adds to Monthly Spend (grows with inflation and steps up once paid off) without applying SWR to illiquid equity.</p>
+          <p class="hint-text">Tracks property appreciation &amp; mortgage principal paydown in Net Worth. Investment rental cash flow adds to Monthly Spend &amp; Goal Solver without applying SWR to illiquid equity.</p>
         </div>
       </details>
 
@@ -764,11 +778,12 @@
             </div>
 
             <div class="goal-nest-box">
-              <div class="goal-nest-label"><span>Required Nest Egg</span><span class="label-sub-row">(Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Calculated as Target Monthly Spend × 12 ÷ Safe Withdrawal Rate (in Today's $).">?</span></span></div>
+              <div class="goal-nest-label"><span>Required Nest Egg</span><span class="label-sub-row">(Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Invested portfolio needed at your Target Age to fund your Target Monthly Spend (after subtracting active pensions, deferred pension bridge credits, and investment rental cash flow from Section 6) at your Safe Withdrawal Rate. Primary residence equity is excluded.">?</span></span></div>
               <div class="goal-nest-val tnum" id="goal-req-nw">$0</div>
               <div class="goal-nest-sub tnum" id="goal-req-sub">$0/yr at 4.0% SWR</div>
             </div>
           </div>
+          <div class="goal-other-banner" id="goal-other-banner" style="display:none"></div>
         </div>
 
         <div class="goal-status-banner" id="goal-status-banner">
@@ -1111,9 +1126,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.1c"></script>
-  <script src="js/engine.js?v=27.1c"></script>
-  <script src="js/charts.js?v=27.1c"></script>
-  <script src="js/app.js?v=27.1c"></script>
+  <script src="js/data.js?v=27.2"></script>
+  <script src="js/engine.js?v=27.2"></script>
+  <script src="js/charts.js?v=27.2"></script>
+  <script src="js/app.js?v=27.2"></script>
 </body>
 </html>

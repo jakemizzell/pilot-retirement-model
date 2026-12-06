@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Airline Pilot Earnings & Retirement Model v27.1 — Core Calculation Engine
+   Airline Pilot Earnings & Retirement Model v27.2 — Core Calculation Engine
    100% client-side, penny-exact parity with v27.0 Google Sheet formulas:
      - Multi-year stacked Pay Scale (SUMIFS + MAXIFS equivalent)
      - Hire Month longevity blending & remaining-month Year 1 blending
@@ -221,6 +221,145 @@
   const ZERO_RE_SNAP = { value: 0, debt: 0, equity: 0, monthlyCashFlow: 0, monthlyPI: 0 };
   const ZERO_RE_STEP = { principalPaid: 0, annualCashFlow: 0 };
   const ZERO_RE_ROW = { value: 0, debt: 0, equity: 0, equityReal: 0, principalPaid: 0, cashFlowAnnual: 0, cashFlowAnnualReal: 0, cashFlowMo: 0, cashFlowMoReal: 0 };
+  const ZERO_PENSION_ROW = { mo: 0, moReal: 0, annual: 0, annualReal: 0, reinvestAnnual: 0 };
+
+  function normalizePensions(rawPensions, birthYear) {
+    const list = Array.isArray(rawPensions) ? rawPensions : [];
+    const by = Math.round(Number(birthYear) || 1996);
+    return list
+      .filter(p => p && typeof p === 'object')
+      .map((p, idx) => {
+        const rawAge = (p.startAge !== undefined && p.startAge !== null && p.startAge !== '' && Number.isFinite(Number(p.startAge)))
+          ? Math.round(Number(p.startAge))
+          : (Number.isFinite(Number(p.startYear)) ? Math.round(Number(p.startYear) - by) : 60);
+        const startAge = Math.max(18, Math.min(100, rawAge));
+        return {
+          name: String(p.name || `Pension ${idx + 1}`).trim() || `Pension ${idx + 1}`,
+          monthlyAmount: Math.max(0, Number(p.monthlyAmount) || 0),
+          startAge,
+          startYear: by + startAge,
+          cola: p.cola !== false,
+          reinvest: !!p.reinvest
+        };
+      });
+  }
+
+  function evalPensionsAtYear(pensions, year, discFactor, months) {
+    if (!pensions || !pensions.length) return ZERO_PENSION_ROW;
+    const disc = Math.max(1e-6, Number(discFactor) || 1);
+    const mCount = Math.max(1, Math.min(12, Math.round(months || 12)));
+    let mo = 0;
+    let moReal = 0;
+    let reinvestAnnual = 0;
+    for (let k = 0; k < pensions.length; k++) {
+      const p = pensions[k];
+      if (p.monthlyAmount <= 0 || year < p.startYear) continue;
+      const pMoNom = p.cola ? (p.monthlyAmount * disc) : p.monthlyAmount;
+      const pMoReal = p.cola ? p.monthlyAmount : (p.monthlyAmount / disc);
+      mo += pMoNom;
+      moReal += pMoReal;
+      if (p.reinvest) reinvestAnnual += pMoNom * mCount;
+    }
+    if (mo === 0 && moReal === 0) return ZERO_PENSION_ROW;
+    return {
+      mo,
+      moReal,
+      annual: mo * mCount,
+      annualReal: moReal * mCount,
+      reinvestAnnual
+    };
+  }
+
+  function computePensionBridgeMetrics(pensions, retYear, retDiscFactor, infl, swr, targetMonthlyReal, reRealMo) {
+    if (!pensions || !pensions.length) {
+      return {
+        activeMoReal: 0,
+        deferredRawMoReal: 0,
+        deferredAppliedMoReal: 0,
+        bridgeCreditMoReal: 0,
+        bridgeReserveReal: 0,
+        earliestDeferredYear: null,
+        hasDeferred: false
+      };
+    }
+    const disc = Math.max(1e-6, Number(retDiscFactor) || 1);
+    const inflRate = Math.max(-0.5, Number(infl) || 0);
+    const rate = Math.max(0, Number(swr) || 0);
+    let activeMoReal = 0;
+    const deferred = [];
+
+    for (let k = 0; k < pensions.length; k++) {
+      const p = pensions[k];
+      if (p.monthlyAmount <= 0) continue;
+      if (retYear >= p.startYear) {
+        activeMoReal += p.cola ? p.monthlyAmount : (p.monthlyAmount / disc);
+      } else {
+        const gapYears = Math.max(0, p.startYear - retYear);
+        const startDisc = disc * Math.pow(1 + inflRate, gapYears);
+        const pRealAtStart = p.cola ? p.monthlyAmount : (p.monthlyAmount / Math.max(1e-6, startDisc));
+        deferred.push({ startYear: p.startYear, startAge: p.startAge, gapYears, pRealAtStart });
+      }
+    }
+
+    if (!deferred.length || rate <= 0) {
+      let minDefAge = null;
+      let minDefYr = null;
+      for (let k = 0; k < deferred.length; k++) {
+        if (minDefYr === null || deferred[k].startYear < minDefYr) {
+          minDefYr = deferred[k].startYear;
+          minDefAge = deferred[k].startAge;
+        }
+      }
+      return {
+        activeMoReal,
+        deferredRawMoReal: 0,
+        deferredAppliedMoReal: 0,
+        bridgeCreditMoReal: 0,
+        bridgeReserveReal: 0,
+        earliestDeferredYear: minDefYr,
+        earliestDeferredAge: minDefAge,
+        hasDeferred: deferred.length > 0
+      };
+    }
+
+    deferred.sort((a, b) => a.startYear - b.startYear);
+    let remGoal = Math.max(0, (Number(targetMonthlyReal) || 0) - (Number(reRealMo) || 0) - activeMoReal);
+    let deferredRawMoReal = 0;
+    let deferredAppliedMoReal = 0;
+    let bridgeCreditMoReal = 0;
+    let bridgeReserveReal = 0;
+    let earliestDeferredYear = null;
+    let earliestDeferredAge = null;
+
+    for (let k = 0; k < deferred.length; k++) {
+      const d = deferred[k];
+      deferredRawMoReal += d.pRealAtStart;
+      // Guardrail: if 0%-real cash bridge exceeds permanent SWR portfolio (gapYears * swr >= 1),
+      // bridging gives 0 net portfolio savings; never penalize with negative credit.
+      const netFactor = 1 - d.gapYears * rate;
+      if (netFactor <= 0 || remGoal <= 0) continue;
+      const applied = Math.min(d.pRealAtStart, remGoal);
+      deferredAppliedMoReal += applied;
+      bridgeCreditMoReal += applied * netFactor;
+      bridgeReserveReal += applied * 12 * d.gapYears;
+      if (earliestDeferredYear === null) {
+        earliestDeferredYear = d.startYear;
+        earliestDeferredAge = d.startAge;
+      }
+      remGoal = Math.max(0, remGoal - applied);
+    }
+
+    return {
+      activeMoReal,
+      deferredRawMoReal,
+      deferredAppliedMoReal,
+      bridgeCreditMoReal,
+      bridgeReserveReal,
+      earliestDeferredYear,
+      earliestDeferredAge,
+      hasDeferred: deferredAppliedMoReal > 0
+    };
+  }
 
   function computeMonthlyPI(balance, annualRate, yearsLeft) {
     const bal = Math.max(0, Number(balance) || 0);
@@ -561,6 +700,10 @@
     const hasInvestmentProperty = reState.some(p => p.type === 'investment');
     const reReinvestCashFlow = hasInvestmentProperty && !!inputs.reReinvestCashFlow;
 
+    const pensionList = normalizePensions(inputs.pensions, birthYear);
+    const hasPensions = pensionList.some(p => p.monthlyAmount > 0);
+    const pensionTotalTodayMo = pensionList.reduce((acc, p) => acc + p.monthlyAmount, 0);
+
     const YEARS = 50; // Rows 2..51 on Sheets
     const rows = [];
     const byAge = {};
@@ -641,6 +784,7 @@
 
       const discPow = i === 0 ? 0 : (year - startYear) - (currentMonth - 1) / 12;
       const discFactor = Math.pow(1 + infl, discPow);
+      const penSnap = hasPensions ? evalPensionsAtYear(pensionList, year, discFactor, i === 0 ? (13 - currentMonth) : 12) : ZERO_PENSION_ROW;
       const realNW = i === 0 ? totalNW : totalNW / discFactor;
       const realNWLow = i === 0 ? totalNWLow : totalNWLow / discFactor;
       const realNWHigh = i === 0 ? totalNWHigh : totalNWHigh / discFactor;
@@ -828,15 +972,19 @@
       const cReBrokerage = (reReinvestCashFlow && reStep.annualCashFlow > 0 && !hasNumericOverride(contribOv, 'brokerage'))
         ? reStep.annualCashFlow
         : 0;
-      cBrokerage += cReBrokerage;
+      const cPensionBrokerage = (penSnap.reinvestAnnual > 0 && !hasNumericOverride(contribOv, 'brokerage'))
+        ? penSnap.reinvestAnnual
+        : 0;
+      cBrokerage += cReBrokerage + cPensionBrokerage;
       const cSpouse401k = spRes.contrib;
       const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k;
-      const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage)) / annualPay;
+      const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage - cPensionBrokerage)) / annualPay;
 
       const rowObj = {
         idx: i,
         age,
         year,
+        discFactor,
         longevity,
         seat: formatDisplaySeat(seat, pct764),
         seatKey: seat,
@@ -865,6 +1013,7 @@
           cashFlowMo: reCashFlowMo,
           cashFlowMoReal: reCashFlowMoReal
         } : ZERO_RE_ROW,
+        pension: penSnap,
         limits: {
           ira: limIRA,
           c415: lim415c,
@@ -883,6 +1032,7 @@
           mbcbp: cMBCBP,
           brokerage: cBrokerage,
           reBrokerage: cReBrokerage,
+          pensionBrokerage: cPensionBrokerage,
           spouse401k: cSpouse401k,
           spouseMaxCap: spRes.maxCap,
           total: cTotalSaved,
@@ -970,7 +1120,7 @@
       const nw = interpolateField(targetAge, nwGetter);
       const realNW = interpolateField(targetAge, realGetter);
       if (nw === null || realNW === null) {
-        return { age: targetAge, passed: true, nw: null, awd: null, mo: null, realMo: null, realNW: null, portfolioNW: null, portfolioRealNW: null, reEquity: null, reEquityReal: null, reMo: null, reRealMo: null };
+        return { age: targetAge, passed: true, nw: null, awd: null, mo: null, realMo: null, realNW: null, portfolioNW: null, portfolioRealNW: null, reEquity: null, reEquityReal: null, reMo: null, reRealMo: null, pensionMo: null, pensionRealMo: null };
       }
       const portfolioNW = portGetter ? interpolateField(targetAge, portGetter) : nw;
       const portfolioRealNW = portRealGetter ? interpolateField(targetAge, portRealGetter) : realNW;
@@ -978,16 +1128,32 @@
       const reEquityReal = realNW - portfolioRealNW;
       const reMo = hasInvestmentProperty ? interpolateField(targetAge, r => r.re.cashFlowMo) : 0;
       const reRealMo = hasInvestmentProperty ? interpolateField(targetAge, r => r.re.cashFlowMoReal) : 0;
-      const mo = (portfolioNW * swr) / 12 + reMo;
-      const realMo = (portfolioRealNW / 12) * swr + reRealMo;
+      let pensionMo = 0;
+      let pensionRealMo = 0;
+      if (hasPensions) {
+        const r0 = byAge[targetAge];
+        const r1 = byAge[targetAge + 1];
+        const frac = targetAge === startAge
+          ? (birthMonth - currentMonth) / (13 - currentMonth)
+          : (birthMonth - 1) / 12;
+        const msDisc = (r0 && r1 && r0.discFactor > 0)
+          ? r0.discFactor * Math.pow(r1.discFactor / r0.discFactor, frac)
+          : Math.pow(1 + infl, Math.max(0, (birthYear + targetAge - startYear) + (birthMonth - currentMonth) / 12));
+        const pEval = evalPensionsAtYear(pensionList, birthYear + targetAge, msDisc, 12);
+        pensionMo = pEval.mo;
+        pensionRealMo = pEval.moReal;
+      }
+      const mo = (portfolioNW * swr) / 12 + reMo + pensionMo;
+      const realMo = (portfolioRealNW / 12) * swr + reRealMo + pensionRealMo;
       const awd = mo * 12;
-      return { age: targetAge, passed: false, nw, awd, mo, realMo, realNW, portfolioNW, portfolioRealNW, reEquity, reEquityReal, reMo, reRealMo };
+      return { age: targetAge, passed: false, nw, awd, mo, realMo, realNW, portfolioNW, portfolioRealNW, reEquity, reEquityReal, reMo, reRealMo, pensionMo, pensionRealMo };
     }
 
     const currentTotal = rows[0].bal.totalNW;
     const currentPort = rows[0].bal.portfolioNW;
     const currentReEq = rows[0].bal.realEstate;
     const currentReMo = hasInvestmentProperty ? rows[0].re.cashFlowMo : 0;
+    const currentPenMo = hasPensions ? rows[0].pension.mo : 0;
     const currently = {
       label: 'Currently',
       nw: currentTotal,
@@ -995,9 +1161,11 @@
       reEquity: currentReEq,
       reMo: currentReMo,
       reRealMo: currentReMo,
-      awd: currentPort * swr + currentReMo * 12,
-      mo: (currentPort * swr) / 12 + currentReMo,
-      realMo: (currentPort / 12) * swr + currentReMo,
+      pensionMo: currentPenMo,
+      pensionRealMo: currentPenMo,
+      awd: currentPort * swr + (currentReMo + currentPenMo) * 12,
+      mo: (currentPort * swr) / 12 + currentReMo + currentPenMo,
+      realMo: (currentPort / 12) * swr + currentReMo + currentPenMo,
       realNW: currentTotal
     };
 
@@ -1121,6 +1289,10 @@
         hasInvestmentProperty,
         rePropertyCount: reState.length,
         reReinvestCashFlow,
+        hasPensions,
+        pensionCount: pensionList.length,
+        pensionTotalTodayMo,
+        pensions: pensionList,
         swr,
         spouse401kEnabled: spEnabled,
         spouse401kType: spType,
@@ -1148,7 +1320,7 @@
 
   /* ---- Goal Solver Helpers ---- */
 
-  function getMetricsAtAge(model, targetAge, variant) {
+  function getMetricsAtAge(model, targetAge, variant, opts) {
     const m = model.meta;
     if (targetAge < m.startAge || (targetAge === m.startAge && m.currentMonth >= m.birthMonth)) {
       return null;
@@ -1173,9 +1345,42 @@
       + frac * ((r1.bal[portRealKey] !== undefined ? r1.bal[portRealKey] : r1.bal[realKey]) - (r0.bal[portRealKey] !== undefined ? r0.bal[portRealKey] : r0.bal[realKey]));
     const reMo = (r0.re ? r0.re.cashFlowMo : 0) + frac * ((r1.re ? r1.re.cashFlowMo : 0) - (r0.re ? r0.re.cashFlowMo : 0));
     const reRealMo = (r0.re ? r0.re.cashFlowMoReal : 0) + frac * ((r1.re ? r1.re.cashFlowMoReal : 0) - (r0.re ? r0.re.cashFlowMoReal : 0));
-    const mo = (portfolioNW * m.swr) / 12 + reMo;
-    const realMo = (portfolioRealNW / 12) * m.swr + reRealMo;
-    return { nw, realNW, portfolioNW, portfolioRealNW, reMo, reRealMo, realMo, awd: mo * 12, mo };
+
+    let pensionMo = 0;
+    let pensionRealMo = 0;
+    let pensionBridgeCreditMo = 0;
+    let pensionBridgeReserveReal = 0;
+    let pensionDeferredAppliedMo = 0;
+    let pensionEarliestDeferredYear = null;
+    let pensionEarliestDeferredAge = null;
+    if (m.hasPensions && m.pensions && m.pensions.length) {
+      const msYear = m.birthYear + targetAge;
+      const msDisc = (r0.discFactor > 0 && r1.discFactor > 0)
+        ? r0.discFactor * Math.pow(r1.discFactor / r0.discFactor, frac)
+        : Math.pow(1 + m.infl, Math.max(0, (msYear - m.startYear) + (m.birthMonth - m.currentMonth) / 12));
+      const pEval = evalPensionsAtYear(m.pensions, msYear, msDisc, 12);
+      pensionMo = pEval.mo;
+      pensionRealMo = pEval.moReal;
+      if (opts && opts.usePensionBridge) {
+        const br = computePensionBridgeMetrics(m.pensions, msYear, msDisc, m.infl, m.swr, opts.targetMonthlyReal, reRealMo);
+        pensionBridgeCreditMo = br.bridgeCreditMoReal;
+        pensionBridgeReserveReal = br.bridgeReserveReal;
+        pensionDeferredAppliedMo = br.deferredAppliedMoReal;
+        pensionEarliestDeferredYear = br.earliestDeferredYear;
+        pensionEarliestDeferredAge = br.earliestDeferredAge;
+      }
+    }
+
+    const mo = (portfolioNW * m.swr) / 12 + reMo + pensionMo;
+    const realMo = (portfolioRealNW / 12) * m.swr + reRealMo + pensionRealMo;
+    const effectiveRealMo = realMo + pensionBridgeCreditMo;
+    return {
+      nw, realNW, portfolioNW, portfolioRealNW,
+      reMo, reRealMo,
+      pensionMo, pensionRealMo,
+      pensionBridgeCreditMo, pensionBridgeReserveReal, pensionDeferredAppliedMo, pensionEarliestDeferredYear, pensionEarliestDeferredAge,
+      realMo, effectiveRealMo, awd: mo * 12, mo
+    };
   }
 
   function findEarliestGoalAge(model, targetMonthlyReal, variant) {
@@ -1185,11 +1390,14 @@
     const realKey = variant === 'low' ? 'realNWLow' : (variant === 'high' ? 'realNWHigh' : 'realNW');
     const rows = model.rows;
     if (!rows.length) return null;
+    const hasPensions = !!(model.meta.hasPensions && model.meta.pensions && model.meta.pensions.length);
 
     const moAt = r => {
       const pr = r.bal[portRealKey] !== undefined ? r.bal[portRealKey] : r.bal[realKey];
       const reMo = r.re ? r.re.cashFlowMoReal : 0;
-      return (pr / 12) * swr + reMo;
+      if (!hasPensions) return (pr / 12) * swr + reMo;
+      const br = computePensionBridgeMetrics(model.meta.pensions, r.year, r.discFactor || 1, model.meta.infl, swr, targetMonthlyReal, reMo);
+      return (pr / 12) * swr + reMo + br.activeMoReal + br.bridgeCreditMoReal;
     };
     if (moAt(rows[0]) >= targetMonthlyReal) {
       return { alreadyMet: true, ageExact: model.meta.startAge, ageYears: model.meta.startAge, extraMonths: 0, year: rows[0].year };
@@ -1219,28 +1427,29 @@
     return null;
   }
 
-  function summarizeSolution(model, targetAge, stage, emp401kMode, iraMode, brokeragePct, compOnlyMo) {
-    const metrics = getMetricsAtAge(model, targetAge, 'base');
+  function summarizeSolution(model, targetAge, stage, emp401kMode, iraMode, brokeragePct, compOnlyMo, targetMonthlyReal) {
+    const metrics = getMetricsAtAge(model, targetAge, 'base', { usePensionBridge: true, targetMonthlyReal });
     // Compute average employee savings rate (% of pay) across working years up to targetAge
     let sumEmp = 0;
     let sumPay = 0;
     for (const r of model.rows) {
       if (r.age < targetAge) {
-        sumEmp += r.contrib.ira + r.contrib.emp401k + Math.max(0, r.contrib.brokerage - (r.contrib.reBrokerage || 0));
+        sumEmp += r.contrib.ira + r.contrib.emp401k + Math.max(0, r.contrib.brokerage - (r.contrib.reBrokerage || 0) - (r.contrib.pensionBrokerage || 0));
         sumPay += r.annualPay;
       }
     }
     const avgEmpPct = sumPay > 0 ? sumEmp / sumPay : 0;
     const yr1 = model.rows[0];
     const yr1Months = yr1 ? (13 - model.meta.currentMonth) : 12;
-    const yr1PersonalMo = yr1 ? (yr1.contrib.ira + yr1.contrib.emp401k + Math.max(0, yr1.contrib.brokerage - (yr1.contrib.reBrokerage || 0))) / yr1Months : 0;
+    const yr1PersonalMo = yr1 ? (yr1.contrib.ira + yr1.contrib.emp401k + Math.max(0, yr1.contrib.brokerage - (yr1.contrib.reBrokerage || 0) - (yr1.contrib.pensionBrokerage || 0))) / yr1Months : 0;
 
     return {
       stage,               // 'company_only' | '401k_only' | '401k_ira' | '401k_ira_brok' | 'unreachable' | 'passed'
       emp401kMode,         // '0' | 'Max First' | numeric string
       iraMode,             // '0' | 'Max' | numeric string
       brokeragePct,        // number (0..1)
-      achievedRealMo: metrics ? metrics.realMo : 0,
+      achievedRealMo: metrics ? metrics.effectiveRealMo : 0,
+      achievedActiveRealMo: metrics ? metrics.realMo : 0,
       achievedRealNW: metrics ? metrics.realNW : 0,
       achievedNW: metrics ? metrics.nw : 0,
       compOnlyMo,
@@ -1258,8 +1467,8 @@
     const evalCfg = (emp401kMode, iraMode, brokeragePct) => {
       const cfg = Object.assign({}, inpBase, { emp401kMode, iraMode, brokerageMode: 'pct', brokeragePct });
       const m = runModel(cfg, payscales, psIdx);
-      const met = getMetricsAtAge(m, targetAge, 'base');
-      return { m, met, mo: met ? met.realMo : null };
+      const met = getMetricsAtAge(m, targetAge, 'base', { usePensionBridge: true, targetMonthlyReal });
+      return { m, met, mo: met ? met.effectiveRealMo : null };
     };
 
     // Check if targetAge already passed or out of 50-year horizon
@@ -1271,7 +1480,7 @@
 
     // Stage 0: Company 18% B/C + Current Balances alone already meet goal!
     if (s0.mo >= targetMonthlyReal - 0.5) {
-      return summarizeSolution(s0.m, targetAge, 'company_only', '0', '0', 0, compOnlyMo);
+      return summarizeSolution(s0.m, targetAge, 'company_only', '0', '0', 0, compOnlyMo, targetMonthlyReal);
     }
 
     // Stage 1: Employee 401(k) only (0% -> Max First)
@@ -1288,9 +1497,9 @@
       // Fall back to Max First if rounded pct still falls short (low-pay edge case) or is within $5/mo of Max First
       const testRes = evalCfg(String(pctRounded), '0', 0);
       if (testRes.mo < targetMonthlyReal - 0.5 || (s1Max.mo - testRes.mo < 5 && pctRounded >= 0.25)) {
-        return summarizeSolution(s1Max.m, targetAge, '401k_only', 'Max First', '0', 0, compOnlyMo);
+        return summarizeSolution(s1Max.m, targetAge, '401k_only', 'Max First', '0', 0, compOnlyMo, targetMonthlyReal);
       }
-      return summarizeSolution(testRes.m, targetAge, '401k_only', String(pctRounded), '0', 0, compOnlyMo);
+      return summarizeSolution(testRes.m, targetAge, '401k_only', String(pctRounded), '0', 0, compOnlyMo, targetMonthlyReal);
     }
 
     // Stage 2: Max Employee 401(k) + IRA (0% -> Max)
@@ -1305,15 +1514,15 @@
       const pctRounded = Math.ceil(hi * 1000) / 1000;
       const testRes = evalCfg('Max First', String(pctRounded), 0);
       if (testRes.mo < targetMonthlyReal - 0.5 || (s2Max.mo - testRes.mo < 5 && pctRounded >= 0.10)) {
-        return summarizeSolution(s2Max.m, targetAge, '401k_ira', 'Max First', 'Max', 0, compOnlyMo);
+        return summarizeSolution(s2Max.m, targetAge, '401k_ira', 'Max First', 'Max', 0, compOnlyMo, targetMonthlyReal);
       }
-      return summarizeSolution(testRes.m, targetAge, '401k_ira', 'Max First', String(pctRounded), 0, compOnlyMo);
+      return summarizeSolution(testRes.m, targetAge, '401k_ira', 'Max First', String(pctRounded), 0, compOnlyMo, targetMonthlyReal);
     }
 
     // Stage 3: Max Employee 401(k) + Max IRA + Taxable Brokerage % (0% -> 100%)
     const s3Max = evalCfg('Max First', 'Max', 1.0);
     if (s3Max.mo < targetMonthlyReal - 0.5) {
-      return summarizeSolution(s3Max.m, targetAge, 'unreachable', 'Max First', 'Max', 1.0, compOnlyMo);
+      return summarizeSolution(s3Max.m, targetAge, 'unreachable', 'Max First', 'Max', 1.0, compOnlyMo, targetMonthlyReal);
     }
 
     let lo = 0, hi = 1.0;
@@ -1324,7 +1533,7 @@
     }
     const brokRounded = Math.ceil(hi * 1000) / 1000;
     const finalRes = evalCfg('Max First', 'Max', brokRounded);
-    return summarizeSolution(finalRes.m, targetAge, '401k_ira_brok', 'Max First', 'Max', brokRounded, compOnlyMo);
+    return summarizeSolution(finalRes.m, targetAge, '401k_ira_brok', 'Max First', 'Max', brokRounded, compOnlyMo, targetMonthlyReal);
   }
 
   function solveRetirementGoal(rawInputs, rawPayscales, targetMonthlyReal, targetAge) {
@@ -1336,10 +1545,18 @@
     const psIdx = buildPayScaleIndex(payscales);
     const currentModel = runModel(inputs, payscales, psIdx);
     const swr = currentModel.meta.swr;
-    const currentAtTarget = getMetricsAtAge(currentModel, targetAge, 'base');
-    const currentAtTargetLow = getMetricsAtAge(currentModel, targetAge, 'low');
+    const currentAtTarget = getMetricsAtAge(currentModel, targetAge, 'base', { usePensionBridge: true, targetMonthlyReal });
+    const currentAtTargetLow = getMetricsAtAge(currentModel, targetAge, 'low', { usePensionBridge: true, targetMonthlyReal });
     const targetReRealMo = currentAtTarget ? (currentAtTarget.reRealMo || 0) : 0;
-    const requiredRealNW = swr > 0 ? Math.max(0, (targetMonthlyReal - targetReRealMo) * 12) / swr : 0;
+    const targetPensionActiveMo = currentAtTarget ? (currentAtTarget.pensionRealMo || 0) : 0;
+    const targetPensionBridgeCreditMo = currentAtTarget ? (currentAtTarget.pensionBridgeCreditMo || 0) : 0;
+    const targetPensionBridgeReserve = currentAtTarget ? (currentAtTarget.pensionBridgeReserveReal || 0) : 0;
+    const targetPensionDeferredAppliedMo = currentAtTarget ? (currentAtTarget.pensionDeferredAppliedMo || 0) : 0;
+    const targetPensionEarliestDeferredYear = currentAtTarget ? currentAtTarget.pensionEarliestDeferredYear : null;
+    const targetPensionEarliestDeferredAge = currentAtTarget ? currentAtTarget.pensionEarliestDeferredAge : null;
+    const totalIncomeCreditMo = targetReRealMo + targetPensionActiveMo + targetPensionBridgeCreditMo;
+    const requiredRealNW = swr > 0 ? Math.max(0, (targetMonthlyReal - totalIncomeCreditMo) * 12) / swr : 0;
+    const targetPensionPermPort = Math.max(0, requiredRealNW - targetPensionBridgeReserve);
 
     const earliestBase = findEarliestGoalAge(currentModel, targetMonthlyReal, 'base');
     const earliestLow = findEarliestGoalAge(currentModel, targetMonthlyReal, 'low');
@@ -1362,6 +1579,13 @@
       swr,
       requiredRealNW,
       targetReRealMo,
+      targetPensionActiveMo,
+      targetPensionBridgeCreditMo,
+      targetPensionBridgeReserve,
+      targetPensionDeferredAppliedMo,
+      targetPensionEarliestDeferredYear,
+      targetPensionEarliestDeferredAge,
+      targetPensionPermPort,
       currentAtTarget,
       currentAtTargetLow,
       earliestBase,
@@ -1598,6 +1822,10 @@
     const hasRealEstate = reState.length > 0;
     const hasInvestmentProperty = reState.some(p => p.type === 'investment');
     const reReinvestCashFlow = hasInvestmentProperty && !!inputs.reReinvestCashFlow;
+
+    const pensionList = normalizePensions(inputs.pensions, birthYear);
+    const hasPensions = pensionList.some(p => p.monthlyAmount > 0);
+    const pensionTotalTodayMo = pensionList.reduce((acc, p) => acc + p.monthlyAmount, 0);
     if (hasRealEstate) {
       peakRealNW += snapshotRealEstate(reState).equity;
     }
@@ -1750,6 +1978,8 @@
 
       const reSnap = hasRealEstate ? snapshotRealEstate(reState) : ZERO_RE_SNAP;
       const reStep = hasRealEstate ? advanceRealEstateYear(reState, i === 0 ? (13 - currentMonth) : 12, yearInfl) : ZERO_RE_STEP;
+      const rowDiscFactor = i === 0 ? 1 : cumRealDisc;
+      const penSnap = hasPensions ? evalPensionsAtYear(pensionList, year, rowDiscFactor, i === 0 ? (13 - currentMonth) : 12) : ZERO_PENSION_ROW;
 
       const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
       const totalNW = portfolioNW + reSnap.equity;
@@ -1944,7 +2174,10 @@
       const cReBrokerage = (reReinvestCashFlow && reStep.annualCashFlow > 0 && !hasNumericOverride(contribOv, 'brokerage'))
         ? reStep.annualCashFlow
         : 0;
-      cBrokerage += cReBrokerage;
+      const cPensionBrokerage = (penSnap.reinvestAnnual > 0 && !hasNumericOverride(contribOv, 'brokerage'))
+        ? penSnap.reinvestAnnual
+        : 0;
+      cBrokerage += cReBrokerage + cPensionBrokerage;
       const cSpouse401k = spRes.contrib;
       const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k;
 
@@ -1952,6 +2185,7 @@
         idx: i,
         age,
         year,
+        discFactor: rowDiscFactor,
         seat,
         annualPay,
         annualPayReal,
@@ -1980,6 +2214,7 @@
           cashFlowMo: reCashFlowMo,
           cashFlowMoReal: reCashFlowMoReal
         },
+        pension: penSnap,
         bal: {
           totalNW,
           realNW,
@@ -2039,7 +2274,22 @@
       const portRealNW = r0.bal.portfolioRealNW + frac * (r1.bal.portfolioRealNW - r0.bal.portfolioRealNW);
       const reMo = r0.re.cashFlowMo + frac * (r1.re.cashFlowMo - r0.re.cashFlowMo);
       const reRealMo = r0.re.cashFlowMoReal + frac * (r1.re.cashFlowMoReal - r0.re.cashFlowMoReal);
-      return { nw, realNW, portfolioNW: portNW, portfolioRealNW: portRealNW, reMo, reRealMo, realMo: (portRealNW / 12) * swr + reRealMo, mo: (portNW * swr) / 12 + reMo };
+      let pensionMo = 0;
+      let pensionRealMo = 0;
+      if (hasPensions) {
+        const msDisc = (r0.discFactor > 0 && r1.discFactor > 0)
+          ? r0.discFactor * Math.pow(r1.discFactor / r0.discFactor, frac)
+          : Math.pow(1 + baseInfl, Math.max(0, (birthYear + a - startYear) + (birthMonth - currentMonth) / 12));
+        const pEval = evalPensionsAtYear(pensionList, birthYear + a, msDisc, 12);
+        pensionMo = pEval.mo;
+        pensionRealMo = pEval.moReal;
+      }
+      return {
+        nw, realNW, portfolioNW: portNW, portfolioRealNW: portRealNW,
+        reMo, reRealMo, pensionMo, pensionRealMo,
+        realMo: (portRealNW / 12) * swr + reRealMo + pensionRealMo,
+        mo: (portNW * swr) / 12 + reMo + pensionMo
+      };
     }
 
     const atTarget = interpAt(targetAge);
@@ -2333,6 +2583,7 @@
   root.PilotEngine = {
     runModel,
     computeMonthlyPI,
+    computePensionBridgeMetrics,
     lookupPayScaleRate,
     resolveSeatForYear,
     getLatestContractYear,
