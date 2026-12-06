@@ -655,6 +655,9 @@
 
     // 5. Career Seat Milestones (effective year -> seat: 5 yrs Narrow Body FO, 20 yrs Wide Body FO, Wide Body CA at Yr +25)
     pct764: 0,                    // Optional 0..1 share of 757/767 flying on 767-400 (Wide Body pay); labels seat 757/764 when > 0
+    milLeaveEnabled: false,       // Optional extended military leave (AGR / orders) under USERRA
+    milLeaveStart: 2028,          // First calendar year on military leave (inclusive)
+    milLeaveEnd: 2030,            // Last calendar year on military leave (inclusive; returns milLeaveEnd + 1)
     seatMilestones: [
       { year: 2027, seat: 'Narrow Body FO' },
       { year: 2032, seat: 'Wide Body FO' },
@@ -688,6 +691,9 @@
     d.currentMonth = mo;
     d.yearHired = Math.min(yr, 2024);
     d.hireMonth = 2;
+    d.milLeaveEnabled = false;
+    d.milLeaveStart = yr + 1;
+    d.milLeaveEnd = yr + 3;
     d.seatMilestones = [
       { year: yr, seat: 'Narrow Body FO' },
       { year: yr + 5, seat: 'Wide Body FO' },

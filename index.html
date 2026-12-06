@@ -400,6 +400,26 @@
             </div>
             <input type="range" id="sl-pct764" min="0" max="100" step="5" />
           </div>
+          <div class="field" style="margin-top:8px">
+            <label for="in-milLeaveEnabled">Military Leave (AGR / Orders)? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Models an extended active-duty military leave (AGR / orders) across the selected calendar years. Under USERRA, longevity keeps accruing while airline pay &amp; payroll deferrals pause during leave; missed Company PRAP / MBCBP contributions (tested against each leave year's IRS limits, with 0% lost-earnings accrual) deposit as a lump sum upon return the following year.">?</span></label>
+            <select id="in-milLeaveEnabled">
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
+            </select>
+          </div>
+          <div class="field sub-field" id="wrap-milLeave" style="display:none">
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="in-milLeaveStart">Start Year</label>
+                <input type="number" id="in-milLeaveStart" min="2023" max="2080" step="1" />
+              </div>
+              <div class="field">
+                <label for="in-milLeaveEnd">End Year <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Last full calendar year on military leave (inclusive). You return to active airline flying and receive your USERRA PRAP make-up lump sum in the following year (End Year + 1).">?</span></label>
+                <input type="number" id="in-milLeaveEnd" min="2023" max="2080" step="1" />
+              </div>
+            </div>
+            <p class="hint-text" id="mil-leave-hint"></p>
+          </div>
           <p class="hint-text">Tip: You can also tweak any individual year directly in the <strong>Year-by-Year → Income</strong> tab.</p>
         </div>
       </details>

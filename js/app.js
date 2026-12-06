@@ -470,7 +470,9 @@
     ['in-brokerageFixedAmount', 'brokerageFixedAmount'],
     ['in-spouseBirthYear', 'spouseBirthYear'],
     ['in-spouseRetireYear', 'spouseRetireYear'],
-    ['in-spouseFixedAmount', 'spouseFixedAmount']
+    ['in-spouseFixedAmount', 'spouseFixedAmount'],
+    ['in-milLeaveStart', 'milLeaveStart'],
+    ['in-milLeaveEnd', 'milLeaveEnd']
   ];
 
   const CURRENCY_INPUT_IDS = new Set([
@@ -925,6 +927,8 @@
     $('in-spouse401kMode').value = inp.spouse401kMode || 'max_catchup';
     $('wrap-spouse401k').style.display = inp.spouse401kEnabled ? '' : 'none';
     $('wrap-spouseFixed').style.display = (inp.spouse401kEnabled && inp.spouse401kMode === 'fixed') ? 'flex' : 'none';
+    $('in-milLeaveEnabled').value = inp.milLeaveEnabled ? 'Yes' : 'No';
+    $('wrap-milLeave').style.display = inp.milLeaveEnabled ? '' : 'none';
     syncYearDependentUI(inp.currentYear);
 
     // Sync Goal Solver controls
@@ -1080,6 +1084,28 @@
     $('wrap-brokerageFixed').style.display = bMode === 'fixed' ? '' : 'none';
     $('wrap-spouse401k').style.display = inp.spouse401kEnabled ? '' : 'none';
     $('wrap-spouseFixed').style.display = (inp.spouse401kEnabled && inp.spouse401kMode === 'fixed') ? 'flex' : 'none';
+    $('wrap-milLeave').style.display = inp.milLeaveEnabled ? '' : 'none';
+    const milHint = $('mil-leave-hint');
+    if (milHint && inp.milLeaveEnabled) {
+      const msYr = Math.round(Number(inp.milLeaveStart) || 0);
+      const meYr = Math.round(Number(inp.milLeaveEnd) || 0);
+      if (!msYr || !meYr || meYr < msYr) {
+        milHint.textContent = 'End Year must be on or after Start Year.';
+        milHint.style.color = 'var(--amber)';
+      } else if (meYr < m.meta.startYear) {
+        milHint.textContent = `Leave ended before ${m.meta.startYear} — already reflected in your Current Balances.`;
+        milHint.style.color = 'var(--amber)';
+      } else if (m.meta.milPendingUnreturned > 0 && m.meta.milMakeupTotal === 0) {
+        milHint.textContent = `Leave extends past horizon — USERRA PRAP lump sum (${fmtDollar(m.meta.milPendingUnreturned)}) requires returning to active flying.`;
+        milHint.style.color = 'var(--amber)';
+      } else {
+        const yrs = m.meta.milLeaveYears || (meYr - msYr + 1);
+        const yrSpan = msYr === meYr ? String(msYr) : `${msYr}–${meYr}`;
+        const mbcPart = m.meta.milMakeupMbcbp > 0 ? ` + ${fmtDollar(m.meta.milMakeupMbcbp)} MBCBP` : '';
+        milHint.textContent = `On leave ${yrSpan} (${yrs} ${yrs === 1 ? 'yr' : 'yrs'}) · Returns ${m.meta.milReturnYear} with ${fmtDollar(m.meta.milMakeupPrap)} PRAP${mbcPart} lump sum.`;
+        milHint.style.color = '';
+      }
+    }
     const spCapHint = $('spouse-cap-hint');
     if (spCapHint && inp.spouse401kEnabled) {
       const cap = m.meta.spouseYr1MaxCap || 0;
@@ -1728,8 +1754,18 @@
       const ovMap = state.inputs.contribOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
+        let yrBadge = '';
+        if (r.milLeave) {
+          const accTot = (r.milAccruedPrap || 0) + (r.milAccruedMbcbp || 0);
+          const milTip = `Military Leave (USERRA): Airline pay & payroll deferrals paused. Accrued ${fmtDollar(accTot)} in Company PRAP/MBCBP (0% lost earnings) for lump-sum deposit in ${m.meta.milReturnYear}.`;
+          yrBadge = `<span class="mil-badge" title="${escapeHtmlAttr(milTip)}">Mil</span>`;
+        } else if (r.milMakeupTotal > 0) {
+          const mbcTxt = r.milMakeupMbcbp > 0 ? ` + ${fmtDollar(r.milMakeupMbcbp)} MBCBP` : '';
+          const retTip = `USERRA Return Make-Up (IRC § 414(u)): Includes ${fmtDollar(r.milMakeupPrap)} PRAP${mbcTxt} lump sum from ${m.meta.milLeaveStart}–${m.meta.milLeaveEnd} military leave.`;
+          yrBadge = `<span class="userra-badge" title="${escapeHtmlAttr(retTip)}">USERRA</span>`;
+        }
         return `<tr class="${cls}">
-          <td>${r.age}</td><td>${r.year}</td>
+          <td>${r.age}</td><td>${r.year}${yrBadge}</td>
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'ira', r.contrib.ira, ovMap, clsMap.ira)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'emp401k', r.contrib.emp401k, ovMap, clsMap.emp401k)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'coTrad', r.contrib.coTrad, ovMap, clsMap.coTrad)}
@@ -1751,16 +1787,21 @@
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
         const isOverridden = !!(state.inputs.seatOverrides && state.inputs.seatOverrides[String(r.year)]);
         const colaCnt = r.colaYears || 0;
-        const rateTip = r.colaPhase === 'contract'
-          ? `${r.year}: Scheduled Pay Scale contract rate`
-          : (r.colaPhase === 'active'
-            ? `${r.year}: Active contract COLA (+${fmtPctLabel(m.meta.cola)}; ${colaCnt} cumulative COLA ${colaCnt === 1 ? 'raise' : 'raises'})`
-            : `${r.year}: Negotiation pause (0% COLA; ${colaCnt} cumulative COLA ${colaCnt === 1 ? 'raise' : 'raises'})`);
+        const rateTip = r.milLeave
+          ? `${r.year}: Military Leave (USERRA deemed rate — longevity continues accruing; airline pay $0 while on orders; ${fmtDollar((r.milAccruedPrap || 0) + (r.milAccruedMbcbp || 0))} PRAP/MBCBP accrued for ${m.meta.milReturnYear} return)`
+          : (r.colaPhase === 'contract'
+            ? `${r.year}: Scheduled Pay Scale contract rate`
+            : (r.colaPhase === 'active'
+              ? `${r.year}: Active contract COLA (+${fmtPctLabel(m.meta.cola)}; ${colaCnt} cumulative COLA ${colaCnt === 1 ? 'raise' : 'raises'})`
+              : `${r.year}: Negotiation pause (0% COLA; ${colaCnt} cumulative COLA ${colaCnt === 1 ? 'raise' : 'raises'})`));
+        const incBadge = r.milLeave
+          ? `<span class="mil-badge" title="On Military Leave (AGR / Orders) — airline pay $0; USERRA PRAP make-up deposits in ${m.meta.milReturnYear}">Mil</span>`
+          : '';
         return `<tr class="${cls}">
-          <td>${r.age}</td><td>${r.year}</td><td>Yr ${r.longevity}</td>
+          <td>${r.age}</td><td>${r.year}${incBadge}</td><td>Yr ${r.longevity}</td>
           <td>
             <select class="ledger-seat-select" data-yr="${r.year}" style="${isOverridden ? 'border-color:var(--amber)' : ''}">
-              ${buildSeatOptionsHtml(r.seat)}
+              ${buildSeatOptionsHtml(r.seatKey || r.seat)}
             </select>
           </td>
           <td title="${escapeHtmlAttr(rateTip)}">$${r.payRate.toFixed(2)}</td>
@@ -2516,7 +2557,7 @@
       }
     }
 
-    const YEAR_KEYS = new Set(['currentYear', 'yearHired', 'birthYear', 'spouseBirthYear', 'spouseRetireYear']);
+    const YEAR_KEYS = new Set(['currentYear', 'yearHired', 'birthYear', 'spouseBirthYear', 'spouseRetireYear', 'milLeaveStart', 'milLeaveEnd']);
     for (const [id, key, slId] of NUM_FIELDS) {
       if (CURRENCY_INPUT_IDS.has(id)) {
         const allowEmptyZero = EMPTY_ZERO_CURRENCY_IDS.has(id);
@@ -2658,6 +2699,22 @@
       state.inputs.spouse401kEnabled = e.target.value === 'Yes';
       $('wrap-spouse401k').style.display = state.inputs.spouse401kEnabled ? '' : 'none';
       $('wrap-spouseFixed').style.display = (state.inputs.spouse401kEnabled && state.inputs.spouse401kMode === 'fixed') ? 'flex' : 'none';
+      recalculate();
+    });
+    $('in-milLeaveEnabled').addEventListener('change', e => {
+      state.inputs.milLeaveEnabled = e.target.value === 'Yes';
+      if (state.inputs.milLeaveEnabled) {
+        const curYr = Math.round(Number(state.inputs.currentYear) || new Date().getFullYear());
+        if (!Number.isFinite(Number(state.inputs.milLeaveStart)) || Number(state.inputs.milLeaveStart) < 2023) {
+          state.inputs.milLeaveStart = curYr + 1;
+          $('in-milLeaveStart').value = state.inputs.milLeaveStart;
+        }
+        if (!Number.isFinite(Number(state.inputs.milLeaveEnd)) || Number(state.inputs.milLeaveEnd) < Number(state.inputs.milLeaveStart)) {
+          state.inputs.milLeaveEnd = Number(state.inputs.milLeaveStart) + 2;
+          $('in-milLeaveEnd').value = state.inputs.milLeaveEnd;
+        }
+      }
+      $('wrap-milLeave').style.display = state.inputs.milLeaveEnabled ? '' : 'none';
       recalculate();
     });
     $('in-spouseBirthMonth').addEventListener('change', e => { state.inputs.spouseBirthMonth = Number(e.target.value); recalculate(); });

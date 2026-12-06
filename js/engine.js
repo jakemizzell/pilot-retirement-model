@@ -217,6 +217,47 @@
     return lookupEffectiveRate(buildPayScaleIndex(payscales), calYear, seat, longevityStep, pct764);
   }
 
+  function computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17, lim415c) {
+    const base = Math.max(0, Number(deemedBasePay) || 0);
+    const elig = Math.min(base, lim401a17);
+    const prap = Math.min(elig * yrBcRate, Math.min(lim415c, elig));
+    const mbcbp = Math.max(0, base * yrBcRate - prap);
+    return { prap, mbcbp };
+  }
+
+  function computePriorMilLeaveAccrual(cfg) {
+    let prap = 0;
+    let mbcbp = 0;
+    let years = 0;
+    if (!cfg.milActive || cfg.milStart >= cfg.startYear) return { prap, mbcbp, years };
+    const firstYr = Math.max(cfg.milStart, cfg.yearHired);
+    const lastPriorYr = Math.min(cfg.milEnd, cfg.startYear - 1);
+    for (let y = firstYr; y <= lastPriorYr; y++) {
+      const lon = Math.max(1, y - cfg.yearHired + 1);
+      const seatY = resolveSeatForYear(y, cfg.seatMilestones, cfg.seatOverrides);
+      const prevR = lookupEffectiveRate(cfg.psIdx, y, seatY, lon - 1, cfg.pct764);
+      const currR = lookupEffectiveRate(cfg.psIdx, y, seatY, lon, cfg.pct764);
+      const blended = y === cfg.yearHired
+        ? currR
+        : (((cfg.hireMonth - 1) / 12) * prevR + ((13 - cfg.hireMonth) / 12) * currR);
+      const cYrs = getColaYears(y, cfg.latestContractYear, cfg.colaCycle);
+      const rateY = blended * Math.pow(1 + cfg.cola, cYrs);
+      const yProrate = y === cfg.yearHired ? (13 - cfg.hireMonth) / 12 : 1;
+      const deemedBase = rateY * cfg.hours * 12 * yProrate;
+      const pubY = cfg.irsByYear && cfg.irsByYear[y] ? cfg.irsByYear[y] : null;
+      const yBc = (pubY && pubY.bcRate !== undefined && (Math.abs(cfg.bcRate - 0.18) < 1e-6 || Math.abs(cfg.bcRate - 0.17) < 1e-6))
+        ? pubY.bcRate
+        : cfg.getYearBcRate(y);
+      const y401a17 = pubY ? pubY.irs401a17 : floorMath(cfg.lim401a17_0 / Math.pow(1 + cfg.infl, cfg.startYear - y), 5000);
+      const y415c = pubY ? pubY.irs415c : floorMath(cfg.lim415c_0 / Math.pow(1 + cfg.infl, cfg.startYear - y), 500);
+      const acc = computeMilLeaveAccrual(deemedBase, yBc, y401a17, y415c);
+      prap += acc.prap;
+      mbcbp += acc.mbcbp;
+      years++;
+    }
+    return { prap, mbcbp, years };
+  }
+
   function computeBrokerageContrib(cfg) {
     if (hasNumericOverride(cfg.contribOv, 'brokerage')) {
       return Math.max(0, Number(cfg.contribOv.brokerage));
@@ -292,6 +333,11 @@
     const cola = Number(inputs.cola) || 0;
     const colaCycle = inputs.colaCycle !== false;
     const pct764 = Math.min(1, Math.max(0, Number(inputs.pct764) || 0));
+    const milEnabled = !!inputs.milLeaveEnabled;
+    const milStart = Math.round(Number(inputs.milLeaveStart) || 0);
+    const milEnd = Math.round(Number(inputs.milLeaveEnd) || 0);
+    const milActive = milEnabled && Number.isFinite(milStart) && Number.isFinite(milEnd) && milEnd >= milStart && milEnd >= startYear;
+    const milReturnYear = milActive ? milEnd + 1 : -1;
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
     const emp401kMode = String(inputs.emp401kMode || 'Max First');
@@ -388,6 +434,34 @@
     let cumSaved = 0;
     let cumEarnings = 0;
 
+    const priorMil = computePriorMilLeaveAccrual({
+      milActive,
+      milStart,
+      milEnd,
+      startYear,
+      yearHired,
+      hireMonth,
+      seatMilestones: inputs.seatMilestones,
+      seatOverrides: inputs.seatOverrides,
+      psIdx,
+      pct764,
+      latestContractYear,
+      colaCycle,
+      cola,
+      hours,
+      irsByYear,
+      bcRate,
+      getYearBcRate,
+      lim401a17_0,
+      lim415c_0,
+      infl
+    });
+    let pendingMilPrap = priorMil.prap;
+    let pendingMilMbcbp = priorMil.mbcbp;
+    let totalMilMakeupPrap = 0;
+    let totalMilMakeupMbcbp = 0;
+    let milLeaveYearsCount = priorMil.years;
+
     const YEARS = 50; // Rows 2..51 on Sheets
     const rows = [];
     const byAge = {};
@@ -398,24 +472,27 @@
       const longevity = year - yearHired + 1;
       const seat = resolveSeatForYear(year, inputs.seatMilestones, inputs.seatOverrides);
       const prorate = i === 0 ? (13 - currentMonth) / 12 : 1;
+      const isMilLeaveYr = milActive && year >= milStart && year <= milEnd && year >= yearHired;
 
       // 1. Income (Pay Scale lookup + 767-400 % blend + Hire Month blending + COLA + Profit Sharing)
       const prevRate = lookupEffectiveRate(psIdx, year, seat, longevity - 1, pct764);
       const currRate = lookupEffectiveRate(psIdx, year, seat, longevity, pct764);
+      const fullYearBlendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
       let blendedBase;
       if (i === 0) {
         const prevFrac = Math.max(0, hireMonth - currentMonth) / (13 - currentMonth);
         blendedBase = prevFrac * prevRate + (1 - prevFrac) * currRate;
       } else {
-        blendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
+        blendedBase = fullYearBlendedBase;
       }
       const colaYears = getColaYears(year, latestContractYear, colaCycle);
       const colaPhase = year <= latestContractYear
         ? 'contract'
         : (isColaActiveYear(year, latestContractYear, colaCycle) ? 'active' : 'pause');
       const payRate = blendedBase * Math.pow(1 + cola, colaYears);
-      const monthlyPay = payRate * hours;
-      const annualPay = (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + profitSharing);
+      const activeMonthlyPay = payRate * hours;
+      const monthlyPay = isMilLeaveYr ? 0 : activeMonthlyPay;
+      const annualPay = isMilLeaveYr ? 0 : (i === 0 ? activeMonthlyPay * (13 - currentMonth) : activeMonthlyPay * 12) * (1 + profitSharing);
       const annualPayReal = i === 0 ? annualPay : annualPay / Math.pow(1 + infl, year - startYear);
       const monthlyPayReal = i === 0 ? annualPayReal / (13 - currentMonth) : annualPayReal / 12;
       cumEarnings += annualPay;
@@ -470,39 +547,7 @@
       const eff401a17 = lim401a17 * prorate;
       const effCU = catchup50 ? (lim50 + lim6063) * prorate : 0;
       const effIRAMax = (limIRA + (catchup50 ? limIRA50 : 0)) * prorate;
-
-      // IRA Contribution
-      let cIRA;
-      if (hasNumericOverride(contribOv, 'ira')) {
-        cIRA = Math.max(0, Number(contribOv.ira));
-      } else if (iraMode === 'Max') {
-        cIRA = effIRAMax;
-      } else {
-        cIRA = Math.min(annualPay * (Number(iraMode) || 0), effIRAMax);
-      }
-
-      // Employee 401k Contribution (capped at 100% of modeled airline pay unless manually overridden)
       const yrBcRate = getYearBcRate(year);
-      const empMax = Math.min(eff402g + effCU, annualPay);
-      const eligPay = Math.min(annualPay, eff401a17);
-      const eff415cCap = Math.min(eff415c, eligPay);
-      let cEmp401k;
-      if (hasNumericOverride(contribOv, 'emp401k')) {
-        cEmp401k = Math.max(0, Number(contribOv.emp401k));
-      } else if (emp401kMode === 'Max First') {
-        cEmp401k = empMax;
-      } else if (emp401kMode === 'Max') {
-        const target = Math.max(Math.min(effCU, annualPay), eff415cCap + effCU - eligPay * yrBcRate);
-        cEmp401k = Math.min(target, empMax);
-      } else {
-        cEmp401k = Math.min(annualPay * (Number(emp401kMode) || 0), empMax);
-      }
-
-      // Company 401k Contribution (Traditional vs. In-Plan Roth Converted)
-      // Catch-up sits ABOVE base 415(c); base additions capped at min(415(c), 100% of pay)
-      const empNonCU = Math.max(0, cEmp401k - effCU);
-      const rem415c = Math.max(0, eff415cCap - empNonCU);
-      const co401kTotal = Math.min(eligPay * yrBcRate, rem415c);
 
       let indexedRothCap;
       if (coRothMode === 'always') {
@@ -516,33 +561,119 @@
       } else {
         indexedRothCap = rothCapBase * Math.pow(1 + infl, dy);
       }
-      const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + profitSharing)) : annualPay;
+
+      let cIRA = 0;
+      let cEmp401k = 0;
       let cCoTrad = 0;
       let cCoRoth = 0;
-      if (coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap)) {
-        cCoRoth = co401kTotal;
+      let cMBCBP = 0;
+      let cBrokerage = 0;
+      let milAccruedPrap = 0;
+      let milAccruedMbcbp = 0;
+      let milMakeupPrap = 0;
+      let milMakeupMbcbp = 0;
+      let milMakeupTrad = 0;
+      let milMakeupRoth = 0;
+
+      if (isMilLeaveYr) {
+        // USERRA Military Leave (AGR / Orders): Airline pay & payroll deferrals pause while on orders;
+        // Company PRAP / MBCBP make-up accrues against deemed base pay & that leave year's IRS caps (0% lost earnings)
+        // and deposits as a lump sum upon return in milReturnYear.
+        const milProrate = (i === 0 && milStart === startYear) ? prorate : 1;
+        const deemedRate = (i === 0 && milStart < startYear)
+          ? (fullYearBlendedBase * Math.pow(1 + cola, colaYears))
+          : payRate;
+        const deemedBasePay = deemedRate * hours * 12 * milProrate;
+        const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * milProrate, lim415c * milProrate);
+        milAccruedPrap = acc.prap;
+        milAccruedMbcbp = acc.mbcbp;
+        pendingMilPrap += acc.prap;
+        pendingMilMbcbp += acc.mbcbp;
+        milLeaveYearsCount++;
+
+        if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
+        if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
+        if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
+        if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
+        if (hasNumericOverride(contribOv, 'mbcbp')) cMBCBP = Math.max(0, Number(contribOv.mbcbp));
+        if (hasNumericOverride(contribOv, 'brokerage')) cBrokerage = Math.max(0, Number(contribOv.brokerage));
       } else {
-        cCoTrad = co401kTotal;
+        // IRA Contribution
+        if (hasNumericOverride(contribOv, 'ira')) {
+          cIRA = Math.max(0, Number(contribOv.ira));
+        } else if (iraMode === 'Max') {
+          cIRA = effIRAMax;
+        } else {
+          cIRA = Math.min(annualPay * (Number(iraMode) || 0), effIRAMax);
+        }
+
+        // Employee 401k Contribution (capped at 100% of modeled airline pay unless manually overridden)
+        const empMax = Math.min(eff402g + effCU, annualPay);
+        const eligPay = Math.min(annualPay, eff401a17);
+        const eff415cCap = Math.min(eff415c, eligPay);
+        if (hasNumericOverride(contribOv, 'emp401k')) {
+          cEmp401k = Math.max(0, Number(contribOv.emp401k));
+        } else if (emp401kMode === 'Max First') {
+          cEmp401k = empMax;
+        } else if (emp401kMode === 'Max') {
+          const target = Math.max(Math.min(effCU, annualPay), eff415cCap + effCU - eligPay * yrBcRate);
+          cEmp401k = Math.min(target, empMax);
+        } else {
+          cEmp401k = Math.min(annualPay * (Number(emp401kMode) || 0), empMax);
+        }
+
+        // Company 401k Contribution (Traditional vs. In-Plan Roth Converted)
+        // Catch-up sits ABOVE base 415(c); base additions capped at min(415(c), 100% of pay)
+        const empNonCU = Math.max(0, cEmp401k - effCU);
+        const rem415c = Math.max(0, eff415cCap - empNonCU);
+        const co401kTotal = Math.min(eligPay * yrBcRate, rem415c);
+
+        const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + profitSharing)) : annualPay;
+        if (coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap)) {
+          cCoRoth = co401kTotal;
+        } else {
+          cCoTrad = co401kTotal;
+        }
+
+        if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
+        if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
+
+        // MBCBP Spillover (100% of blocked company contribution unless overridden)
+        cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
+          ? Math.max(0, Number(contribOv.mbcbp))
+          : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
+
+        // USERRA Return-Year Lump-Sum Make-Up (IRC § 414(u): tested against prior leave-year caps, exempt from current-year 415(c))
+        if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0)) {
+          milMakeupPrap = pendingMilPrap;
+          milMakeupMbcbp = pendingMilMbcbp;
+          pendingMilPrap = 0;
+          pendingMilMbcbp = 0;
+          totalMilMakeupPrap += milMakeupPrap;
+          totalMilMakeupMbcbp += milMakeupMbcbp;
+
+          if (coRothMode === 'always' || (coRothMode === 'under_cap' && (incomeForBracket + milMakeupPrap) < indexedRothCap)) {
+            milMakeupRoth = milMakeupPrap;
+          } else {
+            milMakeupTrad = milMakeupPrap;
+          }
+          if (!hasNumericOverride(contribOv, 'coTrad')) cCoTrad += milMakeupTrad;
+          if (!hasNumericOverride(contribOv, 'coRoth')) cCoRoth += milMakeupRoth;
+          if (!hasNumericOverride(contribOv, 'mbcbp')) cMBCBP += milMakeupMbcbp;
+        }
+
+        cBrokerage = computeBrokerageContrib({
+          mode: brokMode,
+          pct: brokPct,
+          fixedAmount: brokFixedAmount,
+          annualIncrease: brokAnnualIncrease,
+          annualPay,
+          year,
+          startYear,
+          prorate,
+          contribOv
+        });
       }
-
-      if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
-      if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
-
-      // MBCBP Spillover (100% of blocked company contribution unless overridden)
-      let cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
-        ? Math.max(0, Number(contribOv.mbcbp))
-        : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
-      let cBrokerage = computeBrokerageContrib({
-        mode: brokMode,
-        pct: brokPct,
-        fixedAmount: brokFixedAmount,
-        annualIncrease: brokAnnualIncrease,
-        annualPay,
-        year,
-        startYear,
-        prorate,
-        contribOv
-      });
       const spLim50Yr = resolveIrsLimit('irs50Catchup', lim50_0, year, 500);
       const spLim6063Yr = resolveIrsLimit('irs6063Add', lim6063_0, year, 500);
       const spRes = computeSpouse401k({
@@ -583,6 +714,12 @@
         annualPayReal,
         monthlyPayReal,
         cumEarnings,
+        milLeave: isMilLeaveYr,
+        milAccruedPrap,
+        milAccruedMbcbp,
+        milMakeupPrap,
+        milMakeupMbcbp,
+        milMakeupTotal: milMakeupPrap + milMakeupMbcbp,
         limits: {
           ira: limIRA,
           c415: lim415c,
@@ -643,7 +780,10 @@
         trad401k = trad401k * gInv + cCoTrad + spToTrad;
       } else {
         // SECURE 2.0 Roth catch-up routing for high-earner Traditional elections
-        const rothCU = Math.max(0, cEmp401k - eff402g, cEmp401k + cCoTrad + cCoRoth - eff415c);
+        // (Exclude IRC § 414(u) USERRA make-up lump sums from current-year 415(c) overflow test)
+        const regCoTrad = Math.max(0, cCoTrad - (hasNumericOverride(contribOv, 'coTrad') ? 0 : milMakeupTrad));
+        const regCoRoth = Math.max(0, cCoRoth - (hasNumericOverride(contribOv, 'coRoth') ? 0 : milMakeupRoth));
+        const rothCU = Math.max(0, cEmp401k - eff402g, cEmp401k + regCoTrad + regCoRoth - eff415c);
         roth401k = roth401k * gInv + cCoRoth + rothCU + spToRoth;
         trad401k = trad401k * gInv + cCoTrad + cEmp401k - rothCU + spToTrad;
       }
@@ -790,6 +930,16 @@
         cola,
         colaCycle,
         pct764,
+        milLeaveEnabled: milEnabled,
+        milLeaveActive: milActive,
+        milLeaveStart: milStart,
+        milLeaveEnd: milEnd,
+        milReturnYear,
+        milLeaveYears: milLeaveYearsCount,
+        milMakeupPrap: totalMilMakeupPrap,
+        milMakeupMbcbp: totalMilMakeupMbcbp,
+        milMakeupTotal: totalMilMakeupPrap + totalMilMakeupMbcbp,
+        milPendingUnreturned: pendingMilPrap + pendingMilMbcbp,
         swr,
         spouse401kEnabled: spEnabled,
         spouse401kType: spType,
@@ -1063,6 +1213,11 @@
     const cola = Number(inputs.cola) || 0;
     const colaCycle = inputs.colaCycle !== false;
     const pct764 = Math.min(1, Math.max(0, Number(inputs.pct764) || 0));
+    const milEnabled = !!inputs.milLeaveEnabled;
+    const milStart = Math.round(Number(inputs.milLeaveStart) || 0);
+    const milEnd = Math.round(Number(inputs.milLeaveEnd) || 0);
+    const milActive = milEnabled && Number.isFinite(milStart) && Number.isFinite(milEnd) && milEnd >= milStart && milEnd >= startYear;
+    const milReturnYear = milActive ? milEnd + 1 : -1;
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
     const emp401kMode = String(inputs.emp401kMode || 'Max First');
@@ -1217,6 +1372,31 @@
     let maxRealDrawdown = 0;
     let histYearsApplied = 0;
 
+    const priorMil = computePriorMilLeaveAccrual({
+      milActive,
+      milStart,
+      milEnd,
+      startYear,
+      yearHired,
+      hireMonth,
+      seatMilestones: effectiveMilestones,
+      seatOverrides: inputs.seatOverrides,
+      psIdx,
+      pct764,
+      latestContractYear,
+      colaCycle,
+      cola,
+      hours,
+      irsByYear,
+      bcRate,
+      getYearBcRate,
+      lim401a17_0,
+      lim415c_0,
+      infl: baseInfl
+    });
+    let pendingMilPrap = priorMil.prap;
+    let pendingMilMbcbp = priorMil.mbcbp;
+
     const YEARS = 50;
     const rows = [];
     const byAge = {};
@@ -1280,6 +1460,8 @@
       const isMedicalLtdYr = aviationShock === 'medical' && age >= medStartAge && age < medEndAge;
       const isMedicalRetiredYr = aviationShock === 'medical' && !hasMedReturn && age >= 65;
       const zeroIncomeYr = isFurloughYr || isMedicalRetiredYr;
+      const isMilLeaveYr = milActive && year >= milStart && year <= milEnd && year >= yearHired
+        && !isFurloughYr && !isMedicalLtdYr && !isMedicalRetiredYr;
       if ((isStagnateYr || isBankruptcyFreezeYr) && isColaActiveYear(year, latestContractYear, colaCycle)) {
         pausedColaYears++;
       }
@@ -1290,15 +1472,16 @@
       const effLongevity = Math.max(1, (year - yearHired + 1) - furloughLost);
       const activeSeat = resolveSeatForYear(year, effectiveMilestones, inputs.seatOverrides);
 
-      // 1. Income (active flying vs. Bankruptcy pay cut vs. UPA23 § 24-H LTD)
+      // 1. Income (active flying vs. Military Leave vs. Bankruptcy pay cut vs. UPA23 § 24-H LTD)
       const prevRate = lookupEffectiveRate(psIdx, year, activeSeat, effLongevity - 1, pct764);
       const currRate = lookupEffectiveRate(psIdx, year, activeSeat, effLongevity, pct764);
+      const fullYearBlendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
       let blendedBase;
       if (i === 0) {
         const prevFrac = Math.max(0, hireMonth - currentMonth) / (13 - currentMonth);
         blendedBase = prevFrac * prevRate + (1 - prevFrac) * currRate;
       } else {
-        blendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
+        blendedBase = fullYearBlendedBase;
       }
       const colaYears = Math.max(0, getColaYears(year, latestContractYear, colaCycle) - pausedColaYears);
       const cutMult = isBankruptcyCutYr ? (1 - bankruptcyCutPct) : 1;
@@ -1306,9 +1489,9 @@
 
       let seat = formatDisplaySeat(activeSeat, pct764);
       let payRate = zeroIncomeYr ? 0 : activePayRate;
-      let monthlyPay = payRate * hours;
+      let monthlyPay = (zeroIncomeYr || isMilLeaveYr) ? 0 : payRate * hours;
       const yrProfitSharing = isBankruptcyFreezeYr ? 0 : profitSharing;
-      let annualPay = zeroIncomeYr ? 0 : (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + yrProfitSharing);
+      let annualPay = (zeroIncomeYr || isMilLeaveYr) ? 0 : (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + yrProfitSharing);
       if (isMedicalLtdYr) {
         // UPA 23.3 § 24-H-3 & § 24-H-3-a: Blended hourly rate, monthly LTD cap, and 2× Section 22-A-1-a DC rate
         // are all locked as determined on the Pilot's date of disability.
@@ -1389,6 +1572,8 @@
       let cCoRoth = 0;
       let cMBCBP = 0;
       let cBrokerage = 0;
+      let milMakeupTrad = 0;
+      let milMakeupRoth = 0;
 
       if (isMedicalLtdYr) {
         // UPA 23.3 § 24-H-3-a: Company contributes 2× Section 22-A-1-a PRAP DC rate (as determined on the Pilot's
@@ -1398,6 +1583,23 @@
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
           ? Math.max(0, Number(contribOv.mbcbp))
           : annualPay * (onsetDc * 2);
+      } else if (isMilLeaveYr) {
+        const yrBcRate = getYearBcRate(year);
+        const milProrate = (i === 0 && milStart === startYear) ? prorate : 1;
+        const deemedRate = (i === 0 && milStart < startYear)
+          ? (fullYearBlendedBase * Math.pow(1 + cola, colaYears) * cutMult)
+          : activePayRate;
+        const deemedBasePay = deemedRate * hours * 12 * milProrate;
+        const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * milProrate, lim415c * milProrate);
+        pendingMilPrap += acc.prap;
+        pendingMilMbcbp += acc.mbcbp;
+
+        if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
+        if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
+        if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
+        if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
+        if (hasNumericOverride(contribOv, 'mbcbp')) cMBCBP = Math.max(0, Number(contribOv.mbcbp));
+        if (hasNumericOverride(contribOv, 'brokerage')) cBrokerage = Math.max(0, Number(contribOv.brokerage));
       } else if (!zeroIncomeYr) {
         const yrBcRate = getYearBcRate(year);
         const empMax = Math.min(eff402g + effCU, annualPay);
@@ -1471,6 +1673,21 @@
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
           ? Math.max(0, Number(contribOv.mbcbp))
           : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
+
+        if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0)) {
+          const mkPrap = pendingMilPrap;
+          const mkMbc = pendingMilMbcbp;
+          pendingMilPrap = 0;
+          pendingMilMbcbp = 0;
+          if (coRothMode === 'always' || (coRothMode === 'under_cap' && (incomeForBracket + mkPrap) < indexedRothCap)) {
+            milMakeupRoth = mkPrap;
+          } else {
+            milMakeupTrad = mkPrap;
+          }
+          if (!hasNumericOverride(contribOv, 'coTrad')) cCoTrad += milMakeupTrad;
+          if (!hasNumericOverride(contribOv, 'coRoth')) cCoRoth += milMakeupRoth;
+          if (!hasNumericOverride(contribOv, 'mbcbp')) cMBCBP += mkMbc;
+        }
       }
 
       const spLim50Yr = resolveStressIrs('irs50Catchup', lim50_0, year, 500);
@@ -1547,7 +1764,9 @@
         roth401k = Math.max(0, roth401k * gInv + cEmp401k + cCoRoth + spToRoth);
         trad401k = Math.max(0, trad401k * gInv + cCoTrad + spToTrad);
       } else {
-        const rothCU = Math.max(0, cEmp401k - eff402g, cEmp401k + cCoTrad + cCoRoth - eff415c);
+        const regCoTrad = Math.max(0, cCoTrad - (hasNumericOverride(contribOv, 'coTrad') ? 0 : milMakeupTrad));
+        const regCoRoth = Math.max(0, cCoRoth - (hasNumericOverride(contribOv, 'coRoth') ? 0 : milMakeupRoth));
+        const rothCU = Math.max(0, cEmp401k - eff402g, cEmp401k + regCoTrad + regCoRoth - eff415c);
         roth401k = Math.max(0, roth401k * gInv + cCoRoth + rothCU + spToRoth);
         trad401k = Math.max(0, trad401k * gInv + cCoTrad + cEmp401k - rothCU + spToTrad);
       }

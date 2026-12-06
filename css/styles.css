@@ -1102,6 +1102,32 @@ table.bucket-table td:first-child {
   font-weight: 700 !important;
 }
 
+.mil-badge,
+.userra-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  text-transform: uppercase;
+  cursor: help;
+}
+
+.mil-badge {
+  background: var(--amber-bg);
+  color: var(--amber);
+  border: 1px solid var(--amber);
+}
+
+.userra-badge {
+  background: var(--emerald-bg);
+  color: var(--emerald);
+  border: 1px solid var(--emerald);
+}
+
 /* Pay Scale Editor */
 .ps-controls {
   display: flex;

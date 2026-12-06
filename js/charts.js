@@ -56,6 +56,8 @@
         age: r.age,
         year: r.year,
         seat: r.seat,
+        milLeave: !!r.milLeave,
+        milMakeupTotal: r.milMakeupTotal || 0,
         total: useReal ? r.bal.realNW : r.bal.totalNW,
         low: useReal ? r.bal.realNWLow : r.bal.totalNWLow,
         high: useReal ? r.bal.realNWHigh : r.bal.totalNWHigh,
@@ -180,6 +182,13 @@
           <span class="tnum">${fmtDollar(d.vals[s.key])}</span>
         </div>`).join('');
 
+      if (d.milMakeupTotal > 0) {
+        rowsHtml += `
+          <div class="tt-row" style="color:#6EE7B7;margin-top:4px">
+            <span>USERRA Lump Sum</span><span class="tnum">+${fmtDollar(d.milMakeupTotal)}</span>
+          </div>`;
+      }
+
       if (showBands) {
         const bandLbl = fmtBand(model.meta && model.meta.sensBand);
         rowsHtml += `
@@ -194,7 +203,7 @@
       tooltipEl.innerHTML = `
         <div class="tt-head">
           <span>Age ${d.age} (${d.year})</span>
-          <span style="color:#93C5FD">${d.seat}</span>
+          <span style="color:${d.milLeave ? '#FCD34D' : '#93C5FD'}">${d.milLeave ? `${d.seat} · Mil Leave` : d.seat}</span>
         </div>
         ${rowsHtml}
         <div class="tt-row tt-row-total">
