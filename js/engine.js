@@ -1698,7 +1698,7 @@
     const medEndAge = (rawMedEnd !== null && Number.isFinite(rawMedEnd) && rawMedEnd > medStartAge && rawMedEnd < 65)
       ? rawMedEnd
       : null;
-    const customStartYear = Math.max(1928, Math.min(2023, Math.round(Number(o.customStartYear) || 1966)));
+    const customStartYear = Math.max(1928, Math.min(2023, Math.round(Number(o.customStartYear) || 1985)));
     const scenarios = (root.PilotData && root.PilotData.STRESS_SCENARIOS) || [];
     const activeId = o.scenarioId || (scenarios[0] ? scenarios[0].id : 'linear_only');
 

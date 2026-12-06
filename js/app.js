@@ -33,7 +33,7 @@
     stressMedStartAge: 60,
     stressMedEndAge: '',
     stressTargetAge: 65,
-    stressHistYear: 1966,
+    stressHistYear: 1985,
     stressShowBand: true
   };
 
@@ -220,7 +220,7 @@
     state.stressMedStartAge = 60;
     state.stressMedEndAge = '';
     state.stressTargetAge = 65;
-    state.stressHistYear = 1966;
+    state.stressHistYear = 1985;
     state.stressShowBand = true;
   }
 

@@ -556,10 +556,10 @@
       id: 'custom_cohort',
       label: 'Full Historical Career Replay',
       shortLabel: 'Historical Cohort',
-      startHistYear: 1966,
+      startHistYear: 1985,
       windowYears: 50,
       defaultTiming: 'start',
-      desc: 'Replays consecutive real US market & CPI history year-by-year from your chosen Historical Start Year (1928–2015).'
+      desc: 'Replays consecutive real US market & CPI history year-by-year from your chosen Historical Start Year (1928–2023).'
     }
   ];
 
