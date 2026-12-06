@@ -189,9 +189,31 @@
     return chosen ? (Number(chosen.rates[stepIdx]) || 0) : 0;
   }
 
-  function lookupPayScaleRate(payscales, calYear, seat, longevityStep) {
+  function lookupEffectiveRate(psIdx, calYear, seat, longevityStep, pct764) {
+    const base = lookupIndexedRate(psIdx, calYear, seat, longevityStep);
+    const w = Math.min(1, Math.max(0, Number(pct764) || 0));
+    if (w > 0 && (seat === '757/767 FO' || seat === '757/767 CA' || seat === '757/764 FO' || seat === '757/764 CA')) {
+      const wbSeat = seat.endsWith(' CA') ? 'WB CA' : 'WB FO';
+      const wbRate = lookupIndexedRate(psIdx, calYear, wbSeat, longevityStep);
+      if (wbRate > 0) return base * (1 - w) + wbRate * w;
+    }
+    return base;
+  }
+
+  function formatDisplaySeat(seat, pct764) {
+    if (root.PilotData && typeof root.PilotData.formatSeatLabel === 'function') {
+      return root.PilotData.formatSeatLabel(seat, pct764);
+    }
+    if ((Number(pct764) || 0) > 0) {
+      if (seat === '757/767 FO') return '757/764 FO';
+      if (seat === '757/767 CA') return '757/764 CA';
+    }
+    return seat;
+  }
+
+  function lookupPayScaleRate(payscales, calYear, seat, longevityStep, pct764) {
     if (!payscales || !payscales.length) return 0;
-    return lookupIndexedRate(buildPayScaleIndex(payscales), calYear, seat, longevityStep);
+    return lookupEffectiveRate(buildPayScaleIndex(payscales), calYear, seat, longevityStep, pct764);
   }
 
   function computeBrokerageContrib(cfg) {
@@ -268,6 +290,7 @@
     const hours = Math.max(0, Number(inputs.hoursPerMonth) || 0);
     const cola = Number(inputs.cola) || 0;
     const colaCycle = inputs.colaCycle !== false;
+    const pct764 = Math.min(1, Math.max(0, Number(inputs.pct764) || 0));
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
     const emp401kMode = String(inputs.emp401kMode || 'Max First');
@@ -375,9 +398,9 @@
       const seat = resolveSeatForYear(year, inputs.seatMilestones, inputs.seatOverrides);
       const prorate = i === 0 ? (13 - currentMonth) / 12 : 1;
 
-      // 1. Income (Pay Scale lookup + Hire Month blending + COLA + Profit Sharing)
-      const prevRate = lookupIndexedRate(psIdx, year, seat, longevity - 1);
-      const currRate = lookupIndexedRate(psIdx, year, seat, longevity);
+      // 1. Income (Pay Scale lookup + 767-400 % blend + Hire Month blending + COLA + Profit Sharing)
+      const prevRate = lookupEffectiveRate(psIdx, year, seat, longevity - 1, pct764);
+      const currRate = lookupEffectiveRate(psIdx, year, seat, longevity, pct764);
       let blendedBase;
       if (i === 0) {
         const prevFrac = Math.max(0, hireMonth - currentMonth) / (13 - currentMonth);
@@ -549,7 +572,8 @@
         age,
         year,
         longevity,
-        seat,
+        seat: formatDisplaySeat(seat, pct764),
+        seatKey: seat,
         payRate,
         colaYears,
         colaPhase,
@@ -764,6 +788,7 @@
         infl,
         cola,
         colaCycle,
+        pct764,
         swr,
         spouse401kEnabled: spEnabled,
         spouse401kType: spType,
@@ -1036,6 +1061,7 @@
     const hours = Math.max(0, Number(inputs.hoursPerMonth) || 0);
     const cola = Number(inputs.cola) || 0;
     const colaCycle = inputs.colaCycle !== false;
+    const pct764 = Math.min(1, Math.max(0, Number(inputs.pct764) || 0));
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
     const emp401kMode = String(inputs.emp401kMode || 'Max First');
@@ -1264,8 +1290,8 @@
       const activeSeat = resolveSeatForYear(year, effectiveMilestones, inputs.seatOverrides);
 
       // 1. Income (active flying vs. Bankruptcy pay cut vs. UPA23 § 24-H LTD)
-      const prevRate = lookupIndexedRate(psIdx, year, activeSeat, effLongevity - 1);
-      const currRate = lookupIndexedRate(psIdx, year, activeSeat, effLongevity);
+      const prevRate = lookupEffectiveRate(psIdx, year, activeSeat, effLongevity - 1, pct764);
+      const currRate = lookupEffectiveRate(psIdx, year, activeSeat, effLongevity, pct764);
       let blendedBase;
       if (i === 0) {
         const prevFrac = Math.max(0, hireMonth - currentMonth) / (13 - currentMonth);
@@ -1277,7 +1303,7 @@
       const cutMult = isBankruptcyCutYr ? (1 - bankruptcyCutPct) : 1;
       const activePayRate = blendedBase * Math.pow(1 + cola, colaYears) * cutMult;
 
-      let seat = activeSeat;
+      let seat = formatDisplaySeat(activeSeat, pct764);
       let payRate = zeroIncomeYr ? 0 : activePayRate;
       let monthlyPay = payRate * hours;
       const yrProfitSharing = isBankruptcyFreezeYr ? 0 : profitSharing;
@@ -1287,12 +1313,12 @@
         // are all locked as determined on the Pilot's date of disability.
         if (ltdOnsetRate === null) {
           ltdOnsetRate = activePayRate;
-          ltdOnsetSeat = activeSeat;
+          ltdOnsetSeat = formatDisplaySeat(activeSeat, pct764);
           ltdOnsetBcRate = getYearBcRate(year);
           let post2027Ratio = 1;
           if (year > 2027) {
-            const r27 = lookupIndexedRate(psIdx, 2027, activeSeat, effLongevity);
-            const rCur = lookupIndexedRate(psIdx, year, activeSeat, effLongevity);
+            const r27 = lookupEffectiveRate(psIdx, 2027, activeSeat, effLongevity, pct764);
+            const rCur = lookupEffectiveRate(psIdx, year, activeSeat, effLongevity, pct764);
             if (r27 > 0 && rCur > 0) post2027Ratio = rCur / r27;
           }
           ltdOnsetCap = (root.PilotData && root.PilotData.getLtdMonthlyCap)

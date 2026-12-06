@@ -21,6 +21,7 @@
     '737 FO':              'NB FO',
     'A320/A321 FO':        'NB FO',
     '757 FO':              '757/767 FO',
+    '757/764 FO':          '757/767 FO',
     '757/767-300 FO':      '757/767 FO',
     '767-400 FO':          'WB FO',
     '777/787 FO':          'WB FO',
@@ -46,6 +47,7 @@
     '737 CA':              'NB CA',
     'A320/A321 CA':        'NB CA',
     '757 CA':              '757/767 CA',
+    '757/764 CA':          '757/767 CA',
     '757/767-300 CA':      '757/767 CA',
     '767-400 CA':          'WB CA',
     '777/787 CA':          'WB CA',
@@ -72,6 +74,19 @@
   function normalizeSeatName(seat) {
     if (!seat) return 'NB FO';
     return LEGACY_SEAT_MAP[seat] || seat;
+  }
+
+  function formatAircraftLabel(air, pct764) {
+    if ((Number(pct764) || 0) > 0 && air === '757/767') return '757/764';
+    return air;
+  }
+
+  function formatSeatLabel(seat, pct764) {
+    if ((Number(pct764) || 0) > 0) {
+      if (seat === '757/767 FO') return '757/764 FO';
+      if (seat === '757/767 CA') return '757/764 CA';
+    }
+    return seat;
   }
 
   function blendRates(...bands) {
@@ -631,6 +646,7 @@
     spouseAnnualIncrease: 0,        // Optional annual % increase for Fixed Annual Amount
 
     // 5. Career Seat Milestones (effective year -> seat: 5 yrs NB FO, 20 yrs WB FO, WB CA at Yr +25)
+    pct764: 0,                    // Optional 0..1 share of 757/767 flying on 767-400 (WB pay); labels seat 757/764 when > 0
     seatMilestones: [
       { year: 2027, seat: 'NB FO' },
       { year: 2032, seat: 'WB FO' },
@@ -698,6 +714,8 @@
     SEAT_LIST,
     LEGACY_SEAT_MAP,
     normalizeSeatName,
+    formatAircraftLabel,
+    formatSeatLabel,
     DEFAULT_PAYSCALES,
     IRS_LIMITS_BY_YEAR,
     getIrsForYear,

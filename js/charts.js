@@ -257,6 +257,17 @@
     return `${pct.toFixed(2)}%`;
   }
 
+  function fmtSeatLbl(seat, pct764) {
+    if (root.PilotData && typeof root.PilotData.formatSeatLabel === 'function') {
+      return root.PilotData.formatSeatLabel(seat, pct764);
+    }
+    if ((Number(pct764) || 0) > 0) {
+      if (seat === '757/767 FO') return '757/764 FO';
+      if (seat === '757/767 CA') return '757/764 CA';
+    }
+    return seat;
+  }
+
   function fmtDollarDash(n) {
     if (n === null || n === undefined || !Number.isFinite(n)) return '—';
     return '$' + Math.round(n).toLocaleString('en-US');
@@ -378,8 +389,8 @@
     // Key Assumptions strip
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
-      ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
+      ? sortedSeats.map(s => fmtSeatLbl(s.seat, model.meta.pct764)).join(' → ')
+      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, model.meta.pct764) : 'NB FO');
     const summaryStr = [
       `Age ${model.meta.startAge}`,
       `Current Bal: ${fmtCompactCard(model.currently.nw)}`,
@@ -1138,8 +1149,8 @@
 
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
-      ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
+      ? sortedSeats.map(s => fmtSeatLbl(s.seat, m.pct764)).join(' → ')
+      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, m.pct764) : 'NB FO');
     const summaryStr = [
       `Age ${m.startAge}`,
       `Current Bal: ${fmtCompactCard(currentNW)}`,
@@ -1598,8 +1609,8 @@
 
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
-      ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
+      ? sortedSeats.map(s => fmtSeatLbl(s.seat, m.pct764)).join(' → ')
+      : (sortedSeats[0] ? fmtSeatLbl(sortedSeats[0].seat, m.pct764) : 'NB FO');
     const summaryStr = [
       `Age ${m.startAge}`,
       `Current Bal: ${fmtCompactCard(model.currently.nw)}`,
