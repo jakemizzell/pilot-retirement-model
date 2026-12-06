@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.1" />
+  <link rel="stylesheet" href="css/styles.css?v=27.1c" />
 </head>
 <body>
   <header class="topbar">
@@ -421,6 +421,26 @@
             <p class="hint-text" id="mil-leave-hint"></p>
           </div>
           <p class="hint-text">Tip: You can also tweak any individual year directly in the <strong>Year-by-Year → Income</strong> tab.</p>
+        </div>
+      </details>
+
+      <!-- 6. Real Estate (Optional — Collapsed by Default) -->
+      <details class="input-card" id="card-realestate">
+        <summary>
+          <span class="summary-left">6. Real Estate</span>
+          <span class="summary-meta" id="meta-re-summary">None</span>
+        </summary>
+        <div class="card-body">
+          <div class="re-list" id="re-properties-list"></div>
+          <button type="button" class="btn btn-sm" id="btn-add-property">+ Add Property</button>
+          <div class="field" id="wrap-reReinvest" style="display:none;margin-top:8px">
+            <label for="in-reReinvestCashFlow">Reinvest Rental Cash Flow? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="When set to Yes, positive annual net rental cash flow automatically invests into your Taxable Brokerage account each year. When No, rental cash flow is still counted toward Monthly Retirement Spend without adding to Brokerage.">?</span></label>
+            <select id="in-reReinvestCashFlow">
+              <option value="No">No — Track Separately</option>
+              <option value="Yes">Yes — Add to Brokerage</option>
+            </select>
+          </div>
+          <p class="hint-text">Tracks property appreciation &amp; mortgage principal paydown in Net Worth. Investment cash flow adds to Monthly Spend (grows with inflation and steps up once paid off) without applying SWR to illiquid equity.</p>
         </div>
       </details>
 
@@ -1091,9 +1111,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.1b"></script>
-  <script src="js/engine.js?v=27.1b"></script>
-  <script src="js/charts.js?v=27.1b"></script>
-  <script src="js/app.js?v=27.1b"></script>
+  <script src="js/data.js?v=27.1c"></script>
+  <script src="js/engine.js?v=27.1c"></script>
+  <script src="js/charts.js?v=27.1c"></script>
+  <script src="js/app.js?v=27.1c"></script>
 </body>
 </html>

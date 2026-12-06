@@ -13,6 +13,14 @@
     { key: 'mbcbp',     label: 'MBCBP',              color: '#64748B' }
   ];
 
+  const RE_SERIES_ITEM = { key: 'realEstate', label: 'Real Estate Equity', color: '#0D9488' };
+
+  function getActiveSeries(model) {
+    return (model && model.meta && model.meta.hasRealEstate)
+      ? SERIES.concat([RE_SERIES_ITEM])
+      : SERIES;
+  }
+
   function fmtCompact(n) {
     if (n === null || n === undefined || !Number.isFinite(n)) return '-';
     const abs = Math.abs(n);
@@ -50,6 +58,7 @@
     const plotH = H - pad.top - pad.bottom;
 
     // Build real-adjusted account values for each point
+    const activeSeries = getActiveSeries(model);
     const data = pts.map(r => {
       const ratio = useReal && r.bal.totalNW > 0 ? (r.bal.realNW / r.bal.totalNW) : 1;
       const d = {
@@ -58,6 +67,7 @@
         seat: r.seat,
         milLeave: !!r.milLeave,
         milMakeupTotal: r.milMakeupTotal || 0,
+        reCashFlowMo: r.re ? (useReal ? r.re.cashFlowMoReal : r.re.cashFlowMo) : 0,
         total: useReal ? r.bal.realNW : r.bal.totalNW,
         low: useReal ? r.bal.realNWLow : r.bal.totalNWLow,
         high: useReal ? r.bal.realNWHigh : r.bal.totalNWHigh,
@@ -65,9 +75,10 @@
       };
       let cum = 0;
       d.stacks = [];
-      for (const s of SERIES) {
-        const v = (r.bal[s.key] || 0) * ratio;
-        d.vals[s.key] = v;
+      for (const s of activeSeries) {
+        const rawV = (r.bal[s.key] || 0) * ratio;
+        const v = Math.max(0, rawV);
+        d.vals[s.key] = rawV;
         d.stacks.push({ key: s.key, color: s.color, y0: cum, y1: cum + v });
         cum += v;
       }
@@ -123,8 +134,8 @@
     }
 
     // Stacked area polygons
-    for (let sIdx = 0; sIdx < SERIES.length; sIdx++) {
-      const s = SERIES[sIdx];
+    for (let sIdx = 0; sIdx < activeSeries.length; sIdx++) {
+      const s = activeSeries[sIdx];
       const topPts = data.map((d, i) => `${xAt(i).toFixed(1)},${yAt(d.stacks[sIdx].y1).toFixed(1)}`);
       const botPts = data.map((d, i) => `${xAt(i).toFixed(1)},${yAt(d.stacks[sIdx].y0).toFixed(1)}`).reverse();
       parts.push(`<polygon points="${topPts.concat(botPts).join(' ')}" fill="${s.color}" fill-opacity="0.78" />`);
@@ -176,11 +187,19 @@
       dot.setAttribute('visibility', 'visible');
 
       const unitLbl = useReal ? "Today's $" : 'Future $';
-      let rowsHtml = SERIES.map(s => `
+      let rowsHtml = activeSeries.map(s => `
         <div class="tt-row">
           <span><span class="legend-swatch" style="background:${s.color};margin-right:5px"></span>${s.label}</span>
           <span class="tnum">${fmtDollar(d.vals[s.key])}</span>
         </div>`).join('');
+
+      if (Math.abs(d.reCashFlowMo) >= 0.5) {
+        const cfSign = d.reCashFlowMo >= 0 ? '+' : '-';
+        rowsHtml += `
+          <div class="tt-row" style="color:#5EEAD4;margin-top:4px">
+            <span>Rental Cash Flow</span><span class="tnum">${cfSign}${fmtDollar(Math.abs(d.reCashFlowMo))}/mo</span>
+          </div>`;
+      }
 
       if (d.milMakeupTotal > 0) {
         rowsHtml += `
@@ -522,11 +541,12 @@
     ctx.fillText(modeName, padX + CW - 60, y + 27);
 
     // Legend row
+    const activeSeries = getActiveSeries(model);
     let lx = padX + 18;
     const ly = y + 72;
     ctx.font = `600 11.5px ${FONT}`;
     ctx.textAlign = 'left';
-    for (const s of SERIES) {
+    for (const s of activeSeries) {
       rrPath(ctx, lx, ly - 5.5, 11, 11, 3);
       ctx.fillStyle = s.color;
       ctx.fill();
@@ -564,8 +584,8 @@
         stacks: []
       };
       let cum = 0;
-      for (const s of SERIES) {
-        const v = (r.bal[s.key] || 0) * ratio;
+      for (const s of activeSeries) {
+        const v = Math.max(0, (r.bal[s.key] || 0) * ratio);
         d.stacks.push({ color: s.color, y0: cum, y1: cum + v });
         cum += v;
       }
@@ -654,7 +674,7 @@
     }
 
     // Stacked area polygons
-    for (let sIdx = 0; sIdx < SERIES.length; sIdx++) {
+    for (let sIdx = 0; sIdx < activeSeries.length; sIdx++) {
       ctx.save();
       ctx.beginPath();
       cData.forEach((d, i) => {
@@ -665,7 +685,7 @@
         ctx.lineTo(xAt(i), yAt(cData[i].stacks[sIdx].y0));
       }
       ctx.closePath();
-      ctx.fillStyle = SERIES[sIdx].color;
+      ctx.fillStyle = activeSeries[sIdx].color;
       ctx.globalAlpha = 0.78;
       ctx.fill();
       ctx.restore();
@@ -1669,7 +1689,19 @@
     );
 
     const colSpecs = {
-      balances: [
+      balances: m.hasRealEstate ? [
+        { label: 'AGE', hx: 54 },
+        { label: 'YEAR', hx: 100 },
+        { label: 'TOTAL NW', hx: 192, bold: true },
+        { label: "TODAY'S $", hx: 298 },
+        { label: 'TRAD 401(K)', hx: 410, ovKey: 'trad401k' },
+        { label: 'ROTH 401(K)', hx: 522, ovKey: 'roth401k' },
+        { label: 'IRA', hx: 630, ovKey: 'ira' },
+        { label: 'BROKERAGE', hx: 738, ovKey: 'brokerage' },
+        { label: 'MBCBP', hx: 848, ovKey: 'mbcbp' },
+        { label: 'REAL ESTATE', hx: 970 },
+        { label: 'CUM. SAVED', hx: 1110 }
+      ] : [
         { label: 'AGE', hx: 58 },
         { label: 'YEAR', hx: 108 },
         { label: 'TOTAL NET WORTH', hx: 210, bold: true },
@@ -1705,7 +1737,18 @@
         { label: 'TOTAL SAVED', hx: 988, bold: true },
         { label: 'EMP %', hx: 1126 }
       ],
-      income: [
+      income: m.hasInvestmentProperty ? [
+        { label: 'AGE', hx: 54 },
+        { label: 'YEAR', hx: 100 },
+        { label: 'LONGEVITY', hx: 162 },
+        { label: 'POSITION', hx: 268, ovSeat: true },
+        { label: 'PAY RATE', hx: 386 },
+        { label: 'MONTHLY PAY', hx: 498 },
+        { label: 'ANNUAL PAY', hx: 636, bold: true },
+        { label: "TODAY'S $", hx: 778 },
+        { label: 'RENTAL CF/YR', hx: 924 },
+        { label: 'CUM. EARNINGS', hx: 1094 }
+      ] : [
         { label: 'AGE', hx: 58 },
         { label: 'YEAR', hx: 108 },
         { label: 'LONGEVITY', hx: 174 },
@@ -1768,7 +1811,14 @@
         const yrKey = String(r.year);
         let vals;
         if (mode === 'balances') {
-          vals = [
+          vals = m.hasRealEstate ? [
+            String(r.age), String(r.year),
+            fmtDollarDash(r.bal.totalNW), fmtDollarDash(r.bal.realNW),
+            fmtDollarDash(r.bal.trad401k), fmtDollarDash(r.bal.roth401k),
+            fmtDollarDash(r.bal.ira), fmtDollarDash(r.bal.brokerage),
+            fmtDollarDash(r.bal.mbcbp), fmtDollarDash(r.bal.realEstate || 0),
+            fmtDollarDash(r.bal.cumSaved)
+          ] : [
             String(r.age), String(r.year),
             fmtDollarDash(r.bal.totalNW), fmtDollarDash(r.bal.realNW),
             fmtDollarDash(r.bal.trad401k), fmtDollarDash(r.bal.roth401k),
@@ -1791,7 +1841,13 @@
             fmtDollarDash(r.contrib.total), `${(r.contrib.empPct * 100).toFixed(1)}%`
           ];
         } else if (mode === 'income') {
-          vals = [
+          vals = m.hasInvestmentProperty ? [
+            String(r.age), String(r.year), `Yr ${r.longevity}`, r.seat,
+            `$${r.payRate.toFixed(2)}`, fmtDollarDash(r.monthlyPay),
+            fmtDollarDash(r.annualPay), fmtDollarDash(r.annualPayReal),
+            fmtDollarDash(r.re ? r.re.cashFlowAnnual : 0),
+            fmtDollarDash(r.cumEarnings)
+          ] : [
             String(r.age), String(r.year), `Yr ${r.longevity}`, r.seat,
             `$${r.payRate.toFixed(2)}`, fmtDollarDash(r.monthlyPay),
             fmtDollarDash(r.annualPay), fmtDollarDash(r.annualPayReal),
@@ -2586,6 +2642,7 @@
 
   root.PilotCharts = {
     SERIES,
+    getActiveSeries,
     renderWealthChart,
     renderBucketBar,
     renderStressChart,

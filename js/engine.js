@@ -218,6 +218,99 @@
     return lookupEffectiveRate(buildPayScaleIndex(payscales), calYear, seat, longevityStep, pct764);
   }
 
+  const ZERO_RE_SNAP = { value: 0, debt: 0, equity: 0, monthlyCashFlow: 0, monthlyPI: 0 };
+  const ZERO_RE_STEP = { principalPaid: 0, annualCashFlow: 0 };
+  const ZERO_RE_ROW = { value: 0, debt: 0, equity: 0, equityReal: 0, principalPaid: 0, cashFlowAnnual: 0, cashFlowAnnualReal: 0, cashFlowMo: 0, cashFlowMoReal: 0 };
+
+  function computeMonthlyPI(balance, annualRate, yearsLeft) {
+    const bal = Math.max(0, Number(balance) || 0);
+    const n = Math.round(Math.max(0, Number(yearsLeft) || 0) * 12);
+    if (bal <= 0 || n <= 0) return 0;
+    const r = Math.max(0, Number(annualRate) || 0) / 12;
+    if (r === 0) return bal / n;
+    const pow = Math.pow(1 + r, n);
+    return bal * (r * pow) / (pow - 1);
+  }
+
+  function initRealEstateState(rawProps) {
+    const list = Array.isArray(rawProps) ? rawProps : [];
+    return list
+      .filter(p => p && typeof p === 'object')
+      .map((p, idx) => {
+        const type = p.type === 'primary' ? 'primary' : 'investment';
+        const value = Math.max(0, Number(p.value) || 0);
+        const balance = Math.max(0, Number(p.balance) || 0);
+        const rate = Math.max(0, Math.min(0.30, Number(p.rate) || 0));
+        const yearsLeft = Math.max(0, Math.min(50, Number(p.yearsLeft) || 0));
+        const appreciation = Math.max(-0.20, Math.min(0.25, Number(p.appreciation) || 0));
+        const initCashFlow = type === 'investment' ? (Number(p.monthlyCashFlow) || 0) : 0;
+        const monthlyPI = (balance > 0 && yearsLeft > 0) ? computeMonthlyPI(balance, rate, yearsLeft) : 0;
+        const baseNOI = type === 'investment' ? (initCashFlow + monthlyPI) : 0;
+        return {
+          name: String(p.name || `Property ${idx + 1}`).trim() || `Property ${idx + 1}`,
+          type,
+          value,
+          balance: yearsLeft > 0 ? balance : 0,
+          rate,
+          yearsLeft,
+          appreciation,
+          monthlyPI,
+          noi: baseNOI
+        };
+      });
+  }
+
+  function snapshotRealEstate(reList) {
+    let value = 0;
+    let debt = 0;
+    let equity = 0;
+    let monthlyCashFlow = 0;
+    let monthlyPI = 0;
+    for (let k = 0; k < reList.length; k++) {
+      const p = reList[k];
+      value += p.value;
+      debt += p.balance;
+      equity += (p.value - p.balance);
+      const activePI = p.balance > 0.01 ? p.monthlyPI : 0;
+      monthlyPI += activePI;
+      if (p.type === 'investment') {
+        monthlyCashFlow += (p.noi - activePI);
+      }
+    }
+    return { value, debt, equity, monthlyCashFlow, monthlyPI };
+  }
+
+  function advanceRealEstateYear(reList, months, yearInfl) {
+    const mCount = Math.max(1, Math.min(12, Math.round(months || 12)));
+    const prorate = mCount / 12;
+    let principalPaid = 0;
+    let annualCashFlow = 0;
+    const inflStep = Math.max(0.5, 1 + (Number(yearInfl) || 0));
+    for (let k = 0; k < reList.length; k++) {
+      const p = reList[k];
+      const monthlyRate = p.rate / 12;
+      for (let m = 0; m < mCount; m++) {
+        let pmt = 0;
+        if (p.balance > 0.01) {
+          const interest = p.balance * monthlyRate;
+          pmt = p.monthlyPI > interest ? Math.min(p.balance + interest, p.monthlyPI) : (p.balance + interest);
+          const prin = Math.max(0, pmt - interest);
+          p.balance = Math.max(0, p.balance - prin);
+          if (p.balance < 0.01) p.balance = 0;
+          principalPaid += prin;
+        }
+        if (p.type === 'investment') {
+          annualCashFlow += (p.noi - pmt);
+        }
+      }
+      p.value = Math.max(0, p.value * Math.pow(1 + p.appreciation, prorate));
+      if (p.type === 'investment') {
+        p.noi = p.noi * Math.pow(inflStep, prorate);
+      }
+    }
+    return { principalPaid, annualCashFlow };
+  }
+
   function computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17, lim415c) {
     const base = Math.max(0, Number(deemedBasePay) || 0);
     const elig = Math.min(base, lim401a17);
@@ -463,6 +556,11 @@
     let totalMilMakeupMbcbp = 0;
     let milLeaveYearsCount = priorMil.years;
 
+    const reState = initRealEstateState(inputs.properties);
+    const hasRealEstate = reState.length > 0;
+    const hasInvestmentProperty = reState.some(p => p.type === 'investment');
+    const reReinvestCashFlow = hasInvestmentProperty && !!inputs.reReinvestCashFlow;
+
     const YEARS = 50; // Rows 2..51 on Sheets
     const rows = [];
     const byAge = {};
@@ -531,15 +629,28 @@
         }
       }
 
-      const totalNW = ira + roth401k + trad401k + brokerage + mbcbp;
-      const totalNWLow = investedLow + mbcbpLow;
-      const totalNWHigh = investedHigh + mbcbpHigh;
+      const reSnap = hasRealEstate ? snapshotRealEstate(reState) : ZERO_RE_SNAP;
+      const reStep = hasRealEstate ? advanceRealEstateYear(reState, i === 0 ? (13 - currentMonth) : 12, infl) : ZERO_RE_STEP;
+
+      const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
+      const portfolioNWLow = investedLow + mbcbpLow;
+      const portfolioNWHigh = investedHigh + mbcbpHigh;
+      const totalNW = portfolioNW + reSnap.equity;
+      const totalNWLow = portfolioNWLow + reSnap.equity;
+      const totalNWHigh = portfolioNWHigh + reSnap.equity;
 
       const discPow = i === 0 ? 0 : (year - startYear) - (currentMonth - 1) / 12;
       const discFactor = Math.pow(1 + infl, discPow);
       const realNW = i === 0 ? totalNW : totalNW / discFactor;
       const realNWLow = i === 0 ? totalNWLow : totalNWLow / discFactor;
       const realNWHigh = i === 0 ? totalNWHigh : totalNWHigh / discFactor;
+      const portfolioRealNW = i === 0 ? portfolioNW : portfolioNW / discFactor;
+      const portfolioRealNWLow = i === 0 ? portfolioNWLow : portfolioNWLow / discFactor;
+      const portfolioRealNWHigh = i === 0 ? portfolioNWHigh : portfolioNWHigh / discFactor;
+      const reEquityReal = i === 0 ? reSnap.equity : reSnap.equity / discFactor;
+      const reCashFlowMo = reSnap.monthlyCashFlow;
+      const reCashFlowMoReal = i === 0 ? reCashFlowMo : reCashFlowMo / discFactor;
+      const reCashFlowAnnualReal = i === 0 ? reStep.annualCashFlow : reStep.annualCashFlow / Math.pow(1 + infl, year - startYear);
 
       // 4. Contributions during year i (affecting start of year i+1)
       const contribOv = contribOverrides[String(year)];
@@ -714,9 +825,13 @@
         lim6063: spLim6063Yr,
         contribOv
       });
+      const cReBrokerage = (reReinvestCashFlow && reStep.annualCashFlow > 0 && !hasNumericOverride(contribOv, 'brokerage'))
+        ? reStep.annualCashFlow
+        : 0;
+      cBrokerage += cReBrokerage;
       const cSpouse401k = spRes.contrib;
       const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k;
-      const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + cBrokerage) / annualPay;
+      const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage)) / annualPay;
 
       const rowObj = {
         idx: i,
@@ -739,6 +854,17 @@
         milMakeupPrap,
         milMakeupMbcbp,
         milMakeupTotal: milMakeupPrap + milMakeupMbcbp,
+        re: hasRealEstate ? {
+          value: reSnap.value,
+          debt: reSnap.debt,
+          equity: reSnap.equity,
+          equityReal: reEquityReal,
+          principalPaid: reStep.principalPaid,
+          cashFlowAnnual: reStep.annualCashFlow,
+          cashFlowAnnualReal: reCashFlowAnnualReal,
+          cashFlowMo: reCashFlowMo,
+          cashFlowMoReal: reCashFlowMoReal
+        } : ZERO_RE_ROW,
         limits: {
           ira: limIRA,
           c415: lim415c,
@@ -756,6 +882,7 @@
           coRoth: cCoRoth,
           mbcbp: cMBCBP,
           brokerage: cBrokerage,
+          reBrokerage: cReBrokerage,
           spouse401k: cSpouse401k,
           spouseMaxCap: spRes.maxCap,
           total: cTotalSaved,
@@ -764,6 +891,14 @@
         bal: {
           totalNW,
           realNW,
+          portfolioNW,
+          portfolioRealNW,
+          portfolioNWLow,
+          portfolioRealNWLow,
+          portfolioNWHigh,
+          portfolioRealNWHigh,
+          realEstate: reSnap.equity,
+          realEstateReal: reEquityReal,
           ira,
           roth401k,
           trad401k,
@@ -831,42 +966,55 @@
       return getter(r0) + frac * (getter(r1) - getter(r0));
     }
 
-    function buildMilestone(targetAge, nwGetter, realGetter) {
+    function buildMilestone(targetAge, nwGetter, realGetter, portGetter, portRealGetter) {
       const nw = interpolateField(targetAge, nwGetter);
       const realNW = interpolateField(targetAge, realGetter);
       if (nw === null || realNW === null) {
-        return { age: targetAge, passed: true, nw: null, awd: null, mo: null, realMo: null, realNW: null };
+        return { age: targetAge, passed: true, nw: null, awd: null, mo: null, realMo: null, realNW: null, portfolioNW: null, portfolioRealNW: null, reEquity: null, reEquityReal: null, reMo: null, reRealMo: null };
       }
-      const awd = nw * swr;
-      const mo = awd / 12;
-      const realMo = (realNW / 12) * swr;
-      return { age: targetAge, passed: false, nw, awd, mo, realMo, realNW };
+      const portfolioNW = portGetter ? interpolateField(targetAge, portGetter) : nw;
+      const portfolioRealNW = portRealGetter ? interpolateField(targetAge, portRealGetter) : realNW;
+      const reEquity = nw - portfolioNW;
+      const reEquityReal = realNW - portfolioRealNW;
+      const reMo = hasInvestmentProperty ? interpolateField(targetAge, r => r.re.cashFlowMo) : 0;
+      const reRealMo = hasInvestmentProperty ? interpolateField(targetAge, r => r.re.cashFlowMoReal) : 0;
+      const mo = (portfolioNW * swr) / 12 + reMo;
+      const realMo = (portfolioRealNW / 12) * swr + reRealMo;
+      const awd = mo * 12;
+      return { age: targetAge, passed: false, nw, awd, mo, realMo, realNW, portfolioNW, portfolioRealNW, reEquity, reEquityReal, reMo, reRealMo };
     }
 
     const currentTotal = rows[0].bal.totalNW;
+    const currentPort = rows[0].bal.portfolioNW;
+    const currentReEq = rows[0].bal.realEstate;
+    const currentReMo = hasInvestmentProperty ? rows[0].re.cashFlowMo : 0;
     const currently = {
       label: 'Currently',
       nw: currentTotal,
-      awd: currentTotal * swr,
-      mo: (currentTotal * swr) / 12,
-      realMo: (currentTotal / 12) * swr,
+      portfolioNW: currentPort,
+      reEquity: currentReEq,
+      reMo: currentReMo,
+      reRealMo: currentReMo,
+      awd: currentPort * swr + currentReMo * 12,
+      mo: (currentPort * swr) / 12 + currentReMo,
+      realMo: (currentPort / 12) * swr + currentReMo,
       realNW: currentTotal
     };
 
     const milestoneAges = root.PilotData ? root.PilotData.MILESTONE_AGES : [25, 30, 35, 40, 45, 50, 55, 60, 65, 67];
     const milestones = milestoneAges.map(a =>
-      buildMilestone(a, r => r.bal.totalNW, r => r.bal.realNW)
+      buildMilestone(a, r => r.bal.totalNW, r => r.bal.realNW, r => r.bal.portfolioNW, r => r.bal.portfolioRealNW)
     );
 
     const sensitivityAges = [57, 60, 63, 65, 67];
     const sensitivityLow = sensitivityAges.map(a =>
-      buildMilestone(a, r => r.bal.totalNWLow, r => r.bal.realNWLow)
+      buildMilestone(a, r => r.bal.totalNWLow, r => r.bal.realNWLow, r => r.bal.portfolioNWLow, r => r.bal.portfolioRealNWLow)
     );
     const sensitivityHigh = sensitivityAges.map(a =>
-      buildMilestone(a, r => r.bal.totalNWHigh, r => r.bal.realNWHigh)
+      buildMilestone(a, r => r.bal.totalNWHigh, r => r.bal.realNWHigh, r => r.bal.portfolioNWHigh, r => r.bal.portfolioRealNWHigh)
     );
 
-    // Exact 5-account Tax-Bucket Breakdown at KPI focus ages (60 / 65 / 67)
+    // Exact account Tax-Bucket Breakdown at KPI focus ages (60 / 65 / 67)
     const bucketDefs = [
       { key: 'trad401k',  name: 'Traditional 401(k)', tax: 'Ordinary Income',    color: '#F59E0B', getter: r => r.bal.trad401k },
       { key: 'roth401k',  name: 'Roth 401(k)',        tax: 'Tax-Free',           color: '#10B981', getter: r => r.bal.roth401k },
@@ -874,6 +1022,16 @@
       { key: 'brokerage', name: 'Brokerage',          tax: 'Capital Gains',      color: '#8B5CF6', getter: r => r.bal.brokerage },
       { key: 'mbcbp',     name: 'MBCBP',              tax: 'Ordinary Income',    color: '#64748B', getter: r => r.bal.mbcbp }
     ];
+    if (hasRealEstate) {
+      bucketDefs.push({
+        key: 'realEstate',
+        name: 'Real Estate Equity',
+        tax: hasInvestmentProperty ? 'Equity (Cash Flow Only)' : 'Illiquid Equity (No SWR)',
+        color: '#0D9488',
+        getter: r => r.bal.realEstate,
+        isRealEstate: true
+      });
+    }
 
     function buildTaxBucketsAtAge(age) {
       const ms = milestones.find(m => m.age === age);
@@ -884,7 +1042,7 @@
         const bal = interpolateField(age, def.getter);
         const pct = ms.nw > 0 ? bal / ms.nw : 0;
         const real = ms.nw > 0 ? bal * (ms.realNW / ms.nw) : 0;
-        const realMo = (real / 12) * swr;
+        const realMo = def.isRealEstate ? (ms.reRealMo || 0) : (real / 12) * swr;
         return Object.assign({}, def, { bal, pct, real, realMo });
       });
     }
@@ -959,6 +1117,10 @@
         milMakeupMbcbp: totalMilMakeupMbcbp,
         milMakeupTotal: totalMilMakeupPrap + totalMilMakeupMbcbp,
         milPendingUnreturned: pendingMilPrap + pendingMilMbcbp,
+        hasRealEstate,
+        hasInvestmentProperty,
+        rePropertyCount: reState.length,
+        reReinvestCashFlow,
         swr,
         spouse401kEnabled: spEnabled,
         spouse401kType: spType,
@@ -1000,21 +1162,35 @@
 
     const nwKey = variant === 'low' ? 'totalNWLow' : (variant === 'high' ? 'totalNWHigh' : 'totalNW');
     const realKey = variant === 'low' ? 'realNWLow' : (variant === 'high' ? 'realNWHigh' : 'realNW');
+    const portKey = variant === 'low' ? 'portfolioNWLow' : (variant === 'high' ? 'portfolioNWHigh' : 'portfolioNW');
+    const portRealKey = variant === 'low' ? 'portfolioRealNWLow' : (variant === 'high' ? 'portfolioRealNWHigh' : 'portfolioRealNW');
 
     const nw = r0.bal[nwKey] + frac * (r1.bal[nwKey] - r0.bal[nwKey]);
     const realNW = r0.bal[realKey] + frac * (r1.bal[realKey] - r0.bal[realKey]);
-    const realMo = (realNW / 12) * m.swr;
-    return { nw, realNW, realMo, awd: nw * m.swr, mo: (nw * m.swr) / 12 };
+    const portfolioNW = (r0.bal[portKey] !== undefined ? r0.bal[portKey] : r0.bal[nwKey])
+      + frac * ((r1.bal[portKey] !== undefined ? r1.bal[portKey] : r1.bal[nwKey]) - (r0.bal[portKey] !== undefined ? r0.bal[portKey] : r0.bal[nwKey]));
+    const portfolioRealNW = (r0.bal[portRealKey] !== undefined ? r0.bal[portRealKey] : r0.bal[realKey])
+      + frac * ((r1.bal[portRealKey] !== undefined ? r1.bal[portRealKey] : r1.bal[realKey]) - (r0.bal[portRealKey] !== undefined ? r0.bal[portRealKey] : r0.bal[realKey]));
+    const reMo = (r0.re ? r0.re.cashFlowMo : 0) + frac * ((r1.re ? r1.re.cashFlowMo : 0) - (r0.re ? r0.re.cashFlowMo : 0));
+    const reRealMo = (r0.re ? r0.re.cashFlowMoReal : 0) + frac * ((r1.re ? r1.re.cashFlowMoReal : 0) - (r0.re ? r0.re.cashFlowMoReal : 0));
+    const mo = (portfolioNW * m.swr) / 12 + reMo;
+    const realMo = (portfolioRealNW / 12) * m.swr + reRealMo;
+    return { nw, realNW, portfolioNW, portfolioRealNW, reMo, reRealMo, realMo, awd: mo * 12, mo };
   }
 
   function findEarliestGoalAge(model, targetMonthlyReal, variant) {
     const swr = model.meta.swr;
     if (swr <= 0 || targetMonthlyReal <= 0) return null;
+    const portRealKey = variant === 'low' ? 'portfolioRealNWLow' : (variant === 'high' ? 'portfolioRealNWHigh' : 'portfolioRealNW');
     const realKey = variant === 'low' ? 'realNWLow' : (variant === 'high' ? 'realNWHigh' : 'realNW');
     const rows = model.rows;
     if (!rows.length) return null;
 
-    const moAt = r => (r.bal[realKey] / 12) * swr;
+    const moAt = r => {
+      const pr = r.bal[portRealKey] !== undefined ? r.bal[portRealKey] : r.bal[realKey];
+      const reMo = r.re ? r.re.cashFlowMoReal : 0;
+      return (pr / 12) * swr + reMo;
+    };
     if (moAt(rows[0]) >= targetMonthlyReal) {
       return { alreadyMet: true, ageExact: model.meta.startAge, ageYears: model.meta.startAge, extraMonths: 0, year: rows[0].year };
     }
@@ -1050,14 +1226,14 @@
     let sumPay = 0;
     for (const r of model.rows) {
       if (r.age < targetAge) {
-        sumEmp += r.contrib.ira + r.contrib.emp401k + r.contrib.brokerage;
+        sumEmp += r.contrib.ira + r.contrib.emp401k + Math.max(0, r.contrib.brokerage - (r.contrib.reBrokerage || 0));
         sumPay += r.annualPay;
       }
     }
     const avgEmpPct = sumPay > 0 ? sumEmp / sumPay : 0;
     const yr1 = model.rows[0];
     const yr1Months = yr1 ? (13 - model.meta.currentMonth) : 12;
-    const yr1PersonalMo = yr1 ? (yr1.contrib.ira + yr1.contrib.emp401k + yr1.contrib.brokerage) / yr1Months : 0;
+    const yr1PersonalMo = yr1 ? (yr1.contrib.ira + yr1.contrib.emp401k + Math.max(0, yr1.contrib.brokerage - (yr1.contrib.reBrokerage || 0))) / yr1Months : 0;
 
     return {
       stage,               // 'company_only' | '401k_only' | '401k_ira' | '401k_ira_brok' | 'unreachable' | 'passed'
@@ -1160,9 +1336,10 @@
     const psIdx = buildPayScaleIndex(payscales);
     const currentModel = runModel(inputs, payscales, psIdx);
     const swr = currentModel.meta.swr;
-    const requiredRealNW = swr > 0 ? (targetMonthlyReal * 12) / swr : 0;
     const currentAtTarget = getMetricsAtAge(currentModel, targetAge, 'base');
     const currentAtTargetLow = getMetricsAtAge(currentModel, targetAge, 'low');
+    const targetReRealMo = currentAtTarget ? (currentAtTarget.reRealMo || 0) : 0;
+    const requiredRealNW = swr > 0 ? Math.max(0, (targetMonthlyReal - targetReRealMo) * 12) / swr : 0;
 
     const earliestBase = findEarliestGoalAge(currentModel, targetMonthlyReal, 'base');
     const earliestLow = findEarliestGoalAge(currentModel, targetMonthlyReal, 'low');
@@ -1184,6 +1361,7 @@
       targetAge,
       swr,
       requiredRealNW,
+      targetReRealMo,
       currentAtTarget,
       currentAtTargetLow,
       earliestBase,
@@ -1416,6 +1594,14 @@
     let pendingMilPrap = priorMil.prap;
     let pendingMilMbcbp = priorMil.mbcbp;
 
+    const reState = initRealEstateState(inputs.properties);
+    const hasRealEstate = reState.length > 0;
+    const hasInvestmentProperty = reState.some(p => p.type === 'investment');
+    const reReinvestCashFlow = hasInvestmentProperty && !!inputs.reReinvestCashFlow;
+    if (hasRealEstate) {
+      peakRealNW += snapshotRealEstate(reState).equity;
+    }
+
     const YEARS = 50;
     const rows = [];
     const byAge = {};
@@ -1562,8 +1748,15 @@
         mbcbp = applyBalanceOverride(mbcbp, balOv.mbcbp);
       }
 
-      const totalNW = ira + roth401k + trad401k + brokerage + mbcbp;
+      const reSnap = hasRealEstate ? snapshotRealEstate(reState) : ZERO_RE_SNAP;
+      const reStep = hasRealEstate ? advanceRealEstateYear(reState, i === 0 ? (13 - currentMonth) : 12, yearInfl) : ZERO_RE_STEP;
+
+      const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
+      const totalNW = portfolioNW + reSnap.equity;
       const realNW = i === 0 ? totalNW : totalNW / cumRealDisc;
+      const portfolioRealNW = i === 0 ? portfolioNW : portfolioNW / cumRealDisc;
+      const reCashFlowMo = reSnap.monthlyCashFlow;
+      const reCashFlowMoReal = i === 0 ? reCashFlowMo : reCashFlowMo / cumRealDisc;
 
       if (age <= targetAge) {
         if (realNW > peakRealNW) peakRealNW = realNW;
@@ -1748,6 +1941,10 @@
         lim6063: spLim6063Yr,
         contribOv
       });
+      const cReBrokerage = (reReinvestCashFlow && reStep.annualCashFlow > 0 && !hasNumericOverride(contribOv, 'brokerage'))
+        ? reStep.annualCashFlow
+        : 0;
+      cBrokerage += cReBrokerage;
       const cSpouse401k = spRes.contrib;
       const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k;
 
@@ -1776,9 +1973,19 @@
         contribTotal: cTotalSaved,
         contribMbc: cMBCBP,
         contribSpouse: cSpouse401k,
+        re: {
+          value: reSnap.value,
+          debt: reSnap.debt,
+          equity: reSnap.equity,
+          cashFlowMo: reCashFlowMo,
+          cashFlowMoReal: reCashFlowMoReal
+        },
         bal: {
           totalNW,
           realNW,
+          portfolioNW,
+          portfolioRealNW,
+          realEstate: reSnap.equity,
           ira,
           roth401k,
           trad401k,
@@ -1828,7 +2035,11 @@
         : (birthMonth - 1) / 12;
       const nw = r0.bal.totalNW + frac * (r1.bal.totalNW - r0.bal.totalNW);
       const realNW = r0.bal.realNW + frac * (r1.bal.realNW - r0.bal.realNW);
-      return { nw, realNW, realMo: (realNW / 12) * swr, mo: (nw * swr) / 12 };
+      const portNW = r0.bal.portfolioNW + frac * (r1.bal.portfolioNW - r0.bal.portfolioNW);
+      const portRealNW = r0.bal.portfolioRealNW + frac * (r1.bal.portfolioRealNW - r0.bal.portfolioRealNW);
+      const reMo = r0.re.cashFlowMo + frac * (r1.re.cashFlowMo - r0.re.cashFlowMo);
+      const reRealMo = r0.re.cashFlowMoReal + frac * (r1.re.cashFlowMoReal - r0.re.cashFlowMoReal);
+      return { nw, realNW, portfolioNW: portNW, portfolioRealNW: portRealNW, reMo, reRealMo, realMo: (portRealNW / 12) * swr + reRealMo, mo: (portNW * swr) / 12 + reMo };
     }
 
     const atTarget = interpAt(targetAge);
@@ -2121,6 +2332,7 @@
 
   root.PilotEngine = {
     runModel,
+    computeMonthlyPI,
     lookupPayScaleRate,
     resolveSeatForYear,
     getLatestContractYear,

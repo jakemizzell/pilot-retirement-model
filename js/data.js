@@ -663,6 +663,9 @@
       { year: 2032, seat: 'Widebody FO' },
       { year: 2052, seat: 'Widebody CA' }
     ],
+    // 6. Real Estate (optional — primary residences & investment properties)
+    reReinvestCashFlow: false,    // If true, positive annual net rental cash flow reinvests into Brokerage
+    properties: [],               // [{ name, type: 'investment'|'primary', value, balance, rate, yearsLeft, appreciation, monthlyCashFlow }]
     // Optional per-year manual overrides in Year-by-Year tab
     seatOverrides: {},            // { "2035": "Narrowbody CA" }
     balanceOverrides: {},         // { "2038": { brokerage: "+50000" | 500000 } }

@@ -529,6 +529,54 @@ input[type="range"] {
   align-items: center;
 }
 
+/* Section 6: Real Estate Property Cards */
+.re-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.re-list:empty {
+  display: none;
+}
+
+.re-prop-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.re-prop-head {
+  display: grid;
+  grid-template-columns: 1fr 98px 28px;
+  gap: 6px;
+  align-items: center;
+}
+
+.re-prop-head input,
+.re-prop-head select {
+  padding: 5px 7px !important;
+  font-size: 12px !important;
+}
+
+.re-prop-summary {
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  line-height: 1.35;
+}
+
+.re-prop-summary strong {
+  color: var(--text-primary);
+}
+
 .icon-btn {
   width: 28px;
   height: 30px;

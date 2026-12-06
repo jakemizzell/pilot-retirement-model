@@ -204,6 +204,7 @@
     }
     if (!merged.balanceOverrides || typeof merged.balanceOverrides !== 'object') merged.balanceOverrides = {};
     if (!merged.contribOverrides || typeof merged.contribOverrides !== 'object') merged.contribOverrides = {};
+    if (!Array.isArray(merged.properties)) merged.properties = [];
     // Snap any legacy Profit Sharing % (e.g. 3% or 9%) to nearest 2% step (0%..10%)
     const psValid = (window.PilotData.PROFIT_SHARING_OPTIONS || []).map(o => o.value);
     if (psValid.length && !psValid.some(v => Math.abs(v - Number(merged.profitSharing)) < 1e-6)) {
@@ -949,6 +950,7 @@
     $('wrap-spouseFixed').style.display = (inp.spouse401kEnabled && inp.spouse401kMode === 'fixed') ? 'flex' : 'none';
     $('in-milLeaveEnabled').value = inp.milLeaveEnabled ? 'Yes' : 'No';
     $('wrap-milLeave').style.display = inp.milLeaveEnabled ? '' : 'none';
+    $('in-reReinvestCashFlow').value = inp.reReinvestCashFlow ? 'Yes' : 'No';
     syncYearDependentUI(inp.currentYear);
 
     // Sync Goal Solver controls
@@ -1003,6 +1005,7 @@
     });
 
     renderSeatMilestones();
+    renderRealEstateList();
   }
 
   function renderSeatMilestones() {
@@ -1036,6 +1039,167 @@
           state.inputs.seatMilestones.splice(idx, 1);
           renderSeatMilestones();
           recalculate();
+        });
+      }
+    });
+  }
+
+  function formatPropertySummaryHtml(p) {
+    const val = Math.max(0, Number(p.value) || 0);
+    const bal = Math.max(0, Number(p.balance) || 0);
+    const yrs = Math.max(0, Number(p.yearsLeft) || 0);
+    const rate = Math.max(0, Number(p.rate) || 0);
+    const eq = val - (yrs > 0 ? bal : 0);
+    const pi = (bal > 0 && yrs > 0 && window.PilotEngine && window.PilotEngine.computeMonthlyPI)
+      ? window.PilotEngine.computeMonthlyPI(bal, rate, yrs)
+      : 0;
+    const curYr = Math.round(Number(state.inputs.currentYear) || new Date().getFullYear());
+    const payoffTxt = (bal > 0 && yrs > 0) ? `Paid off ${curYr + Math.ceil(yrs)}` : 'Paid off';
+    const piTxt = pi > 0 ? `P&amp;I: ${fmtDollar(pi)}/mo · ` : '';
+    const cf = p.type === 'investment' ? (Number(p.monthlyCashFlow) || 0) : 0;
+    const noiTxt = p.type === 'investment' ? ` · NOI: ${fmtDollar(cf + pi)}/mo` : '';
+    return `<strong>Eq: ${fmtCompact(eq)}</strong> · ${piTxt}${payoffTxt}${noiTxt}`;
+  }
+
+  function renderRealEstateList() {
+    const listEl = $('re-properties-list');
+    if (!listEl) return;
+    if (!Array.isArray(state.inputs.properties)) state.inputs.properties = [];
+    const props = state.inputs.properties;
+    const hasInv = props.some(p => p && p.type !== 'primary');
+    const wrapReinv = $('wrap-reReinvest');
+    if (wrapReinv) wrapReinv.style.display = hasInv ? '' : 'none';
+
+    listEl.innerHTML = props.map((p, idx) => {
+      const isInv = p.type !== 'primary';
+      const ratePct = +((Number(p.rate) || 0) * 100).toFixed(3);
+      const apprPct = +((Number(p.appreciation) || 0) * 100).toFixed(2);
+      const cfVal = Number(p.monthlyCashFlow) || 0;
+      return `
+        <div class="re-prop-card" data-re-idx="${idx}">
+          <div class="re-prop-head">
+            <input type="text" class="re-name-in" value="${escapeHtmlAttr(p.name || `Property ${idx + 1}`)}" maxlength="28" placeholder="Property name" aria-label="Property name" />
+            <select class="re-type-in" aria-label="Property type">
+              <option value="investment" ${isInv ? 'selected' : ''}>Investment</option>
+              <option value="primary" ${!isInv ? 'selected' : ''}>Primary</option>
+            </select>
+            <button type="button" class="icon-btn re-del-btn" title="Remove property">×</button>
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label>Current Value</label>
+              <div class="input-wrap has-prefix">
+                <span class="input-prefix">$</span>
+                <input type="text" inputmode="numeric" autocomplete="off" class="re-val-in" value="${escapeHtmlAttr(fmtCommaNum(p.value || 0))}" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Mortgage Bal.</label>
+              <div class="input-wrap has-prefix">
+                <span class="input-prefix">$</span>
+                <input type="text" inputmode="numeric" autocomplete="off" class="re-bal-in" value="${escapeHtmlAttr(fmtCommaNum(p.balance || 0))}" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Mortgage Rate</label>
+              <div class="input-wrap has-suffix">
+                <input type="number" class="re-rate-in" value="${ratePct}" min="0" max="20" step="0.125" />
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+            <div class="field">
+              <label>Years Left</label>
+              <input type="number" class="re-yrs-in" value="${Number(p.yearsLeft) || 0}" min="0" max="40" step="1" />
+            </div>
+            <div class="field">
+              <label>Appreciation</label>
+              <div class="input-wrap has-suffix">
+                <input type="number" class="re-appr-in" value="${apprPct}" min="-10" max="15" step="0.25" />
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+            ${isInv ? `
+            <div class="field">
+              <label>Net Cash Flow <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Current monthly net cash flow AFTER mortgage P&amp;I, taxes, insurance, HOA &amp; maintenance (can be negative). Underlying NOI grows with inflation while fixed P&amp;I stays flat and drops to $0 once paid off.">?</span></label>
+              <div class="input-wrap has-prefix">
+                <span class="input-prefix">$</span>
+                <input type="number" class="re-cf-in" value="${cfVal}" min="-50000" max="100000" step="50" />
+              </div>
+            </div>` : ''}
+          </div>
+          <div class="re-prop-summary tnum">${formatPropertySummaryHtml(p)}</div>
+        </div>`;
+    }).join('');
+
+    listEl.querySelectorAll('.re-prop-card').forEach(card => {
+      const idx = Number(card.dataset.reIdx);
+      const prop = state.inputs.properties[idx];
+      const sumEl = card.querySelector('.re-prop-summary');
+      const refreshSummary = () => { if (sumEl) sumEl.innerHTML = formatPropertySummaryHtml(prop); };
+
+      card.querySelector('.re-name-in').addEventListener('input', e => {
+        prop.name = e.target.value;
+        saveState();
+      });
+      card.querySelector('.re-type-in').addEventListener('change', e => {
+        prop.type = e.target.value === 'primary' ? 'primary' : 'investment';
+        if (prop.type === 'primary') prop.monthlyCashFlow = 0;
+        renderRealEstateList();
+        recalculate();
+      });
+      card.querySelector('.re-del-btn').addEventListener('click', () => {
+        state.inputs.properties.splice(idx, 1);
+        renderRealEstateList();
+        recalculate();
+      });
+
+      const wireMoney = (el, key) => {
+        wireCurrencyInput(el, {
+          emptyIsZero: true,
+          getValue: () => prop[key],
+          onChange: v => {
+            prop[key] = Number.isFinite(v) ? Math.max(0, v) : 0;
+            refreshSummary();
+            recalculate();
+          }
+        });
+      };
+      wireMoney(card.querySelector('.re-val-in'), 'value');
+      wireMoney(card.querySelector('.re-bal-in'), 'balance');
+
+      card.querySelector('.re-rate-in').addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) {
+          prop.rate = Math.max(0, Math.min(30, v)) / 100;
+          refreshSummary();
+          recalculate();
+        }
+      });
+      card.querySelector('.re-yrs-in').addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) {
+          prop.yearsLeft = Math.max(0, Math.min(50, v));
+          refreshSummary();
+          recalculate();
+        }
+      });
+      card.querySelector('.re-appr-in').addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) {
+          prop.appreciation = Math.max(-20, Math.min(25, v)) / 100;
+          refreshSummary();
+          recalculate();
+        }
+      });
+      const cfIn = card.querySelector('.re-cf-in');
+      if (cfIn) {
+        cfIn.addEventListener('input', e => {
+          const v = parseFloat(e.target.value);
+          if (Number.isFinite(v)) {
+            prop.monthlyCashFlow = v;
+            refreshSummary();
+            recalculate();
+          }
         });
       }
     });
@@ -1076,8 +1240,17 @@
   function renderSidebarSummaries(m) {
     const inp = state.inputs;
     $('meta-age-summary').textContent = `Age ${m.meta.startAge}`;
-    const balTot = m.currently.nw;
+    const balTot = m.currently.portfolioNW !== undefined ? m.currently.portfolioNW : m.currently.nw;
     $('meta-bal-total').textContent = fmtCompact(balTot);
+    const reMetaEl = $('meta-re-summary');
+    if (reMetaEl) {
+      const cnt = m.meta.rePropertyCount || 0;
+      reMetaEl.textContent = cnt > 0
+        ? `${cnt} ${cnt === 1 ? 'Prop' : 'Props'} · ${fmtCompact(m.currently.reEquity || 0)} Eq`
+        : 'None';
+    }
+    const wrapReinv = $('wrap-reReinvest');
+    if (wrapReinv) wrapReinv.style.display = m.meta.hasInvestmentProperty ? '' : 'none';
     $('meta-real-ret').textContent = `${((inp.investmentReturn - inp.inflationRate) * 100).toFixed(1)}% Real`;
     $('meta-hours-ps').textContent = `${inp.hoursPerMonth} hrs/mo`;
 
@@ -1150,9 +1323,13 @@
 
     if (targetMs && !targetMs.passed) {
       $('kpi-nw-val').textContent = fmtCompact(targetMs.realNW);
-      $('kpi-nw-sub').textContent = `Future $: ${fmtCompact(targetMs.nw)} (${fmtDollar(targetMs.nw)})`;
+      $('kpi-nw-sub').textContent = m.meta.hasRealEstate
+        ? `Portfolio: ${fmtCompact(targetMs.portfolioRealNW)} · RE Equity: ${fmtCompact(targetMs.reEquityReal)}`
+        : `Future $: ${fmtCompact(targetMs.nw)} (${fmtDollar(targetMs.nw)})`;
       $('kpi-spend-val').textContent = fmtDollar(targetMs.realMo) + '/mo';
-      $('kpi-spend-sub').textContent = `Future: ${fmtDollar(targetMs.mo)}/mo · ${fmtPctLabel(m.meta.swr)} SWR`;
+      $('kpi-spend-sub').textContent = (m.meta.hasInvestmentProperty && Math.abs(targetMs.reRealMo || 0) >= 0.5)
+        ? `Portfolio: ${fmtDollar(targetMs.realMo - targetMs.reRealMo)}/mo + Rental: ${fmtDollar(targetMs.reRealMo)}/mo`
+        : `Future: ${fmtDollar(targetMs.mo)}/mo · ${fmtPctLabel(m.meta.swr)} SWR`;
     } else {
       $('kpi-nw-val').textContent = 'Passed';
       $('kpi-nw-sub').textContent = `Currently: ${fmtCompact(m.currently.nw)}`;
@@ -1195,7 +1372,10 @@
     $('sens-high-badge').textContent = `+${bandLbl} Return`;
 
     const legendEl = $('wealth-legend');
-    let legHtml = window.PilotCharts.SERIES.map(s =>
+    const activeSeries = window.PilotCharts.getActiveSeries
+      ? window.PilotCharts.getActiveSeries(m)
+      : window.PilotCharts.SERIES;
+    let legHtml = activeSeries.map(s =>
       `<span class="legend-item"><span class="legend-swatch" style="background:${s.color}"></span>${s.label}</span>`
     ).join('');
     if (state.showBands) {
@@ -1407,7 +1587,9 @@
 
     // Required nest egg box
     $('goal-req-nw').textContent = fmtCompact(res.requiredRealNW);
-    $('goal-req-sub').textContent = `${fmtDollar(targetMo * 12)}/yr at ${fmtPctLabel(res.swr)} SWR`;
+    $('goal-req-sub').textContent = (res.targetReRealMo && Math.abs(res.targetReRealMo) >= 0.5)
+      ? `${fmtDollar(Math.max(0, targetMo - res.targetReRealMo) * 12)}/yr portfolio (+ ${fmtDollar(res.targetReRealMo)}/mo rental)`
+      : `${fmtDollar(targetMo * 12)}/yr at ${fmtPctLabel(res.swr)} SWR`;
 
     const bandLbl = fmtPctLabel(res.meta.sensBand);
     const bcLbl = res.meta.bcSteppedTo18 ? '17%→18%' : fmtPctLabel(res.meta.bcRate);
@@ -1727,6 +1909,7 @@
     }
 
     if (mode === 'balances') {
+      const showRE = !!m.meta.hasRealEstate;
       const maxCol = key => displayRows.reduce((mx, r) => Math.max(mx, Number(r.bal[key]) || 0), 0);
       const clsMap = {
         trad401k: colSizeClass(maxCol('trad401k'), false),
@@ -1737,11 +1920,14 @@
       };
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>Total<br>Net Worth</th><th>Today's $</th>
-        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th><th>Cum.<br>Saved</th>
+        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th>${showRE ? '<th>Real Estate<br>Equity</th>' : ''}<th>Cum.<br>Saved</th>
       </tr>`;
       const ovMap = state.inputs.balanceOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
+        const reTip = (showRE && r.re)
+          ? `Value: ${fmtDollar(r.re.value)} − Debt: ${fmtDollar(r.re.debt)} (Principal paid this yr: +${fmtDollar(r.re.principalPaid)})`
+          : '';
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}</td>
           <td><strong>${fmtDollar(r.bal.totalNW)}</strong></td>
@@ -1751,6 +1937,7 @@
           ${renderEditableCell('bal', r.year, r.idx, 'ira', r.bal.ira, ovMap, clsMap.ira)}
           ${renderEditableCell('bal', r.year, r.idx, 'brokerage', r.bal.brokerage, ovMap, clsMap.brokerage)}
           ${renderEditableCell('bal', r.year, r.idx, 'mbcbp', r.bal.mbcbp, ovMap, clsMap.mbcbp)}
+          ${showRE ? `<td title="${escapeHtmlAttr(reTip)}">${fmtDollar(r.bal.realEstate || 0)}</td>` : ''}
           <td>${fmtDollar(r.bal.cumSaved)}</td>
         </tr>`;
       }).join('');
@@ -1799,9 +1986,10 @@
       }).join('');
       wireLedgerInputs(tbody);
     } else if (mode === 'income') {
+      const showRentalCF = !!m.meta.hasInvestmentProperty;
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>Longevity</th><th>Position</th>
-        <th>Pay Rate</th><th>Monthly Pay</th><th>Annual Pay <span class="th-sub">(w/ PS)</span></th><th>Annual <span class="th-sub">(Today's $)</span></th><th>Cum. Earnings</th>
+        <th>Pay Rate</th><th>Monthly Pay</th><th>Annual Pay <span class="th-sub">(w/ PS)</span></th><th>Annual <span class="th-sub">(Today's $)</span></th>${showRentalCF ? '<th>Rental<br>Cash Flow</th>' : ''}<th>Cum. Earnings</th>
       </tr>`;
       tbody.innerHTML = displayRows.map(r => {
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
@@ -1817,6 +2005,9 @@
         const incBadge = r.milLeave
           ? `<span class="mil-badge" title="On Military Leave (AGR / Orders) — airline pay $0; USERRA PRAP make-up deposits in ${m.meta.milReturnYear}">Mil</span>`
           : '';
+        const cfTip = (showRentalCF && r.re)
+          ? `Run-rate: ${fmtDollar(r.re.cashFlowMo)}/mo (${fmtDollar(r.re.cashFlowMoReal)}/mo in Today's $)`
+          : '';
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}${incBadge}</td><td>Yr ${r.longevity}</td>
           <td>
@@ -1828,6 +2019,7 @@
           <td>${fmtDollar(r.monthlyPay)}</td>
           <td><strong>${fmtDollar(r.annualPay)}</strong></td>
           <td>${fmtDollar(r.annualPayReal)}</td>
+          ${showRentalCF ? `<td title="${escapeHtmlAttr(cfTip)}">${fmtDollar(r.re ? r.re.cashFlowAnnual : 0)}</td>` : ''}
           <td>${fmtDollar(r.cumEarnings)}</td>
         </tr>`;
       }).join('');
@@ -2416,12 +2608,14 @@
     if (!lastModel) return;
     const bandTag = fmtPctLabel(lastModel.meta.sensBand).replace('%', 'Pct');
     const includeSpouse = !!lastModel.meta.spouse401kEnabled;
+    const includeRE = !!lastModel.meta.hasRealEstate;
     const headers = [
       'Age', 'Year', 'Longevity', 'Seat', 'PayRate', 'AnnualPay', 'AnnualPay_Todays$',
       'IRA_Contrib', 'Emp401k_Contrib', 'CoTrad_Contrib', 'CoRoth_Contrib', 'MBCBP_Spill', 'Brok_Contrib',
       ...(includeSpouse ? ['Spouse401k_Contrib'] : []),
       'TotalSaved',
       'TotalNW', 'TotalNW_Todays$', 'Trad401k_Bal', 'Roth401k_Bal', 'IRA_Bal', 'Brokerage_Bal', 'MBCBP_Bal',
+      ...(includeRE ? ['RealEstate_Equity', 'RealEstate_Value', 'RealEstate_Debt', 'Rental_CashFlow_Annual'] : []),
       `NW_Minus${bandTag}`, `NW_Plus${bandTag}`
     ];
     const lines = [headers.join(',')];
@@ -2436,6 +2630,12 @@
         r.contrib.total.toFixed(2),
         r.bal.totalNW.toFixed(2), r.bal.realNW.toFixed(2), r.bal.trad401k.toFixed(2), r.bal.roth401k.toFixed(2),
         r.bal.ira.toFixed(2), r.bal.brokerage.toFixed(2), r.bal.mbcbp.toFixed(2),
+        ...(includeRE ? [
+          (r.re ? r.re.equity : 0).toFixed(2),
+          (r.re ? r.re.value : 0).toFixed(2),
+          (r.re ? r.re.debt : 0).toFixed(2),
+          (r.re ? r.re.cashFlowAnnual : 0).toFixed(2)
+        ] : []),
         r.bal.totalNWLow.toFixed(2), r.bal.totalNWHigh.toFixed(2)
       ].join(','));
     }
@@ -2837,6 +3037,28 @@
       const last = ms[ms.length - 1] || { year: state.inputs.currentYear, seat: 'Narrowbody FO' };
       ms.push({ year: Number(last.year) + 4, seat: suggestNextSeat(last.seat) });
       renderSeatMilestones();
+      recalculate();
+    });
+
+    $('btn-add-property').addEventListener('click', () => {
+      if (!Array.isArray(state.inputs.properties)) state.inputs.properties = [];
+      const n = state.inputs.properties.length + 1;
+      state.inputs.properties.push({
+        name: n === 1 ? 'Rental #1' : `Property ${n}`,
+        type: 'investment',
+        value: 450000,
+        balance: 320000,
+        rate: 0.0625,
+        yearsLeft: 25,
+        appreciation: Number(state.inputs.inflationRate) || 0.03,
+        monthlyCashFlow: 400
+      });
+      renderRealEstateList();
+      recalculate();
+    });
+
+    $('in-reReinvestCashFlow').addEventListener('change', e => {
+      state.inputs.reReinvestCashFlow = e.target.value === 'Yes';
       recalculate();
     });
 
