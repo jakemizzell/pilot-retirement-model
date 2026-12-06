@@ -111,35 +111,35 @@
             <label for="in-balIRA">IRA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined current Roth and/or Traditional IRA balance. Include your spouse's IRA balance if modeling contributing to theirs.">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
-              <input type="number" id="in-balIRA" min="0" step="1000" />
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-balIRA" data-min="0" data-step="1000" />
             </div>
           </div>
           <div class="field">
             <label for="in-balRoth401k">Roth 401(k) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Current Roth employer-plan balance. Include Roth TSP, Roth 403(b), Roth 457(b), or other similar Roth employer-sponsored retirement plans.">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
-              <input type="number" id="in-balRoth401k" min="0" step="1000" />
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-balRoth401k" data-min="0" data-step="1000" />
             </div>
           </div>
           <div class="field">
             <label for="in-balTrad401k">Traditional 401(k) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Current pre-tax employer-plan balance. Include Traditional TSP, 403(b), 457(b), SEP/SIMPLE, or other similar pre-tax employer-sponsored retirement plans.">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
-              <input type="number" id="in-balTrad401k" min="0" step="1000" />
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-balTrad401k" data-min="0" data-step="1000" />
             </div>
           </div>
           <div class="field">
             <label for="in-balBrokerage">Brokerage <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Current taxable investment account balance (stocks, ETFs, index funds).">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
-              <input type="number" id="in-balBrokerage" min="0" step="1000" />
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-balBrokerage" data-min="0" data-step="1000" />
             </div>
           </div>
           <div class="field">
             <label for="in-balMBCBP">MBCBP <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Market-Based Cash Balance Plan balance. Assumes 100% of company contribution spill above IRS 415(c) / 401(a)(17) limits flows here and compounds at your MBCBP Return Rate (No RHA/HRA and cash overflow elections modeled).">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
-              <input type="number" id="in-balMBCBP" min="0" step="1000" />
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-balMBCBP" data-min="0" data-step="1000" />
             </div>
           </div>
           <p class="hint-text">Include TSP, 403(b), 457(b), or your spouse's 401(k) balance (if modeling spouse contributions) in your 401(k) balances.</p>
@@ -257,7 +257,7 @@
             <label for="in-coRothCap">Max Income Cap (Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual airline pay ceiling (in Today's $, indexed automatically by inflation). Employer 401(k) contributions convert to Roth in years below this cap. Presets below automatically match your selected Current Year federal tax brackets for Single and MFJ (Married Filing Jointly). Tip: subtract any spouse or outside income from your target bracket ceiling.">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
-              <input type="number" id="in-coRothCap" min="0" step="5000" />
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-coRothCap" data-min="0" data-step="5000" />
             </div>
             <div class="mini-pills mini-pills-grid" id="roth-cap-presets">
               <button type="button" class="mini-pill" data-roth-key="single12" data-roth-cap="50400" title="2026 Single 12% taxable cap ($50,400)">Single 12%</button>
@@ -290,7 +290,7 @@
                 <label for="in-brokerageFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual dollar amount invested into your taxable brokerage account (prorated for remaining months in Year 1).">?</span></label>
                 <div class="input-wrap has-prefix">
                   <span class="input-prefix">$</span>
-                  <input type="number" id="in-brokerageFixedAmount" min="0" step="500" />
+                  <input type="text" inputmode="numeric" autocomplete="off" id="in-brokerageFixedAmount" data-min="0" data-step="500" />
                 </div>
               </div>
               <div class="field">
@@ -352,7 +352,7 @@
                   <label for="in-spouseFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Manual annual spouse contribution. Strictly capped at IRS 402(g) + catch-up unless 'Include Spouse Employer Match?' is set to Yes above (which caps at IRS 415(c) + catch-up).">?</span></label>
                   <div class="input-wrap has-prefix">
                     <span class="input-prefix">$</span>
-                    <input type="number" id="in-spouseFixedAmount" min="0" step="500" />
+                    <input type="text" inputmode="numeric" autocomplete="off" id="in-spouseFixedAmount" data-min="0" data-step="500" />
                   </div>
                 </div>
                 <div class="field">
@@ -404,32 +404,32 @@
           <div class="field-grid-2">
             <div class="field">
               <label for="in-irs401a17">401(a)(17) Comp <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Maximum eligible annual compensation that can receive employer 401(k) contributions inside the plan ($330k in 2023, $345k in 2024, $350k in 2025, $360k in 2026, $375k in 2027). Pay above this cap spills to MBCBP.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs401a17" step="5000" /></div>
+              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs401a17" data-min="0" data-step="5000" /></div>
             </div>
             <div class="field">
               <label for="in-irs415c">415(c) Limit <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined annual ceiling for base Employee + Company 401(k) additions before age 50+ catch-ups ($66k in 2023, $69k in 2024, $70k in 2025, $72k in 2026, $75k in 2027). Excess company contributions spill to MBCBP.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs415c" step="500" /></div>
+              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs415c" data-min="0" data-step="500" /></div>
             </div>
             <div class="field">
               <label for="in-irs402g">402(g) Employee <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual employee elective deferral cap across all employer 401(k)/TSP/403(b) plans ($22.5k in 2023, $23k in 2024, $23.5k in 2025, $24.5k in 2026, $25.5k in 2027), before age 50+ catch-ups.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs402g" step="500" /></div>
+              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs402g" data-min="0" data-step="500" /></div>
             </div>
             <div class="field">
               <label for="in-irsIRA">IRA Limit <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual IRA contribution limit: Married Filing Jointly (two IRAs) = $13,000 in 2023, $14,000 in 2024–25, $15,000 in 2026–27; Single = $6,500 / $7,000 / $7,500. Indexed by inflation from 2028+.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irsIRA" step="500" /></div>
+              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irsIRA" data-min="0" data-step="500" /></div>
             </div>
             <div class="field">
               <label for="in-irs50Catchup">50+ 401(k) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Additional annual 401(k) catch-up allowed starting the year you turn 50 ($7,500 in 2023–25, $8,000 in 2026, $8,500 in 2027). Stacks on top of the § 415(c) limit.">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs50Catchup" step="500" /></div>
+              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs50Catchup" data-min="0" data-step="500" /></div>
             </div>
             <div class="field">
               <label for="in-irs6063Add">60–63 Extra <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="SECURE 2.0 enhanced super catch-up added on top of the regular 50+ 401(k) catch-up during ages 60–63 ($0 in 2023–24, +$3,750 in 2025, +$3,250 in 2026–27).">?</span></label>
-              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs6063Add" step="250" /></div>
+              <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs6063Add" data-min="0" data-step="250" /></div>
             </div>
           </div>
           <div class="field">
             <label for="in-irs50IRA">50+ IRA Catch-Up <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Additional annual IRA catch-up allowed starting at age 50 ($1,000 per person in 2023–25; $1,100 in 2026–27; double to $2,000 / $2,200 if both spouses are 50+ and funding two IRAs).">?</span></label>
-            <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="number" id="in-irs50IRA" step="100" /></div>
+            <div class="input-wrap has-prefix"><span class="input-prefix">$</span><input type="text" inputmode="numeric" autocomplete="off" id="in-irs50IRA" data-min="0" data-step="100" /></div>
           </div>
         </div>
       </details>
@@ -709,7 +709,7 @@
                 <label for="in-goalMonthly">Target Monthly Spend (Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Desired pre-tax monthly retirement spending expressed in today's purchasing power (inflation-adjusted automatically).">?</span></label>
                 <div class="input-wrap has-prefix" style="width:118px">
                   <span class="input-prefix">$</span>
-                  <input type="number" id="in-goalMonthly" min="1000" max="100000" step="500" />
+                  <input type="text" inputmode="numeric" autocomplete="off" id="in-goalMonthly" data-min="1000" data-max="100000" data-step="500" />
                 </div>
               </div>
               <input type="range" id="sl-goalMonthly" min="3000" max="50000" step="500" />

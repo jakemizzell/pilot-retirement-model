@@ -381,6 +381,118 @@
     ['in-irs50IRA', 'irs50IRA']
   ];
 
+  const CURRENCY_INPUT_IDS = new Set([
+    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP',
+    'in-coRothCap', 'in-brokerageFixedAmount', 'in-spouseFixedAmount',
+    'in-irs401a17', 'in-irs415c', 'in-irs402g', 'in-irsIRA',
+    'in-irs50Catchup', 'in-irs6063Add', 'in-irs50IRA',
+    'in-goalMonthly'
+  ]);
+
+  const EMPTY_ZERO_CURRENCY_IDS = new Set([
+    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP',
+    'in-coRothCap', 'in-brokerageFixedAmount', 'in-spouseFixedAmount'
+  ]);
+
+  function fmtCommaNum(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '0';
+    return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  }
+
+  function parseCommaNum(raw) {
+    const cleaned = String(raw == null ? '' : raw).replace(/[$,\s]/g, '');
+    if (cleaned === '') return NaN;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function setCurrencyInputValue(el, val) {
+    if (!el) return;
+    el.value = fmtCommaNum(val);
+  }
+
+  function formatCurrencyInputLive(el) {
+    const raw = el.value;
+    const sel = typeof el.selectionStart === 'number' ? el.selectionStart : raw.length;
+    let charsBefore = 0;
+    let seenDotBefore = false;
+    for (let i = 0; i < sel; i++) {
+      const ch = raw[i];
+      if (ch >= '0' && ch <= '9') charsBefore++;
+      else if (ch === '.' && !seenDotBefore) { seenDotBefore = true; charsBefore++; }
+    }
+    const stripped = raw.replace(/[^0-9.]/g, '');
+    if (stripped === '') {
+      el.value = '';
+      return NaN;
+    }
+    const parts = stripped.split('.');
+    const intOrig = parts[0];
+    const intRaw = intOrig.replace(/^0+(?=\d)/, '').slice(0, 12);
+    const decRaw = parts.length > 1 ? parts.slice(1).join('').slice(0, 2) : null;
+    const intFormatted = intRaw === ''
+      ? (decRaw !== null ? '0' : '')
+      : intRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const formatted = decRaw !== null ? `${intFormatted}.${decRaw}` : intFormatted;
+    if (formatted !== raw) {
+      const leadTrimmed = Math.max(0, intOrig.length - intRaw.length);
+      const targetChars = Math.max(0, charsBefore - leadTrimmed);
+      el.value = formatted;
+      let pos = 0;
+      let seen = 0;
+      while (pos < formatted.length && seen < targetChars) {
+        const ch = formatted[pos];
+        if ((ch >= '0' && ch <= '9') || ch === '.') seen++;
+        pos++;
+      }
+      try { el.setSelectionRange(pos, pos); } catch (_) { /* ignore */ }
+    }
+    return parseCommaNum(formatted);
+  }
+
+  function wireCurrencyInput(el, opts) {
+    if (!el) return;
+    el.addEventListener('focus', () => {
+      if (parseCommaNum(el.value) === 0) {
+        setTimeout(() => {
+          if (document.activeElement === el && parseCommaNum(el.value) === 0) {
+            try { el.select(); } catch (_) { /* ignore */ }
+          }
+        }, 0);
+      }
+    });
+    el.addEventListener('keydown', e => {
+      const s = el.selectionStart;
+      const end = el.selectionEnd;
+      if (e.key === 'Backspace' && s === end && s > 1 && el.value[s - 1] === ',') {
+        try { el.setSelectionRange(s - 2, s - 1); } catch (_) { /* ignore */ }
+      } else if (e.key === 'Delete' && s === end && el.value[s] === ',') {
+        try { el.setSelectionRange(s + 1, s + 2); } catch (_) { /* ignore */ }
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const step = Number(el.dataset.step) || 1000;
+        const minV = el.dataset.min !== undefined ? Number(el.dataset.min) : 0;
+        const maxV = el.dataset.max !== undefined ? Number(el.dataset.max) : Infinity;
+        const cur = parseCommaNum(el.value);
+        const base = Number.isFinite(cur) ? cur : (Number(opts.getValue()) || 0);
+        const next = Math.min(maxV, Math.max(minV, base + (e.key === 'ArrowUp' ? step : -step)));
+        el.value = fmtCommaNum(next);
+        opts.onChange(next);
+      }
+    });
+    el.addEventListener('input', () => {
+      const v = formatCurrencyInputLive(el);
+      opts.onChange(v);
+    });
+    el.addEventListener('blur', () => {
+      if (el.value.trim() === '' && opts.emptyIsZero) {
+        opts.onChange(0);
+      }
+      el.value = fmtCommaNum(opts.getValue());
+    });
+  }
+
   function setSelectWithCustom(selectEl, value) {
     const strVal = String(value);
     Array.from(selectEl.querySelectorAll('option[data-custom="1"]')).forEach(o => o.remove());
@@ -566,7 +678,7 @@
       if (slId && $(slId)) $(slId).value = pctVal;
     }
     for (const [id, key, slId] of NUM_FIELDS) {
-      $(id).value = inp[key];
+      $(id).value = CURRENCY_INPUT_IDS.has(id) ? fmtCommaNum(inp[key]) : inp[key];
       if (slId && $(slId)) $(slId).value = inp[key];
     }
     $('in-currentMonth').value = String(inp.currentMonth);
@@ -594,7 +706,7 @@
     syncYearDependentUI(inp.currentYear);
 
     // Sync Goal Solver controls
-    $('in-goalMonthly').value = state.goalMonthly;
+    setCurrencyInputValue($('in-goalMonthly'), state.goalMonthly);
     $('sl-goalMonthly').value = Math.min(50000, Math.max(3000, state.goalMonthly));
     $('in-goalAge').value = state.goalAge;
     $('sl-goalAge').value = Math.min(67, Math.max(45, state.goalAge));
@@ -2010,76 +2122,95 @@
 
     const YEAR_KEYS = new Set(['currentYear', 'yearHired', 'birthYear', 'spouseBirthYear', 'spouseRetireYear']);
     for (const [id, key, slId] of NUM_FIELDS) {
-      $(id).addEventListener('input', e => {
-        const v = parseFloat(e.target.value);
-        if (Number.isFinite(v)) {
-          if (key === 'currentYear' && (v < 2023 || v > 2060)) return;
-          if (YEAR_KEYS.has(key) && (v < 1900 || v > 2100)) return;
-          const prevVal = key === 'currentYear' ? lastValidCurrentYear : state.inputs[key];
-          state.inputs[key] = v;
-          if (key === 'currentYear' && v >= 2023 && v <= 2060 && prevVal !== v && window.PilotData.getIrsForYear) {
-            const infl = state.inputs.inflationRate;
-            const prevIrs = window.PilotData.getIrsForYear(prevVal, infl);
-            const nextIrs = window.PilotData.getIrsForYear(v, infl);
-            if (prevIrs && nextIrs && prevIrs !== nextIrs) {
-              ['irs401a17', 'irs415c', 'irs402g', 'irs50Catchup', 'irs6063Add'].forEach(ik => {
-                if (Number(state.inputs[ik]) === prevIrs[ik]) {
-                  state.inputs[ik] = nextIrs[ik];
-                  const el = $('in-' + ik);
-                  if (el) el.value = nextIrs[ik];
+      if (CURRENCY_INPUT_IDS.has(id)) {
+        const allowEmptyZero = EMPTY_ZERO_CURRENCY_IDS.has(id);
+        wireCurrencyInput($(id), {
+          emptyIsZero: allowEmptyZero,
+          getValue: () => state.inputs[key],
+          onChange: v => {
+            if (!Number.isFinite(v)) {
+              if (allowEmptyZero) {
+                state.inputs[key] = 0;
+                recalculate();
+              }
+              return;
+            }
+            state.inputs[key] = Math.max(0, v);
+            if (slId && $(slId)) $(slId).value = state.inputs[key];
+            recalculate();
+          }
+        });
+      } else {
+        $(id).addEventListener('input', e => {
+          const v = parseFloat(e.target.value);
+          if (Number.isFinite(v)) {
+            if (key === 'currentYear' && (v < 2023 || v > 2060)) return;
+            if (YEAR_KEYS.has(key) && (v < 1900 || v > 2100)) return;
+            const prevVal = key === 'currentYear' ? lastValidCurrentYear : state.inputs[key];
+            state.inputs[key] = v;
+            if (key === 'currentYear' && v >= 2023 && v <= 2060 && prevVal !== v && window.PilotData.getIrsForYear) {
+              const infl = state.inputs.inflationRate;
+              const prevIrs = window.PilotData.getIrsForYear(prevVal, infl);
+              const nextIrs = window.PilotData.getIrsForYear(v, infl);
+              if (prevIrs && nextIrs && prevIrs !== nextIrs) {
+                ['irs401a17', 'irs415c', 'irs402g', 'irs50Catchup', 'irs6063Add'].forEach(ik => {
+                  if (Number(state.inputs[ik]) === prevIrs[ik]) {
+                    state.inputs[ik] = nextIrs[ik];
+                    setCurrencyInputValue($('in-' + ik), nextIrs[ik]);
+                  }
+                });
+                // Sync Married or Single IRA limit cleanly across 2023-2060
+                if (Number(state.inputs.irsIRA) === prevIrs.irsIRA) {
+                  state.inputs.irsIRA = nextIrs.irsIRA;
+                  setCurrencyInputValue($('in-irsIRA'), nextIrs.irsIRA);
+                } else if (Math.abs(Number(state.inputs.irsIRA) - prevIrs.irsIRA / 2) <= 250) {
+                  const halfNext = Math.floor((nextIrs.irsIRA / 2) / 500) * 500 || nextIrs.irsIRA / 2;
+                  state.inputs.irsIRA = v <= 2027 ? (nextIrs.irsIRA / 2) : halfNext;
+                  setCurrencyInputValue($('in-irsIRA'), state.inputs.irsIRA);
                 }
-              });
-              // Sync Married or Single IRA limit cleanly across 2023-2060
-              if (Number(state.inputs.irsIRA) === prevIrs.irsIRA) {
-                state.inputs.irsIRA = nextIrs.irsIRA;
-                $('in-irsIRA').value = nextIrs.irsIRA;
-              } else if (Math.abs(Number(state.inputs.irsIRA) - prevIrs.irsIRA / 2) <= 250) {
-                const halfNext = Math.floor((nextIrs.irsIRA / 2) / 500) * 500 || nextIrs.irsIRA / 2;
-                state.inputs.irsIRA = v <= 2027 ? (nextIrs.irsIRA / 2) : halfNext;
-                $('in-irsIRA').value = state.inputs.irsIRA;
-              }
-              // Sync 1-person or 2-person 50+ IRA catch-up
-              if (Number(state.inputs.irs50IRA) === prevIrs.irs50IRA) {
-                state.inputs.irs50IRA = nextIrs.irs50IRA;
-                $('in-irs50IRA').value = nextIrs.irs50IRA;
-              } else if (Number(state.inputs.irs50IRA) === prevIrs.irs50IRA * 2) {
-                state.inputs.irs50IRA = nextIrs.irs50IRA * 2;
-                $('in-irs50IRA').value = nextIrs.irs50IRA * 2;
-              }
-              // Sync UPA23 § 22-A-1-a PRAP DC rate (17% in 2023-2025 <-> 18% in 2026+)
-              if (prevIrs.bcRate !== undefined && nextIrs.bcRate !== undefined && Math.abs(Number(state.inputs.bcRate) - prevIrs.bcRate) < 1e-6) {
-                state.inputs.bcRate = nextIrs.bcRate;
-                $('in-bcRate').value = +(nextIrs.bcRate * 100).toFixed(2);
-              }
-              if (prevIrs.brackets && nextIrs.brackets) {
-                for (const bk of Object.keys(prevIrs.brackets)) {
-                  if (Number(state.inputs.coRothCap) === prevIrs.brackets[bk]) {
-                    state.inputs.coRothCap = nextIrs.brackets[bk];
-                    $('in-coRothCap').value = nextIrs.brackets[bk];
-                    break;
+                // Sync 1-person or 2-person 50+ IRA catch-up
+                if (Number(state.inputs.irs50IRA) === prevIrs.irs50IRA) {
+                  state.inputs.irs50IRA = nextIrs.irs50IRA;
+                  setCurrencyInputValue($('in-irs50IRA'), nextIrs.irs50IRA);
+                } else if (Number(state.inputs.irs50IRA) === prevIrs.irs50IRA * 2) {
+                  state.inputs.irs50IRA = nextIrs.irs50IRA * 2;
+                  setCurrencyInputValue($('in-irs50IRA'), nextIrs.irs50IRA * 2);
+                }
+                // Sync UPA23 § 22-A-1-a PRAP DC rate (17% in 2023-2025 <-> 18% in 2026+)
+                if (prevIrs.bcRate !== undefined && nextIrs.bcRate !== undefined && Math.abs(Number(state.inputs.bcRate) - prevIrs.bcRate) < 1e-6) {
+                  state.inputs.bcRate = nextIrs.bcRate;
+                  $('in-bcRate').value = +(nextIrs.bcRate * 100).toFixed(2);
+                }
+                if (prevIrs.brackets && nextIrs.brackets) {
+                  for (const bk of Object.keys(prevIrs.brackets)) {
+                    if (Number(state.inputs.coRothCap) === prevIrs.brackets[bk]) {
+                      state.inputs.coRothCap = nextIrs.brackets[bk];
+                      setCurrencyInputValue($('in-coRothCap'), nextIrs.brackets[bk]);
+                      break;
+                    }
                   }
                 }
               }
+              if (state.stressBankruptcyYear === prevVal + 5 || state.stressBankruptcyYear < v) {
+                state.stressBankruptcyYear = v + 5;
+                const bkYrEl = $('in-stressBankruptcyYear');
+                if (bkYrEl) bkYrEl.value = state.stressBankruptcyYear;
+              }
+              if (state.psYearFilter === String(prevVal) && state.payscales.some(r => Number(r.year) === v)) {
+                state.psYearFilter = String(v);
+              }
+              lastValidCurrentYear = v;
             }
-            if (state.stressBankruptcyYear === prevVal + 5 || state.stressBankruptcyYear < v) {
-              state.stressBankruptcyYear = v + 5;
-              const bkYrEl = $('in-stressBankruptcyYear');
-              if (bkYrEl) bkYrEl.value = state.stressBankruptcyYear;
-            }
-            if (state.psYearFilter === String(prevVal) && state.payscales.some(r => Number(r.year) === v)) {
-              state.psYearFilter = String(v);
-            }
-            lastValidCurrentYear = v;
+            if (slId && $(slId)) $(slId).value = v;
+            recalculate();
           }
-          if (slId && $(slId)) $(slId).value = v;
-          recalculate();
-        }
-      });
+        });
+      }
       if (slId && $(slId)) {
         $(slId).addEventListener('input', e => {
           const v = parseFloat(e.target.value);
           state.inputs[key] = v;
-          $(id).value = v;
+          $(id).value = CURRENCY_INPUT_IDS.has(id) ? fmtCommaNum(v) : v;
           recalculate();
         });
       }
@@ -2141,26 +2272,29 @@
         state.inputs.coRothMode = 'under_cap';
         state.inputs.coRothCap = cap;
         $('in-coRothMode').value = 'under_cap';
-        $('in-coRothCap').value = cap;
+        setCurrencyInputValue($('in-coRothCap'), cap);
         $('wrap-coRothCap').style.display = '';
         recalculate();
       });
     });
 
     // Goal Solver inputs, sliders, presets, and Apply buttons
-    $('in-goalMonthly').addEventListener('input', e => {
-      const v = parseFloat(e.target.value);
-      if (Number.isFinite(v) && v >= 500) {
-        state.goalMonthly = v;
-        $('sl-goalMonthly').value = Math.min(50000, Math.max(3000, v));
-        saveState();
-        renderGoalSolver();
+    wireCurrencyInput($('in-goalMonthly'), {
+      emptyIsZero: false,
+      getValue: () => state.goalMonthly,
+      onChange: v => {
+        if (Number.isFinite(v) && v >= 500) {
+          state.goalMonthly = v;
+          $('sl-goalMonthly').value = Math.min(50000, Math.max(3000, v));
+          saveState();
+          renderGoalSolver();
+        }
       }
     });
     $('sl-goalMonthly').addEventListener('input', e => {
       const v = parseFloat(e.target.value);
       state.goalMonthly = v;
-      $('in-goalMonthly').value = v;
+      setCurrencyInputValue($('in-goalMonthly'), v);
       saveState();
       renderGoalSolver();
     });
@@ -2184,7 +2318,7 @@
       btn.addEventListener('click', () => {
         const v = Number(btn.dataset.goalMo);
         state.goalMonthly = v;
-        $('in-goalMonthly').value = v;
+        setCurrencyInputValue($('in-goalMonthly'), v);
         $('sl-goalMonthly').value = v;
         saveState();
         renderGoalSolver();
@@ -2210,13 +2344,13 @@
     $('btn-ira-married').addEventListener('click', () => {
       const amt = Number($('btn-ira-married').dataset.iraAmt) || 15000;
       state.inputs.irsIRA = amt;
-      $('in-irsIRA').value = amt;
+      setCurrencyInputValue($('in-irsIRA'), amt);
       recalculate();
     });
     $('btn-ira-single').addEventListener('click', () => {
       const amt = Number($('btn-ira-single').dataset.iraAmt) || 7500;
       state.inputs.irsIRA = amt;
-      $('in-irsIRA').value = amt;
+      setCurrencyInputValue($('in-irsIRA'), amt);
       recalculate();
     });
 
