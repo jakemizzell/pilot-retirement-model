@@ -7,6 +7,7 @@
   const APP_VERSION = '27.1';
   const STORAGE_KEY = 'pilot_retirement_model_v27_state';
   const THEME_KEY = 'pilot_retirement_model_theme';
+  const CARD_STATE_KEY = 'pilot_retirement_model_card_states';
 
   let state = {
     inputs: window.PilotData.getLiveDefaults(),
@@ -3391,21 +3392,52 @@
     const cardEdited = new Set();
     const cardManuallyToggled = new Set();
     let isCompactViewport = window.innerWidth <= 900;
+    let savedCardStates = null;
+    try {
+      const rawCards = localStorage.getItem(CARD_STATE_KEY);
+      if (rawCards) {
+        const parsedCards = JSON.parse(rawCards);
+        if (Array.isArray(parsedCards) && parsedCards.length) savedCardStates = parsedCards;
+      }
+    } catch (e) {}
 
-    if (isCompactViewport) {
+    let hasSavedCardStates = Array.isArray(savedCardStates);
+    const saveCardStates = () => {
+      try {
+        localStorage.setItem(CARD_STATE_KEY, JSON.stringify(sidebarCards.map(c => !!c.open)));
+      } catch (e) {}
+    };
+
+    if (hasSavedCardStates) {
+      sidebarCards.forEach((card, idx) => {
+        if (typeof savedCardStates[idx] === 'boolean') {
+          if (savedCardStates[idx]) card.setAttribute('open', '');
+          else card.removeAttribute('open');
+          cardManuallyToggled.add(idx);
+        }
+      });
+    } else if (isCompactViewport) {
       sidebarCards.forEach((card, idx) => {
         if (idx >= 2) card.removeAttribute('open');
       });
     }
 
+    const expectedOpen = sidebarCards.map(c => !!c.open);
+
     sidebarCards.forEach((card, idx) => {
+      card.addEventListener('toggle', () => {
+        if (!!card.open === expectedOpen[idx]) return;
+        expectedOpen[idx] = !!card.open;
+        hasSavedCardStates = true;
+        cardManuallyToggled.add(idx);
+        saveCardStates();
+      });
       if (idx < 2) return;
       const markEdited = () => { cardEdited.add(idx); };
       card.addEventListener('input', markEdited);
       card.addEventListener('change', markEdited);
       card.addEventListener('click', e => {
         if (e.target && e.target.closest('button')) cardEdited.add(idx);
-        else if (e.target && e.target.closest('summary')) cardManuallyToggled.add(idx);
       });
     });
 
@@ -3414,13 +3446,20 @@
       const nowCompact = window.innerWidth <= 900;
       if (nowCompact === isCompactViewport) return;
       isCompactViewport = nowCompact;
+      if (hasSavedCardStates) return;
       if (nowCompact) {
         sidebarCards.forEach((card, idx) => {
-          if (idx >= 2 && !cardEdited.has(idx)) card.removeAttribute('open');
+          if (idx >= 2 && !cardEdited.has(idx) && !cardManuallyToggled.has(idx)) {
+            expectedOpen[idx] = false;
+            card.removeAttribute('open');
+          }
         });
       } else {
         sidebarCards.forEach((card, idx) => {
-          if (idx >= 2 && idx <= 4 && !cardManuallyToggled.has(idx)) card.setAttribute('open', '');
+          if (idx >= 2 && idx <= 4 && !cardManuallyToggled.has(idx)) {
+            expectedOpen[idx] = true;
+            card.setAttribute('open', '');
+          }
         });
       }
     });
