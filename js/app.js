@@ -1190,6 +1190,19 @@
         renderGoalSolver();
       });
     });
+    syncGoalBannerWrap();
+  }
+
+  function syncGoalBannerWrap() {
+    const banner = $('goal-status-banner');
+    if (!banner || banner.offsetParent === null) return;
+    const mainEl = banner.querySelector('.goal-status-main');
+    const rightEl = banner.querySelector('.goal-status-earliest');
+    if (!mainEl || !rightEl) return;
+    rightEl.classList.remove('is-wrapped');
+    if (rightEl.offsetTop > mainEl.offsetTop + 4) {
+      rightEl.classList.add('is-wrapped');
+    }
   }
 
   function applyRecipe(sol, btnEl) {
@@ -2941,6 +2954,7 @@
     });
 
     window.addEventListener('resize', () => {
+      syncGoalBannerWrap();
       const nowCompact = window.innerWidth <= 900;
       if (nowCompact === isCompactViewport) return;
       isCompactViewport = nowCompact;

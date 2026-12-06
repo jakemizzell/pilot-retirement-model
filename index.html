@@ -657,7 +657,7 @@
           <div class="panel-header">
             <div>
               <h2 class="panel-title">Retirement Spending Goal Solver <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Solves the exact minimum personal savings rate needed to hit your target monthly retirement spending (in Today's $) by your target age, using all sidebar assumptions and any Year-by-Year overrides.">?</span></h2>
-              <p class="panel-subtitle">Set how much you want to spend per month (in today's dollars) and your target retirement age. The solver fills tax-advantaged buckets in order: Company Contribution → Employee 401(k) → IRA → Taxable Brokerage.</p>
+              <p class="panel-subtitle">Set how much you want to spend per month (in today's pre-tax dollars) and your target retirement age.<br>The solver fills tax-advantaged buckets in order: Company Contribution → Employee 401(k) → IRA → Taxable Brokerage.</p>
             </div>
             <div class="panel-controls">
               <button type="button" class="btn btn-sm" id="btn-goal-png" title="Download high-resolution PNG screenshot of the Goal Solver">📷 Save PNG</button>
@@ -666,7 +666,7 @@
           <div class="goal-controls-grid">
             <div class="field">
               <div class="slider-header">
-                <label for="in-goalMonthly">Target Monthly Spend (Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Desired pre-tax monthly retirement spending expressed in today's purchasing power (inflation-adjusted automatically).">?</span></label>
+                <label for="in-goalMonthly" class="goal-label-stack"><span>Target Monthly Spend</span><span class="label-sub-row">(Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Desired pre-tax monthly retirement spending expressed in today's purchasing power (inflation-adjusted automatically).">?</span></span></label>
                 <div class="input-wrap has-prefix" style="width:118px">
                   <span class="input-prefix">$</span>
                   <input type="text" inputmode="numeric" autocomplete="off" id="in-goalMonthly" data-min="1000" data-max="100000" data-step="500" />
@@ -698,7 +698,7 @@
             </div>
 
             <div class="goal-nest-box">
-              <div class="goal-nest-label">Required Nest Egg (Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Calculated as Target Monthly Spend × 12 ÷ Safe Withdrawal Rate (in Today's $).">?</span></div>
+              <div class="goal-nest-label"><span>Required Nest Egg</span><span class="label-sub-row">(Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Calculated as Target Monthly Spend × 12 ÷ Safe Withdrawal Rate (in Today's $).">?</span></span></div>
               <div class="goal-nest-val tnum" id="goal-req-nw">$0</div>
               <div class="goal-nest-sub tnum" id="goal-req-sub">$0/yr at 4.0% SWR</div>
             </div>
@@ -706,11 +706,11 @@
         </div>
 
         <div class="goal-status-banner" id="goal-status-banner">
-          <div>
+          <div class="goal-status-main">
             <div style="font-size:13.5px;font-weight:700" id="goal-status-title">Checking current plan…</div>
             <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px" id="goal-status-detail"></div>
           </div>
-          <div style="text-align:right">
+          <div class="goal-status-earliest">
             <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted)">Earliest Age on Current Plan</div>
             <div class="tnum" style="font-size:14px;font-weight:800;color:var(--text-primary)" id="goal-earliest-val">—</div>
             <div class="tnum" style="font-size:11.5px;color:var(--text-secondary)" id="goal-earliest-low">—</div>
