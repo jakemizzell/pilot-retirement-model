@@ -1,6 +1,6 @@
 {
-  "name": "Airline Pilot Earnings & Retirement Model v27.0",
-  "short_name": "Pilot Model v27",
+  "name": "Airline Pilot Earnings & Retirement Model v27.1",
+  "short_name": "Pilot Model v27.1",
   "description": "100% client-side airline pilot career earnings, 401(k), MBCBP spill, and retirement wealth calculator.",
   "start_url": "./index.html",
   "display": "standalone",

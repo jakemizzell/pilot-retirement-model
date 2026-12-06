@@ -1,9 +1,10 @@
 /* ==========================================================================
-   Airline Pilot Earnings & Retirement Model v27.0 — Interactive UI Controller
+   Airline Pilot Earnings & Retirement Model v27.1 — Interactive UI Controller
    ========================================================================== */
 (function () {
   'use strict';
 
+  const APP_VERSION = '27.1';
   const STORAGE_KEY = 'pilot_retirement_model_v27_state';
   const THEME_KEY = 'pilot_retirement_model_theme';
 
@@ -204,6 +205,13 @@
       const snapped = Math.min(0.10, Math.max(0, Math.round((Number(merged.profitSharing) || 0) / 0.02) * 0.02));
       merged.profitSharing = Number(snapped.toFixed(2));
     }
+    // One-time upgrade for pre-v27.1 saved states carrying untouched 2.0% default COLA -> 2.75%
+    const savedVer = parsedMeta && (parsedMeta.appVersion || parsedMeta.version);
+    if (!savedVer || String(savedVer) === '27.0') {
+      if (Math.abs(Number(merged.cola) - 0.02) < 1e-6) {
+        merged.cola = 0.0275;
+      }
+    }
     // Upgrade legacy Dec 2026 saved states that carried old 2027 IRS defaults before 2026 rules were added
     const irsMap = window.PilotData.IRS_LIMITS_BY_YEAR;
     if (
@@ -357,6 +365,9 @@
         if (parsed.chartMode) state.chartMode = parsed.chartMode;
         if (typeof parsed.showBands === 'boolean') state.showBands = parsed.showBands;
         if (parsed.stress) applyStressSnapshot(parsed.stress);
+        if (parsed.appVersion !== APP_VERSION) {
+          saveState();
+        }
       }
     } catch (e) {
       // ignore storage errors
@@ -380,6 +391,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         userModified: true,
+        appVersion: APP_VERSION,
         seatNamingVersion: 2,
         inputs: state.inputs,
         payscales: state.payscales,
@@ -2417,7 +2429,7 @@
         r.bal.totalNWLow.toFixed(2), r.bal.totalNWHigh.toFixed(2)
       ].join(','));
     }
-    downloadFile('Airline_Pilot_Earnings_Retirement_Model_v27.csv', lines.join('\n'), 'text/csv');
+    downloadFile('Airline_Pilot_Earnings_Retirement_Model_v27.1.csv', lines.join('\n'), 'text/csv');
   }
 
   function exportOverviewScreenshot(btnEl) {
@@ -2504,13 +2516,14 @@
 
   function downloadJSON() {
     const payload = JSON.stringify({
-      version: '27.0',
+      version: APP_VERSION,
+      appVersion: APP_VERSION,
       seatNamingVersion: 2,
       inputs: state.inputs,
       payscales: state.payscales,
       stress: getStressSnapshot()
     }, null, 2);
-    downloadFile('pilot-earnings-retirement-backup-v27.json', payload, 'application/json');
+    downloadFile('pilot-earnings-retirement-backup-v27.1.json', payload, 'application/json');
   }
 
   function downloadFile(filename, content, mime) {

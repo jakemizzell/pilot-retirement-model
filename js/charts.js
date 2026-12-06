@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Airline Pilot Earnings & Retirement Model v27.0 — Responsive SVG Charts
+   Airline Pilot Earnings & Retirement Model v27.1 — Responsive SVG Charts
    Zero external chart library dependencies; interactive hover crosshair
    ========================================================================== */
 (function (root) {
@@ -381,7 +381,7 @@
     ctx.fillStyle = '#DBEAFE';
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('v27.0', padX + titleW + 34, 30);
+    ctx.fillText('v27.1', padX + titleW + 34, 30);
 
     ctx.fillStyle = 'rgba(226,232,240,0.82)';
     ctx.font = `500 12px ${FONT}`;
@@ -982,7 +982,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.1 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -1143,7 +1143,7 @@
     ctx.fillStyle = '#DBEAFE';
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('v27.0', padX + titleW + 34, 30);
+    ctx.fillText('v27.1', padX + titleW + 34, 30);
 
     ctx.fillStyle = 'rgba(226,232,240,0.84)';
     ctx.font = `500 12px ${FONT}`;
@@ -1512,7 +1512,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.1 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -1603,7 +1603,7 @@
     ctx.fillStyle = '#DBEAFE';
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('v27.0', padX + titleW + 34, 30);
+    ctx.fillText('v27.1', padX + titleW + 34, 30);
 
     ctx.fillStyle = 'rgba(226,232,240,0.84)';
     ctx.font = `500 12px ${FONT}`;
@@ -1842,7 +1842,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.1 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
 
@@ -2170,7 +2170,7 @@
     ctx.fillStyle = '#DBEAFE';
     ctx.font = `700 11px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('v27.0', padX + titleW + 34, 30);
+    ctx.fillText('v27.1', padX + titleW + 34, 30);
 
     ctx.fillStyle = 'rgba(226,232,240,0.84)';
     ctx.font = `500 12px ${FONT}`;
@@ -2569,7 +2569,7 @@
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.0 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.1 · 100% Private · Generated Locally', padX, y + 22);
     ctx.textAlign = 'right';
     ctx.fillText('Historical returns (1928–2025) are illustrative only — not financial advice', W - padX, y + 22);
 

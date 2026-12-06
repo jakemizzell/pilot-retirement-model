@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Airline Pilot Earnings & Retirement Model v27.0 — Core Calculation Engine
+   Airline Pilot Earnings & Retirement Model v27.1 — Core Calculation Engine
    100% client-side, penny-exact parity with v27.0 Google Sheet formulas:
      - Multi-year stacked Pay Scale (SUMIFS + MAXIFS equivalent)
      - Hire Month longevity blending & remaining-month Year 1 blending
