@@ -977,10 +977,10 @@
     function renderSensRows(list) {
       const future = list.filter(ms => !ms.passed);
       if (!future.length) {
-        return `<tr><td colspan="4" style="text-align:center;color:var(--text-muted)">Scenario ages (57–65) already passed</td></tr>`;
+        return `<tr><td colspan="4" style="text-align:center;color:var(--text-muted)">Scenario ages (57–67) already passed</td></tr>`;
       }
       return future.map(ms => {
-        const cls = ms.age === 60 ? 'row-age-60' : (ms.age === 65 ? 'row-age-65' : '');
+        const cls = ms.age === 60 ? 'row-age-60' : (ms.age === 65 ? 'row-age-65' : (ms.age === 67 ? 'row-age-67' : ''));
         return `<tr class="${cls}">
           <td>Age ${ms.age}</td>
           <td>${fmtDollar(ms.realNW)}</td>

@@ -648,7 +648,7 @@
       buildMilestone(a, r => r.bal.totalNW, r => r.bal.realNW)
     );
 
-    const sensitivityAges = [57, 60, 63, 65];
+    const sensitivityAges = [57, 60, 63, 65, 67];
     const sensitivityLow = sensitivityAges.map(a =>
       buildMilestone(a, r => r.bal.totalNWLow, r => r.bal.realNWLow)
     );

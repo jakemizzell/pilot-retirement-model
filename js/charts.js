@@ -825,10 +825,10 @@
         ctx.fillStyle = pal.muted;
         ctx.font = `500 12.5px ${FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText('Scenario ages (57–65) already passed', spec.x + sensW / 2, sy + 16);
+        ctx.fillText('Scenario ages (57–67) already passed', spec.x + sensW / 2, sy + 16);
       } else {
         spec.rows.forEach((ms, rIdx) => {
-          const rbg = ms.age === 60 ? pal.row60 : (ms.age === 65 ? pal.row65 : null);
+          const rbg = ms.age === 60 ? pal.row60 : (ms.age === 65 ? pal.row65 : (ms.age === 67 ? pal.row67 : null));
           if (rbg) {
             ctx.fillStyle = rbg;
             ctx.fillRect(spec.x + 1, sy, sensW - 2, 32);
