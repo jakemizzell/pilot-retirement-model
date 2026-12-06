@@ -213,7 +213,7 @@
           </div>
           <div class="field-grid-2">
             <div class="field">
-              <label for="in-cola">Post-Contract COLA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Assumed annual pay growth starting after a 2-year lag following the latest contract year on the Pay Scale tab (e.g., 2030 after 2027).">?</span></label>
+              <label for="in-cola">Post-Contract COLA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Assumed annual pay raise during active 4-year contracts (defaults to 2.75%). After your latest Pay Scale year, COLA pauses 2 years for contract negotiations, runs active for 4 years, then repeats this 2-yr pause / 4-yr active cycle until retirement (e.g., 2028–2029 pause, 2030–2033 active, 2034–2035 pause, 2036–2039 active).">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-cola" min="0" max="10" step="0.25" />
                 <span class="input-suffix">%</span>
@@ -380,7 +380,7 @@
       <details class="input-card" open>
         <summary>
           <span class="summary-left">5. Seat Progression</span>
-          <span class="summary-meta" id="meta-seat-path">737 FO → 777/787 CA</span>
+          <span class="summary-meta" id="meta-seat-path">NB FO → WB CA</span>
         </summary>
         <div class="card-body">
           <div class="seat-col-head">
@@ -606,13 +606,13 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Stacked Multi-Year Pay Scale Tables <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Edit any Aircraft name or hourly pay rate directly inline, or add future negotiated contract tables with '+ Add Contract Year' (% raise is applied to your latest existing contract table, and any in-between years are filled in with your Post-Contract COLA so you can view and edit every year). A220, 737, and A320/A321 use blended averages across their sub-variant pay bands. Post-Contract COLA applies starting 3 years after the latest contract year.">?</span></h2>
-              <p class="panel-subtitle" id="ps-meta">Active Contract Years: 2027 · Post-contract COLA applies starting in 2030</p>
+              <h2 class="panel-title">Stacked Multi-Year Pay Scale Tables <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Edit any Aircraft name or hourly pay rate directly inline, add a custom fleet with '+ Add Aircraft', or add future negotiated contract tables with '+ Add Contract Year' (% raise is applied to your latest existing contract table, and any in-between years are filled in using your Post-Contract COLA schedule so you can view and edit every year). NB blends 737/A320 narrowbody bands; 757/767 covers 757-200, 757-300, and 767-300ER; WB covers 767-400, 777, and 787. After the latest contract year, Post-Contract COLA repeats in a 2-year negotiation pause / 4-year active contract cycle (e.g., 2028–2029 pause, 2030–2033 active, 2034–2035 pause).">?</span></h2>
+              <p class="panel-subtitle" id="ps-meta">Active Contract Years: 2027 · Post-contract COLA (2.75%) repeats 4 yrs active / 2 yrs pause (2030–2033, 2036–2039, …)</p>
             </div>
             <div class="ps-controls">
               <input type="number" id="in-new-ps-year" style="width:82px" value="2028" min="2023" max="2060" title="New contract effective year" />
               <div class="input-wrap has-suffix" style="width:86px">
-                <input type="number" id="in-new-ps-raise" value="2" step="0.25" min="-60" max="300" title="% raise over your latest contract table (defaults to your Post-Contract COLA)" />
+                <input type="number" id="in-new-ps-raise" value="2.75" step="0.25" min="-60" max="300" title="% raise over your latest contract table (defaults to your Post-Contract COLA)" />
                 <span class="input-suffix">%</span>
               </div>
               <button type="button" class="btn btn-primary btn-sm" id="btn-add-ps-year">+ Add Contract Year</button>
@@ -631,7 +631,16 @@
                 <button type="button" class="seg-btn" data-ps-role="FO">First Officer</button>
                 <button type="button" class="seg-btn" data-ps-role="CA">Captain</button>
               </div>
+              <button type="button" class="btn btn-sm" id="btn-add-aircraft" title="Add a custom aircraft (FO &amp; CA) across all contract years">+ Add Aircraft</button>
             </div>
+          </div>
+          <div class="ps-add-aircraft-bar" id="ps-add-aircraft-bar" style="display:none">
+            <span class="ps-filter-label">New Aircraft:</span>
+            <input type="text" id="in-new-ps-aircraft" class="ps-add-name-input" placeholder="e.g. 767-400, A220" maxlength="24" aria-label="New aircraft name" />
+            <span class="ps-filter-label">Copy Rates From:</span>
+            <select id="in-new-ps-copy-from" class="ps-add-copy-select" aria-label="Copy starting rates from aircraft"></select>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-add-aircraft">Add (FO &amp; CA)</button>
+            <button type="button" class="btn btn-sm" id="btn-cancel-add-aircraft">Cancel</button>
           </div>
           <div class="table-scroll">
             <table class="data-table" id="payscale-table">
@@ -979,7 +988,7 @@
         <div class="rule-card about-card">
           <h3>About This Calculator</h3>
           <p>This calculator is an independent planning tool created by a United pilot for United pilots to visualize airline pilot earnings, IRS retirement limits, and compounding scenarios—though it's flexible enough to work for pilots at other airlines too.</p>
-          <p>Calculations assume steady linear returns and steady post-contract COLA increases by default.</p>
+          <p>Calculations assume steady linear returns and repeating 4-year contract / 2-year negotiation pause post-contract COLA cycles by default.</p>
         </div>
 
         <div class="rules-grid">
@@ -987,7 +996,7 @@
             <h3>Caveats &amp; Customization</h3>
             <ul>
               <li><strong>Airline Pay Only:</strong> Models flight credit hours + profit sharing only—excludes per diem, military/Guard pay, and spouse income.</li>
-              <li><strong>Pay Rate Overrides:</strong> Under <strong>Pay Scale</strong>, you can customize equipment names and hourly rates, or add future contract years that differ from a standard COLA-adjusted rate.</li>
+              <li><strong>Pay Rate Overrides:</strong> Under <strong>Pay Scale</strong>, you can customize equipment names and hourly rates, add custom aircraft fleets, or add future contract years that differ from a standard COLA-adjusted rate.</li>
               <li><strong>Year-by-Year Overrides:</strong> Under <strong>Year-by-Year</strong>, you can manually adjust balances or contributions for any year.</li>
               <li>Enter your desired monthly spending in retirement under <strong>Goal Solver</strong> to get savings recommendations based on your balances and assumptions.</li>
               <li>Model "What if?" scenarios with <strong>Stress Test</strong> — including major pay cuts, years on Loss of Medical (LTD), furloughs, industry stagnation, and/or real historical markets.</li>
@@ -1007,7 +1016,7 @@
           <div class="rule-card">
             <h3>2023–2027 Pay Rates &amp; IRS Rules</h3>
             <ul>
-              <li><strong>Pay Scales &amp; COLA:</strong> Uses actual United pay rates from 2023 (post-UPA23 snap-up) through 2027. Your custom COLA applies annual pay increases after a 2-year lag following the latest pay table.</li>
+              <li><strong>Pay Scales &amp; COLA:</strong> Uses actual United pay rates from 2023 (post-UPA23 snap-up) through 2027. After your latest contract year, Post-Contract COLA (2.75% default) follows a repeating 6-year contract cycle: 2-year negotiation pause (flat rates), then 4 active contract years with annual COLA raises, repeating until retirement (e.g., 2028–2029 pause, 2030–2033 active, 2034–2035 pause, 2036–2039 active). Because pay stays flat during negotiation pauses, real pay gradually loses purchasing power over a career even when COLA equals Inflation.</li>
               <li><strong>IRS Limits:</strong> Supports published IRS notices from 2023 through 2027; 2028+ uses your inflation rate (floored to statutory IRS increments) to project future limits.</li>
             </ul>
           </div>

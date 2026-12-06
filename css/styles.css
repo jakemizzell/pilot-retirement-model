@@ -1121,6 +1121,40 @@ table.bucket-table td:first-child {
   flex-wrap: wrap;
 }
 
+.ps-add-aircraft-bar {
+  padding: 9px 16px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ps-add-name-input {
+  width: 155px !important;
+  padding: 5px 8px !important;
+  font-size: 12.5px !important;
+}
+
+.ps-add-copy-select {
+  width: auto !important;
+  min-width: 132px;
+  padding: 5px 8px !important;
+  font-size: 12.5px !important;
+}
+
+.ps-del-air {
+  opacity: 0.45;
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+}
+
+.ps-del-air:hover {
+  opacity: 1;
+}
+
 .ps-filter-group {
   display: flex;
   align-items: center;

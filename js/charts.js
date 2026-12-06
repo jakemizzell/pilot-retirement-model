@@ -252,7 +252,9 @@
 
   function fmtPctLabel(v) {
     const pct = (Number(v) || 0) * 100;
-    return Math.abs(Math.round(pct) - pct) < 0.05 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`;
+    if (Math.abs(Math.round(pct) - pct) < 0.005) return `${Math.round(pct)}%`;
+    if (Math.abs(Math.round(pct * 10) - pct * 10) < 0.05) return `${pct.toFixed(1)}%`;
+    return `${pct.toFixed(2)}%`;
   }
 
   function fmtDollarDash(n) {
@@ -377,7 +379,7 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : '737 FO');
+      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
     const summaryStr = [
       `Age ${model.meta.startAge}`,
       `Current Bal: ${fmtCompactCard(model.currently.nw)}`,
@@ -1137,7 +1139,7 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : '737 FO');
+      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
     const summaryStr = [
       `Age ${m.startAge}`,
       `Current Bal: ${fmtCompactCard(currentNW)}`,
@@ -1597,7 +1599,7 @@
     const sortedSeats = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
     const seatPath = sortedSeats.length >= 2
       ? sortedSeats.map(s => s.seat).join(' → ')
-      : (sortedSeats[0] ? sortedSeats[0].seat : '737 FO');
+      : (sortedSeats[0] ? sortedSeats[0].seat : 'NB FO');
     const summaryStr = [
       `Age ${m.startAge}`,
       `Current Bal: ${fmtCompactCard(model.currently.nw)}`,

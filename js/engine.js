@@ -75,7 +75,7 @@
       .filter(m => m && m.seat && Number.isFinite(Number(m.year)))
       .slice()
       .sort((a, b) => Number(a.year) - Number(b.year));
-    if (sorted.length === 0) return '737 FO';
+    if (sorted.length === 0) return 'NB FO';
     let seat = sorted[0].seat;
     for (let i = 0; i < sorted.length; i++) {
       if (Number(sorted[i].year) <= year) {
@@ -85,6 +85,26 @@
       }
     }
     return seat;
+  }
+
+  function isColaActiveYear(year, latestContractYear, colaCycle) {
+    if (root.PilotData && typeof root.PilotData.isColaActiveYear === 'function') {
+      return root.PilotData.isColaActiveYear(year, latestContractYear, colaCycle);
+    }
+    const d = Math.round(Number(year)) - (Number(latestContractYear) || 2027);
+    if (d <= 2) return false;
+    if (colaCycle === false) return true;
+    return (((d - 1) % 6) + 1) > 2;
+  }
+
+  function getColaYears(year, latestContractYear, colaCycle) {
+    if (root.PilotData && typeof root.PilotData.getColaYears === 'function') {
+      return root.PilotData.getColaYears(year, latestContractYear, colaCycle);
+    }
+    const d = Math.round(Number(year)) - (Number(latestContractYear) || 2027);
+    if (d <= 2) return 0;
+    if (colaCycle === false) return d - 2;
+    return Math.floor(d / 6) * 4 + Math.max(0, (d % 6) - 2);
   }
 
   function getLatestContractYear(payscales) {
@@ -247,6 +267,7 @@
 
     const hours = Math.max(0, Number(inputs.hoursPerMonth) || 0);
     const cola = Number(inputs.cola) || 0;
+    const colaCycle = inputs.colaCycle !== false;
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
     const emp401kMode = String(inputs.emp401kMode || 'Max First');
@@ -364,7 +385,10 @@
       } else {
         blendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
       }
-      const colaYears = Math.max(0, year - latestContractYear - 2);
+      const colaYears = getColaYears(year, latestContractYear, colaCycle);
+      const colaPhase = year <= latestContractYear
+        ? 'contract'
+        : (isColaActiveYear(year, latestContractYear, colaCycle) ? 'active' : 'pause');
       const payRate = blendedBase * Math.pow(1 + cola, colaYears);
       const monthlyPay = payRate * hours;
       const annualPay = (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + profitSharing);
@@ -527,6 +551,8 @@
         longevity,
         seat,
         payRate,
+        colaYears,
+        colaPhase,
         monthlyPay,
         annualPay,
         annualPayReal,
@@ -737,6 +763,7 @@
         mbcbpReturnHigh: mbcbpRetHigh,
         infl,
         cola,
+        colaCycle,
         swr,
         spouse401kEnabled: spEnabled,
         spouse401kType: spType,
@@ -1008,6 +1035,7 @@
 
     const hours = Math.max(0, Number(inputs.hoursPerMonth) || 0);
     const cola = Number(inputs.cola) || 0;
+    const colaCycle = inputs.colaCycle !== false;
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
     const emp401kMode = String(inputs.emp401kMode || 'Max First');
@@ -1225,7 +1253,7 @@
       const isMedicalLtdYr = aviationShock === 'medical' && age >= medStartAge && age < medEndAge;
       const isMedicalRetiredYr = aviationShock === 'medical' && !hasMedReturn && age >= 65;
       const zeroIncomeYr = isFurloughYr || isMedicalRetiredYr;
-      if ((isStagnateYr || isBankruptcyFreezeYr) && year > latestContractYear + 2) {
+      if ((isStagnateYr || isBankruptcyFreezeYr) && isColaActiveYear(year, latestContractYear, colaCycle)) {
         pausedColaYears++;
       }
 
@@ -1245,7 +1273,7 @@
       } else {
         blendedBase = ((hireMonth - 1) / 12) * prevRate + ((13 - hireMonth) / 12) * currRate;
       }
-      const colaYears = Math.max(0, year - latestContractYear - 2 - pausedColaYears);
+      const colaYears = Math.max(0, getColaYears(year, latestContractYear, colaCycle) - pausedColaYears);
       const cutMult = isBankruptcyCutYr ? (1 - bankruptcyCutPct) : 1;
       const activePayRate = blendedBase * Math.pow(1 + cola, colaYears) * cutMult;
 
@@ -1268,8 +1296,8 @@
             if (r27 > 0 && rCur > 0) post2027Ratio = rCur / r27;
           }
           ltdOnsetCap = (root.PilotData && root.PilotData.getLtdMonthlyCap)
-            ? root.PilotData.getLtdMonthlyCap(year, latestContractYear, cola, post2027Ratio)
-            : (15975.14 * post2027Ratio * Math.pow(1 + cola, Math.max(0, year - latestContractYear - 2)));
+            ? root.PilotData.getLtdMonthlyCap(year, latestContractYear, cola, post2027Ratio, colaCycle)
+            : (15975.14 * post2027Ratio * Math.pow(1 + cola, getColaYears(year, latestContractYear, colaCycle)));
         }
         seat = ltdOnsetSeat || activeSeat;
         payRate = ltdOnsetRate;
@@ -1813,6 +1841,8 @@
     lookupPayScaleRate,
     resolveSeatForYear,
     getLatestContractYear,
+    isColaActiveYear,
+    getColaYears,
     floorMath,
     getMetricsAtAge,
     findEarliestGoalAge,

@@ -59,8 +59,10 @@
   }
 
   function fmtPctLabel(v) {
-    const pct = v * 100;
-    return Math.abs(Math.round(pct) - pct) < 0.05 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`;
+    const pct = (Number(v) || 0) * 100;
+    if (Math.abs(Math.round(pct) - pct) < 0.005) return `${Math.round(pct)}%`;
+    if (Math.abs(Math.round(pct * 10) - pct * 10) < 0.05) return `${pct.toFixed(1)}%`;
+    return `${pct.toFixed(2)}%`;
   }
 
   function fmtPct1(v) {
@@ -85,9 +87,71 @@
     );
   }
 
-  function migrateLegacyInputs(parsedInputs, liveDef) {
+  const OLD_SPLIT_AIRCRAFT = new Set([
+    '737', 'A320/A321', '757/767-300', '767-400', '777/787',
+    'CRJ900', 'E190/195', 'A220', 'A330/A350', 'A380'
+  ]);
+  const OLD_SPLIT_EXACT_MATCH_AIRCRAFT = new Set(['737', '757/767-300', '767-400', '777/787']);
+
+  function isUnmodifiedLegacySplitPayScales(payscales) {
+    if (!Array.isArray(payscales) || !payscales.length) return false;
+    const normSeat = window.PilotData.normalizeSeatName || (s => s);
+    let sawSplit = false;
+    for (const r of payscales) {
+      if (!r || !r.seat || !Array.isArray(r.rates)) return false;
+      const y = Number(r.year);
+      if (!Number.isFinite(y) || y > 2027) return false;
+      const air = parseSeatRole(r.seat).aircraft;
+      if (!OLD_SPLIT_AIRCRAFT.has(air)) return false;
+      sawSplit = true;
+    }
+    if (!sawSplit) return false;
+    // Verify user didn't hand-edit any core United rates before upgrading to clean 6-seat defaults
+    const defMap = new Map((window.PilotData.DEFAULT_PAYSCALES || []).map(r => [`${r.year}|${r.seat}`, r.rates]));
+    for (const r of payscales) {
+      const air = parseSeatRole(r.seat).aircraft;
+      if (!OLD_SPLIT_EXACT_MATCH_AIRCRAFT.has(air)) continue;
+      const defRates = defMap.get(`${Number(r.year)}|${normSeat(r.seat)}`);
+      if (!defRates || defRates.length !== r.rates.length) return false;
+      for (let i = 0; i < defRates.length; i++) {
+        if (Math.abs((Number(r.rates[i]) || 0) - defRates[i]) > 0.05) return false;
+      }
+    }
+    return true;
+  }
+
+  function sortPayScales(payscales) {
+    const defOrder = new Map((window.PilotData.AIRCRAFT_FAMILIES || []).map((a, idx) => [a, idx]));
+    const firstSeenAir = new Map();
+    for (const r of payscales) {
+      if (!r || !r.seat) continue;
+      const air = parseSeatRole(r.seat).aircraft;
+      if (!firstSeenAir.has(air)) firstSeenAir.set(air, firstSeenAir.size);
+    }
+    const roleRank = seat => {
+      const role = parseSeatRole(seat).role;
+      return role === 'FO' ? 0 : (role === 'CA' ? 1 : 2);
+    };
+    const airRank = seat => {
+      const air = parseSeatRole(seat).aircraft;
+      if (defOrder.has(air)) return defOrder.get(air);
+      return 1000 + (firstSeenAir.has(air) ? firstSeenAir.get(air) : 999);
+    };
+    return payscales.slice().sort((a, b) => {
+      const dy = Number(a.year) - Number(b.year);
+      if (dy !== 0) return dy;
+      const dr = roleRank(a.seat) - roleRank(b.seat);
+      if (dr !== 0) return dr;
+      return airRank(a.seat) - airRank(b.seat);
+    });
+  }
+
+  function migrateLegacyInputs(parsedInputs, liveDef, rawPayscales) {
     const merged = Object.assign({}, liveDef, parsedInputs);
     const normSeat = window.PilotData.normalizeSeatName || (s => s);
+    const willUpgradeSplit = isUnmodifiedLegacySplitPayScales(rawPayscales);
+    const storedSeats = new Set(Array.isArray(rawPayscales) ? rawPayscales.map(r => r && r.seat) : []);
+    const safeNormSeat = s => (!willUpgradeSplit && storedSeats.has(s)) ? s : normSeat(s);
     if (parsedInputs && parsedInputs.maxRothBracket && parsedInputs.coRothMode === undefined && parsedInputs.coRothCap === undefined) {
       const found = (window.PilotData.MFJ_TAX_BRACKETS || []).find(b => b.label === parsedInputs.maxRothBracket);
       const cap = found ? found.cap : 218250;
@@ -100,7 +164,7 @@
     }
     if (Array.isArray(merged.seatMilestones)) {
       merged.seatMilestones = merged.seatMilestones.map(m =>
-        m ? Object.assign({}, m, { seat: normSeat(m.seat) }) : m
+        m ? Object.assign({}, m, { seat: safeNormSeat(m.seat) }) : m
       );
     }
     if (!merged.seatOverrides || typeof merged.seatOverrides !== 'object') {
@@ -108,7 +172,7 @@
     } else {
       const nextOv = {};
       for (const yr of Object.keys(merged.seatOverrides)) {
-        nextOv[yr] = normSeat(merged.seatOverrides[yr]);
+        nextOv[yr] = safeNormSeat(merged.seatOverrides[yr]);
       }
       merged.seatOverrides = nextOv;
     }
@@ -146,14 +210,19 @@
 
   function upgradeStoredPayScales(payscales) {
     if (!Array.isArray(payscales) || !payscales.length) return window.PilotData.clonePayScales();
-    // Legacy 6-row generic table -> full 2023-2027 20-seat table
+    // Legacy 6-row generic table -> full 2023-2027 6-seat NB / 757/767 / WB table
     if (payscales.length === 6) {
       const seats = new Set(payscales.map(r => r && r.seat));
       if (seats.has('NB FO') && seats.has('WB FO') && seats.has('WB CA')) {
         return window.PilotData.clonePayScales();
       }
     }
-    // Earlier 2026-2027-only 20-seat table -> prepend default 2023-2025 UPA23 rows while keeping 2026+ intact
+    // Unmodified legacy fleet-split tables (2023-2027) -> clean 6-seat NB / 757/767 / WB defaults
+    if (isUnmodifiedLegacySplitPayScales(payscales)) {
+      return window.PilotData.clonePayScales();
+    }
+
+    // Earlier 2026-2027-only table -> prepend default 2023-2025 UPA23 rows while keeping 2026+ intact
     const existingYrs = new Set(payscales.map(r => Number(r && r.year)));
     const knownSeats = new Set(window.PilotData.SEAT_LIST || []);
     const allKnown = payscales.every(r => r && knownSeats.has(r.seat));
@@ -161,17 +230,7 @@
       const olderRows = window.PilotData.clonePayScales().filter(r => r.year >= 2023 && r.year <= 2025);
       payscales = olderRows.concat(payscales);
     }
-    const seatRank = new Map((window.PilotData.SEAT_LIST || []).map((s, idx) => [s, idx]));
-    if (seatRank.size) {
-      payscales = payscales.slice().sort((a, b) => {
-        const dy = Number(a.year) - Number(b.year);
-        if (dy !== 0) return dy;
-        const ra = seatRank.has(a.seat) ? seatRank.get(a.seat) : 999;
-        const rb = seatRank.has(b.seat) ? seatRank.get(b.seat) : 999;
-        return ra - rb;
-      });
-    }
-    return payscales;
+    return sortPayScales(payscales);
   }
 
   function getStressSnapshot() {
@@ -256,13 +315,13 @@
               irs6063Add: liveDef.irs6063Add,
               irs50IRA: liveDef.irs50IRA,
               coRothCap: liveDef.coRothCap
-            }), liveDef);
+            }), liveDef, parsed.payscales);
           } else {
-            state.inputs = migrateLegacyInputs(parsed.inputs, liveDef);
+            state.inputs = migrateLegacyInputs(parsed.inputs, liveDef, parsed.payscales);
           }
         }
         if (parsed && Array.isArray(parsed.payscales) && parsed.payscales.length) {
-          state.payscales = upgradeStoredPayScales(parsed.payscales);
+          state.payscales = upgradeStoredPayScales(parsed.payscales, state.inputs);
         }
         if (parsed.heroAge) state.heroAge = parsed.heroAge;
         if (parsed.goalMonthly) state.goalMonthly = parsed.goalMonthly;
@@ -538,7 +597,9 @@
 
   function buildSeatOptionsHtml(selectedSeat) {
     const seats = getActiveSeatList();
-    const norm = window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(selectedSeat) : selectedSeat;
+    const norm = (selectedSeat && seats.includes(selectedSeat))
+      ? selectedSeat
+      : (window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(selectedSeat) : selectedSeat);
     const foSeats = seats.filter(s => s.endsWith(' FO'));
     const caSeats = seats.filter(s => s.endsWith(' CA'));
     const otherSeats = seats.filter(s => !s.endsWith(' FO') && !s.endsWith(' CA'));
@@ -555,23 +616,107 @@
     return html;
   }
 
+  function getActiveAircraftFamilies() {
+    const seen = new Set();
+    const list = [];
+    for (const r of (state.payscales || [])) {
+      if (!r || !r.seat) continue;
+      const air = parseSeatRole(r.seat).aircraft;
+      if (air && !seen.has(air)) {
+        seen.add(air);
+        list.push(air);
+      }
+    }
+    return list.length ? list : (window.PilotData.AIRCRAFT_FAMILIES || ['NB', '757/767', 'WB']);
+  }
+
   function suggestNextSeat(currentSeat) {
     const seats = getActiveSeatList();
-    const s = window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(currentSeat) : (currentSeat || seats[0] || '737 FO');
-    const wbFams = ['767-400', '777/787', 'A330/A350', 'A380'];
+    const s = (currentSeat && seats.includes(currentSeat))
+      ? currentSeat
+      : (window.PilotData.normalizeSeatName ? window.PilotData.normalizeSeatName(currentSeat) : (currentSeat || seats[0] || 'NB FO'));
+    const wbFams = ['WB', '767-400', '777/787'];
     const isFO = s.endsWith(' FO');
     const isWB = wbFams.some(f => s.startsWith(f + ' '));
     let cand;
-    if (isFO && !isWB) cand = '777/787 FO';
-    else if (isFO && isWB) cand = '737 CA';
-    else if (!isFO && !isWB) cand = '777/787 CA';
-    else cand = s === '777/787 CA' ? 'A330/A350 CA' : '777/787 CA';
+    if (isFO && !isWB) cand = 'WB FO';
+    else if (isFO && isWB) cand = 'NB CA';
+    else if (!isFO && !isWB) cand = 'WB CA';
+    else cand = s === 'WB CA' ? '757/767 CA' : 'WB CA';
     if (seats.includes(cand)) return cand;
     const caSeats = seats.filter(x => x.endsWith(' CA'));
     if (isFO && caSeats.length) return caSeats[0];
     const idx = seats.indexOf(s);
     if (idx >= 0 && idx + 1 < seats.length) return seats[idx + 1];
     return seats[0] || cand;
+  }
+
+  function addAircraftToPayScales(rawName, copyFromAir) {
+    const cleaned = String(rawName || '').trim().replace(/\s+(?:FO|CA)$/i, '').trim();
+    if (!cleaned) {
+      alert('Enter an aircraft name (e.g. 767-400, A220).');
+      return false;
+    }
+    const lowerNew = cleaned.toLowerCase();
+    const exists = getActiveAircraftFamilies().some(a => a.toLowerCase() === lowerNew);
+    if (exists) {
+      alert(`Aircraft "${cleaned}" already exists in the Pay Scale. Pick a unique name.`);
+      return false;
+    }
+    const years = [...new Set((state.payscales || []).map(r => Number(r.year)).filter(Number.isFinite))].sort((a, b) => a - b);
+    const yrList = years.length ? years : [2023, 2024, 2025, 2026, 2027];
+    const zeroRates = Array(12).fill(0);
+
+    const findCopyRates = (yr, role) => {
+      if (!copyFromAir || copyFromAir === '__blank__') return zeroRates.slice();
+      const targetSeat = `${copyFromAir} ${role}`;
+      const match = state.payscales.find(r => Number(r.year) === yr && r.seat === targetSeat);
+      if (match && Array.isArray(match.rates)) return match.rates.slice();
+      const anyRole = state.payscales.find(r => Number(r.year) === yr && r.seat.endsWith(` ${role}`));
+      return anyRole && Array.isArray(anyRole.rates) ? anyRole.rates.slice() : zeroRates.slice();
+    };
+
+    for (const yr of yrList) {
+      state.payscales.push({ year: yr, seat: `${cleaned} FO`, rates: findCopyRates(yr, 'FO') });
+      state.payscales.push({ year: yr, seat: `${cleaned} CA`, rates: findCopyRates(yr, 'CA') });
+    }
+    state.payscales = sortPayScales(state.payscales);
+    renderSeatMilestones();
+    recalculate();
+    return true;
+  }
+
+  function deleteAircraftFromPayScales(aircraftName) {
+    const families = getActiveAircraftFamilies();
+    if (families.length <= 1) return false;
+    const removedSeats = new Set([`${aircraftName} FO`, `${aircraftName} CA`, aircraftName]);
+    const inUse = (state.inputs.seatMilestones || []).some(m => m && removedSeats.has(m.seat))
+      || Object.values(state.inputs.seatOverrides || {}).some(s => removedSeats.has(s));
+    if (inUse && !confirm(`Remove "${aircraftName}" (FO & CA) from all contract years? Any Seat Progression rows using it will switch to another active aircraft.`)) {
+      return false;
+    }
+    state.payscales = state.payscales.filter(r => r && parseSeatRole(r.seat).aircraft !== aircraftName);
+    const remainingSeats = getActiveSeatList();
+    const fallbackFor = oldSeat => {
+      const role = parseSeatRole(oldSeat).role;
+      const sameRole = remainingSeats.find(s => role && s.endsWith(` ${role}`));
+      return sameRole || remainingSeats[0] || 'NB FO';
+    };
+    if (Array.isArray(state.inputs.seatMilestones)) {
+      for (const m of state.inputs.seatMilestones) {
+        if (m && removedSeats.has(m.seat)) m.seat = fallbackFor(m.seat);
+      }
+    }
+    if (state.inputs.seatOverrides && typeof state.inputs.seatOverrides === 'object') {
+      for (const yr of Object.keys(state.inputs.seatOverrides)) {
+        if (removedSeats.has(state.inputs.seatOverrides[yr])) {
+          state.inputs.seatOverrides[yr] = fallbackFor(state.inputs.seatOverrides[yr]);
+        }
+      }
+    }
+    renderSeatMilestones();
+    recalculate();
+    return true;
   }
 
   function renameAircraftInPayScales(origSeat, rawNewName) {
@@ -1426,7 +1571,7 @@
     } else if (mode === 'income') {
       clearBtn.style.display = seatCount > 0 ? 'inline-flex' : 'none';
       clearBtn.textContent = `Clear Seat Overrides (${seatCount})`;
-      hintEl.textContent = 'Tip: Change any row\'s Position dropdown to override a single year\'s aircraft seat without altering your sidebar milestones. Shown through Age 67.';
+      hintEl.textContent = 'Tip: Change any row\'s Position dropdown to override a single year\'s aircraft seat without altering your sidebar milestones. Hover any Pay Rate to see active COLA vs. 2-year negotiation pause years. Shown through Age 67.';
     } else {
       clearBtn.style.display = 'none';
       if (m.meta.startYear >= 2023 && m.meta.startYear <= 2026) {
@@ -1525,6 +1670,12 @@
       tbody.innerHTML = displayRows.map(r => {
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
         const isOverridden = !!(state.inputs.seatOverrides && state.inputs.seatOverrides[String(r.year)]);
+        const colaCnt = r.colaYears || 0;
+        const rateTip = r.colaPhase === 'contract'
+          ? `${r.year}: Scheduled Pay Scale contract rate`
+          : (r.colaPhase === 'active'
+            ? `${r.year}: Active contract COLA (+${fmtPctLabel(m.meta.cola)}; ${colaCnt} cumulative COLA ${colaCnt === 1 ? 'raise' : 'raises'})`
+            : `${r.year}: Negotiation pause (0% COLA; ${colaCnt} cumulative COLA ${colaCnt === 1 ? 'raise' : 'raises'})`);
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}</td><td>Yr ${r.longevity}</td>
           <td>
@@ -1532,7 +1683,7 @@
               ${buildSeatOptionsHtml(r.seat)}
             </select>
           </td>
-          <td>$${r.payRate.toFixed(2)}</td>
+          <td title="${escapeHtmlAttr(rateTip)}">$${r.payRate.toFixed(2)}</td>
           <td>${fmtDollar(r.monthlyPay)}</td>
           <td><strong>${fmtDollar(r.annualPay)}</strong></td>
           <td>${fmtDollar(r.annualPayReal)}</td>
@@ -1619,9 +1770,11 @@
       else colaRanges[colaRanges.length - 1][1] = y;
     }
     const colaRangeTxt = colaRanges.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)).join(', ');
+    const nextWin1 = `${latest + 3}–${latest + 6}`;
+    const nextWin2 = `${latest + 9}–${latest + 12}`;
     const colaSummary = colaRangeTxt
-      ? `Post-contract COLA (${fmtPctLabel(m.meta.cola)}) applies ${colaRangeTxt}, then again starting in ${latest + 3}`
-      : `Post-contract COLA (${fmtPctLabel(m.meta.cola)}) applies starting in ${latest + 3}`;
+      ? `Post-contract COLA (${fmtPctLabel(m.meta.cola)}) applied ${colaRangeTxt}, then repeats 4 yrs active / 2 yrs pause (${nextWin1}, ${nextWin2}, …)`
+      : `Post-contract COLA (${fmtPctLabel(m.meta.cola)}) repeats 4 yrs active / 2 yrs pause (${nextWin1}, ${nextWin2}, …)`;
     $('ps-meta').textContent = `Active Contract Years: ${yrsLabel} · ${colaSummary}`;
     $('in-new-ps-year').value = latest + 1;
 
@@ -1649,6 +1802,25 @@
       btn.classList.toggle('active', btn.dataset.psRole === state.psRoleFilter);
     });
 
+    // Keep "+ Add Aircraft" Copy-Rates dropdown synced with active aircraft families
+    const copyFromEl = $('in-new-ps-copy-from');
+    const activeFamilies = getActiveAircraftFamilies();
+    if (copyFromEl) {
+      const prevCopy = copyFromEl.value;
+      const opts = [
+        ...activeFamilies.map(a => `<option value="${escapeHtmlAttr(a)}">${escapeHtmlAttr(a)}</option>`),
+        '<option value="__blank__">Blank ($0.00)</option>'
+      ];
+      copyFromEl.innerHTML = opts.join('');
+      if (prevCopy && (activeFamilies.includes(prevCopy) || prevCopy === '__blank__')) {
+        copyFromEl.value = prevCopy;
+      } else if (activeFamilies.includes('WB')) {
+        copyFromEl.value = 'WB';
+      }
+    }
+    const canDeleteAircraft = activeFamilies.length > 1;
+    const defaultAirSet = new Set(window.PilotData.AIRCRAFT_FAMILIES || []);
+
     const filtered = state.payscales
       .map((row, rIdx) => ({ row, rIdx }))
       .filter(({ row }) => {
@@ -1668,12 +1840,16 @@
       const delBtn = (isFirstOfYr && canDeleteYear)
         ? `<button type="button" class="icon-btn ps-del-yr" data-yr="${row.year}" title="Delete all ${row.year} rows">×</button>`
         : '';
+      const delAirBtn = (canDeleteAircraft && !defaultAirSet.has(parsed.aircraft))
+        ? `<button type="button" class="icon-btn ps-del-air" data-air="${escapeHtmlAttr(parsed.aircraft)}" title="Remove ${escapeHtmlAttr(parsed.aircraft)} (FO &amp; CA) from all contract years">×</button>`
+        : '';
       return `<tr ${isFirstOfYr && visIdx > 0 ? 'style="border-top:2px solid var(--border-strong)"' : ''}>
         <td><strong>${row.year}</strong></td>
         <td>
           <div class="ps-aircraft-cell">
             <input type="text" class="ps-aircraft-input" data-orig-seat="${escapeHtmlAttr(row.seat)}" data-orig-air="${escapeHtmlAttr(parsed.aircraft)}" value="${escapeHtmlAttr(parsed.aircraft)}" title="Click to rename aircraft across all contract years (FO &amp; CA)" aria-label="Aircraft name for ${escapeHtmlAttr(row.seat)}" />
             ${parsed.role ? `<span class="ps-role-badge">${parsed.role}</span>` : ''}
+            ${delAirBtn}
           </div>
         </td>
         ${cells}
@@ -1712,6 +1888,12 @@
           }
           recalculate();
         }
+      });
+    });
+
+    $('tbody-payscale').querySelectorAll('.ps-del-air').forEach(btn => {
+      btn.addEventListener('click', () => {
+        deleteAircraftFromPayScales(btn.dataset.air);
       });
     });
 
@@ -2446,7 +2628,7 @@
 
     $('btn-add-seat').addEventListener('click', () => {
       const ms = state.inputs.seatMilestones;
-      const last = ms[ms.length - 1] || { year: state.inputs.currentYear, seat: '737 FO' };
+      const last = ms[ms.length - 1] || { year: state.inputs.currentYear, seat: 'NB FO' };
       ms.push({ year: Number(last.year) + 4, seat: suggestNextSeat(last.seat) });
       renderSeatMilestones();
       recalculate();
@@ -2518,13 +2700,44 @@
       recalculate();
     });
 
-    // Pay Scale seat role filter, add contract year & reset
+    // Pay Scale seat role filter, add aircraft, add contract year & reset
     document.querySelectorAll('[data-ps-role]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.psRoleFilter = btn.dataset.psRole;
         if (lastModel) renderPayScaleTab(lastModel);
       });
     });
+
+    const addAirBar = $('ps-add-aircraft-bar');
+    const addAirInput = $('in-new-ps-aircraft');
+    const addAirCopy = $('in-new-ps-copy-from');
+    const closeAddAirBar = () => {
+      if (addAirBar) addAirBar.style.display = 'none';
+      if (addAirInput) addAirInput.value = '';
+    };
+    const submitAddAir = () => {
+      if (!addAirInput) return;
+      const ok = addAircraftToPayScales(addAirInput.value, addAirCopy ? addAirCopy.value : '');
+      if (ok) closeAddAirBar();
+    };
+    $('btn-add-aircraft').addEventListener('click', () => {
+      if (!addAirBar) return;
+      const isOpen = addAirBar.style.display !== 'none';
+      if (isOpen) {
+        closeAddAirBar();
+      } else {
+        addAirBar.style.display = '';
+        if (addAirInput) { addAirInput.value = ''; addAirInput.focus(); }
+      }
+    });
+    $('btn-confirm-add-aircraft').addEventListener('click', submitAddAir);
+    $('btn-cancel-add-aircraft').addEventListener('click', closeAddAirBar);
+    if (addAirInput) {
+      addAirInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); submitAddAir(); }
+        else if (e.key === 'Escape') { e.preventDefault(); closeAddAirBar(); }
+      });
+    }
 
     $('btn-add-ps-year').addEventListener('click', () => {
       const newYr = parseInt($('in-new-ps-year').value, 10);
@@ -2545,11 +2758,17 @@
 
       // Fill any in-between years (prevYr+1 .. newYr-1) with their projected base/COLA rates so every year is visible & editable
       if (newYr > prevYr + 1) {
+        const useCycle = state.inputs.colaCycle !== false;
         for (let y = prevYr + 1; y < newYr; y++) {
           if (existingSet.has(y)) continue;
-          const gapColaYrs = Math.max(0, y - prevYr - 2);
+          const gapColaYrs = window.PilotData.getColaYears
+            ? window.PilotData.getColaYears(y, prevYr, useCycle)
+            : Math.max(0, y - prevYr - 2);
           const gapMult = Math.pow(1 + colaRate, gapColaYrs);
-          const isAutoCola = gapColaYrs > 0 && colaRate !== 0;
+          const isStepActive = window.PilotData.isColaActiveYear
+            ? window.PilotData.isColaActiveYear(y, prevYr, useCycle)
+            : (gapColaYrs > 0);
+          const isAutoCola = isStepActive && colaRate !== 0;
           for (const r of baseRows) {
             const rowObj = {
               year: y,
@@ -2571,13 +2790,14 @@
           rates: r.rates.map(x => +(x * mult).toFixed(2))
         });
       }
-      state.payscales.sort((a, b) => a.year - b.year);
+      state.payscales = sortPayScales(state.payscales);
       if (state.psYearFilter !== 'all') state.psYearFilter = String(newYr);
       recalculate();
     });
     $('btn-reset-ps').addEventListener('click', () => {
       const prevSeats = getActiveSeatList();
       const defSeats = window.PilotData.SEAT_LIST || [];
+      const defSet = new Set(defSeats);
       const restoreMap = {};
       if (prevSeats.length === defSeats.length) {
         for (let i = 0; i < prevSeats.length; i++) {
@@ -2585,21 +2805,25 @@
         }
       }
       state.payscales = window.PilotData.clonePayScales();
-      if (Object.keys(restoreMap).length) {
-        if (Array.isArray(state.inputs.seatMilestones)) {
-          for (const m of state.inputs.seatMilestones) {
-            if (m && restoreMap[m.seat]) m.seat = restoreMap[m.seat];
-          }
+      const normSeat = window.PilotData.normalizeSeatName || (s => s);
+      const mapToDefaultSeat = s => {
+        const mapped = restoreMap[s] || normSeat(s);
+        if (defSet.has(mapped)) return mapped;
+        return parseSeatRole(s).role === 'CA' ? 'NB CA' : 'NB FO';
+      };
+      if (Array.isArray(state.inputs.seatMilestones)) {
+        for (const m of state.inputs.seatMilestones) {
+          if (m && !defSet.has(m.seat)) m.seat = mapToDefaultSeat(m.seat);
         }
-        if (state.inputs.seatOverrides && typeof state.inputs.seatOverrides === 'object') {
-          for (const yr of Object.keys(state.inputs.seatOverrides)) {
-            if (restoreMap[state.inputs.seatOverrides[yr]]) {
-              state.inputs.seatOverrides[yr] = restoreMap[state.inputs.seatOverrides[yr]];
-            }
-          }
-        }
-        renderSeatMilestones();
       }
+      if (state.inputs.seatOverrides && typeof state.inputs.seatOverrides === 'object') {
+        for (const yr of Object.keys(state.inputs.seatOverrides)) {
+          const sv = state.inputs.seatOverrides[yr];
+          if (!defSet.has(sv)) state.inputs.seatOverrides[yr] = mapToDefaultSeat(sv);
+        }
+      }
+      renderSeatMilestones();
+      closeAddAirBar();
       const curYrStr = String(state.inputs.currentYear);
       state.psYearFilter = state.payscales.some(r => String(r.year) === curYrStr) ? curYrStr : 'all';
       state.psRoleFilter = 'all';
@@ -2770,9 +2994,9 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          if (parsed.inputs) state.inputs = migrateLegacyInputs(parsed.inputs, window.PilotData.getLiveDefaults());
+          if (parsed.inputs) state.inputs = migrateLegacyInputs(parsed.inputs, window.PilotData.getLiveDefaults(), parsed.payscales);
           if (Array.isArray(parsed.payscales) && parsed.payscales.length) {
-            state.payscales = upgradeStoredPayScales(parsed.payscales);
+            state.payscales = upgradeStoredPayScales(parsed.payscales, state.inputs);
           }
           if (parsed.stress) applyStressSnapshot(parsed.stress);
           syncDomFromState();
