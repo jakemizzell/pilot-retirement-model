@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.2z" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2aa" />
 </head>
 <body>
   <header class="topbar">
@@ -313,18 +313,36 @@
             </div>
           </div>
           <div class="field">
-            <label for="in-vacForfeitDest">Forfeit Vacation? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional UPA23 § 24-G-4 Vacation Forfeiture: forfeit up to 21 vacation days/year (4:15 = 4.25 hrs/day × hourly pay rate, employer contribution with no extra 18% DC on top). Direct tax-free to Active HRA/RHA or to PRAP 401(k) (any excess over § 415(c) spills to HRA/RHA).">?</span></label>
-            <select id="in-vacForfeitDest">
-              <option value="none">No</option>
-              <option value="rha">Yes — To HRA / RHA</option>
-              <option value="prap">Yes — To PRAP 401(k)</option>
+            <label for="in-vacForfeitEnabled">Forfeit Vacation? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional post-CBP UPA23 § 24-G-4 Vacation Forfeiture (Schwab Election #2): forfeit up to 21 vacation days/year (4:15 = 4.25 hrs/day × hourly pay rate, employer contribution with no extra 18% DC on top). Splits between MBCBP and PRAP 401(k) — $0 goes to HRA/RHA (any PRAP portion blocked by § 415(c) routes to CBP).">?</span></label>
+            <select id="in-vacForfeitEnabled">
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
             </select>
           </div>
           <div class="field sub-field" id="wrap-vacForfeit" style="display:none">
-            <label for="in-vacForfeitDays">Days Forfeited / Yr (Max 21) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Number of unawarded vacation days forfeited per year (1–21 days). Each day equals 4:15 (4.25 credit hours) × your blended hourly pay rate.">?</span></label>
-            <div class="input-wrap has-suffix">
-              <input type="number" id="in-vacForfeitDays" min="1" max="21" step="1" />
-              <span class="input-suffix">days</span>
+            <div class="field">
+              <label for="in-vacForfeitDays">Days Forfeited / Yr (Max 21) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Number of unawarded vacation days forfeited per year (1–21 days). Each day equals 4:15 (4.25 credit hours) × your blended hourly pay rate.">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="in-vacForfeitDays" min="1" max="21" step="1" />
+                <span class="input-suffix">days</span>
+              </div>
+            </div>
+            <div class="field">
+              <div class="slider-header">
+                <label for="in-vacForfeitCbpPct">Vacation Split to CBP <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="SchwabPlan Election #2 for forfeited vacation: splits by % between MBCBP and PRAP 401(k) (Schwab default: 50% CBP / 50% PRAP; none to HRA/RHA). Any PRAP share exceeding remaining § 415(c) room routes to CBP.">?</span></label>
+                <div class="input-wrap has-suffix">
+                  <input type="number" id="in-vacForfeitCbpPct" class="slider-num" min="0" max="100" step="1" />
+                  <span class="input-suffix">%</span>
+                </div>
+              </div>
+              <input type="range" id="sl-vacForfeitCbpPct" min="0" max="100" step="5" />
+              <div class="mini-pills" id="vac-cbp-presets" style="margin-top:6px">
+                <button type="button" class="mini-pill" data-vac-cbp="100" title="100% MBCBP / 0% PRAP">100% CBP</button>
+                <button type="button" class="mini-pill" data-vac-cbp="75" title="75% MBCBP / 25% PRAP">75/25</button>
+                <button type="button" class="mini-pill" data-vac-cbp="50" title="50% MBCBP / 50% PRAP (Schwab Default)">50/50</button>
+                <button type="button" class="mini-pill" data-vac-cbp="25" title="25% MBCBP / 75% PRAP">25/75</button>
+                <button type="button" class="mini-pill" data-vac-cbp="0" title="0% MBCBP / 100% PRAP">100% PRAP</button>
+              </div>
             </div>
             <p class="hint-text" id="vac-forfeit-hint"></p>
           </div>
@@ -1376,7 +1394,7 @@
               <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; Pay Scale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month.</li>
               <li><strong>Pay-in-Arrears Simplification:</strong> Paychecks and 401(k) contributions are modeled on a calendar-year basis rather than shifting December flying into January. Over multi-decade horizons this 1-month lag has a negligible impact.</li>
               <li><strong>Equipment &amp; Seat Changes:</strong> Default progression anchors to your Year Hired (<code>Hire Yr</code> NB FO → <code>Yr +6</code> WB FO → <code>Yr +12</code> NB CA → <code>Yr +25</code> WB CA), effective in January. Any individual year can be overridden in <strong>Year-by-Year → Income</strong>.</li>
-              <li><strong>PRAP Spill &amp; HRA / RHA Rules:</strong> Models post-CBP UPA routing (no PRAP Cash): active credit hours earn <strong>$1/paid flight hour</strong> into Active HRA/RHA (e.g., $900/yr at 75 hrs/mo); <code>415(c)</code> spill below the IRS pay cap always routes <strong>100% to Active HRA/RHA</strong>; and <code>401(a)(17)</code> spill above the pay cap splits by your elected CBP / RHA % (Schwab default: 50/50). Supports optional <strong>Super Saver</strong> (after-tax Mega Backdoor Roth to maximize 415(c) spill) and <strong>Vacation Forfeiture</strong> (up to 21 days × 4:15 hrs to HRA/RHA or PRAP). Combined HRA/RHA tracks in Total Net Worth but is <strong>excluded from Monthly Spend (SWR)</strong> and Goal Solver.</li>
+              <li><strong>PRAP Spill &amp; HRA / RHA Rules:</strong> Models post-CBP UPA routing (no PRAP Cash): active credit hours earn <strong>$1/paid flight hour</strong> into Active HRA/RHA (e.g., $900/yr at 75 hrs/mo); <code>415(c)</code> spill below the IRS pay cap always routes <strong>100% to Active HRA/RHA</strong>; and <code>401(a)(17)</code> spill above the pay cap splits by your elected CBP / RHA % (Schwab default: 50/50). Supports optional <strong>Super Saver</strong> (after-tax Mega Backdoor Roth to maximize 415(c) spill) and <strong>Vacation Forfeiture</strong> (Schwab Election #2: up to 21 days × 4:15 hrs split between CBP &amp; PRAP, none to HRA/RHA). Combined HRA/RHA tracks in Total Net Worth but is <strong>excluded from Monthly Spend (SWR)</strong> and Goal Solver.</li>
               <li><strong>Health Savings Account (HSA):</strong> Optional for HDHP-eligible pilots (stops at Age 65 for Medicare and pauses on Military Leave). Compounds at your main Investment Return and counts in Monthly Spend (SWR), Goal Solver, and Tax-Free Share.</li>
               <li><strong>Return Sensitivity &amp; HYSA:</strong> Sensitivity bands (±1% / ±1.5% / ±2%) shift 401(k), IRA, HSA, Brokerage, MBCBP, and HRA/RHA returns; HYSA / Cash stays at its fixed APY and is excluded from SWR &amp; Goal Solver.</li>
             </ul>
@@ -1423,9 +1441,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.2z"></script>
-  <script src="js/engine.js?v=27.2z"></script>
-  <script src="js/charts.js?v=27.2z"></script>
-  <script src="js/app.js?v=27.2z"></script>
+  <script src="js/data.js?v=27.2aa"></script>
+  <script src="js/engine.js?v=27.2aa"></script>
+  <script src="js/charts.js?v=27.2aa"></script>
+  <script src="js/app.js?v=27.2aa"></script>
 </body>
 </html>

@@ -550,6 +550,7 @@
     ['in-withdrawalRate', 'withdrawalRate', 'sl-withdrawalRate'],
     ['in-cola', 'cola'],
     ['in-spillCbpPct', 'spillCbpPct', 'sl-spillCbpPct'],
+    ['in-vacForfeitCbpPct', 'vacForfeitCbpPct', 'sl-vacForfeitCbpPct'],
     ['in-pct764', 'pct764', 'sl-pct764'],
     ['in-brokeragePct', 'brokeragePct'],
     ['in-brokerageAnnualIncrease', 'brokerageAnnualIncrease'],
@@ -1004,6 +1005,10 @@
     document.querySelectorAll('[data-spill-cbp]').forEach(btn => {
       btn.classList.toggle('active', Number(btn.dataset.spillCbp) === cbpPct);
     });
+    const vacCbpPct = Math.round(Math.min(1, Math.max(0, Number(state.inputs.vacForfeitCbpPct !== undefined ? state.inputs.vacForfeitCbpPct : 0.50))) * 100);
+    document.querySelectorAll('[data-vac-cbp]').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.vacCbp) === vacCbpPct);
+    });
   }
 
   function syncDomFromState() {
@@ -1025,9 +1030,8 @@
     $('in-catchup50').value = inp.catchup50 ? 'Yes' : 'No';
     setSelectWithCustom($('in-emp401kMode'), inp.emp401kMode);
     $('wrap-afterTax401k').style.display = String(inp.emp401kMode) === 'Super Saver' ? '' : 'none';
-    const vacDest = (inp.vacForfeitDest === 'rha' || inp.vacForfeitDest === 'prap') ? inp.vacForfeitDest : 'none';
-    $('in-vacForfeitDest').value = vacDest;
-    $('wrap-vacForfeit').style.display = vacDest === 'none' ? 'none' : '';
+    $('in-vacForfeitEnabled').value = inp.vacForfeitEnabled ? 'Yes' : 'No';
+    $('wrap-vacForfeit').style.display = inp.vacForfeitEnabled ? '' : 'none';
     const iraScope = deriveIraScope(inp);
     $('in-iraScope').value = iraScope;
     $('wrap-iraMode').style.display = iraScope === 'none' ? 'none' : '';
@@ -1538,14 +1542,14 @@
 
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
     $('wrap-afterTax401k').style.display = String(inp.emp401kMode) === 'Super Saver' ? '' : 'none';
-    const vacDestNow = (inp.vacForfeitDest === 'rha' || inp.vacForfeitDest === 'prap') ? inp.vacForfeitDest : 'none';
-    $('wrap-vacForfeit').style.display = vacDestNow === 'none' ? 'none' : '';
+    $('wrap-vacForfeit').style.display = inp.vacForfeitEnabled ? '' : 'none';
     const vacHintEl = $('vac-forfeit-hint');
-    if (vacHintEl && vacDestNow !== 'none') {
+    if (vacHintEl && inp.vacForfeitEnabled) {
       const days = Math.min(21, Math.max(0, Number(inp.vacForfeitDays) || 0));
       const hrs = +(days * 4.25).toFixed(2);
-      const yr1Val = m.rows[0] ? ((m.rows[0].contrib.vacToPrap || 0) + (m.rows[0].contrib.vacToRha || 0)) : 0;
-      vacHintEl.textContent = `${days} ${days === 1 ? 'day' : 'days'} × 4:15 = ${hrs} hrs/yr (${fmtDollar(yr1Val)} in ${m.meta.startYear})`;
+      const yr1Val = m.rows[0] ? ((m.rows[0].contrib.vacToPrap || 0) + (m.rows[0].contrib.vacToCbp || 0)) : 0;
+      const vCbp = Math.round(Math.min(1, Math.max(0, Number(inp.vacForfeitCbpPct !== undefined ? inp.vacForfeitCbpPct : 0.50))) * 100);
+      vacHintEl.textContent = `${days} ${days === 1 ? 'day' : 'days'} × 4:15 = ${hrs} hrs/yr (${fmtDollar(yr1Val)} in ${m.meta.startYear}) · ${vCbp}% CBP / ${100 - vCbp}% PRAP`;
     }
     const hsaScopeNow = (inp.hsaScope === 'self' || inp.hsaScope === 'family') ? inp.hsaScope : 'none';
     const hsaModeNow = inp.hsaMode === 'fixed' ? 'fixed' : 'max';
@@ -2409,12 +2413,19 @@
           : '';
         const coTradTip = (vacPrapTip && r.contrib.coTrad > 0 && r.contrib.coRoth === 0) ? vacPrapTip : '';
         const coRothTip = (vacPrapTip && r.contrib.coRoth > 0) ? vacPrapTip : '';
+        const mbcParts = [];
+        const mbcSpillPart = Math.max(0, (r.contrib.mbcbp || 0) - (r.contrib.vacToCbp || 0) - (r.milMakeupMbcbp || 0));
+        if (mbcSpillPart > 0.5) mbcParts.push(`${fmtDollar(mbcSpillPart)} 401(a)(17) spill`);
+        if ((r.contrib.vacToCbp || 0) > 0.5) mbcParts.push(`${fmtDollar(r.contrib.vacToCbp)} Vac. Forfeit`);
+        if ((r.milMakeupMbcbp || 0) > 0.5) mbcParts.push(`${fmtDollar(r.milMakeupMbcbp)} USERRA`);
+        const mbcTip = ((r.contrib.vacToCbp || 0) > 0.5 || (r.milMakeupMbcbp || 0) > 0.5)
+          ? `MBCBP: ${mbcParts.join(' + ')}. Click to override.`
+          : '';
         const rhaParts = [];
         if ((r.contrib.rhaHourly || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.rhaHourly)} ($1/hr)`);
         if ((r.contrib.spill415c || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.spill415c)} 415(c) spill`);
-        const rha401 = Math.max(0, (r.contrib.rha || 0) - (r.contrib.rhaHourly || 0) - (r.contrib.spill415c || 0) - (r.contrib.vacToRha || 0) - (r.milMakeupRha || 0));
+        const rha401 = Math.max(0, (r.contrib.rha || 0) - (r.contrib.rhaHourly || 0) - (r.contrib.spill415c || 0) - (r.milMakeupRha || 0));
         if (rha401 > 0.5) rhaParts.push(`${fmtDollar(rha401)} 401(a)(17) spill`);
-        if ((r.contrib.vacToRha || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.vacToRha)} Vac. Forfeit`);
         if ((r.milMakeupRha || 0) > 0.5) rhaParts.push(`${fmtDollar(r.milMakeupRha)} USERRA`);
         const rhaTip = rhaParts.length ? `HRA / RHA: ${rhaParts.join(' + ')}. Click to override.` : '';
         return `<tr class="${cls}">
@@ -2425,7 +2436,7 @@
           ${showSpouse ? renderEditableCell('contrib', r.year, r.idx + 1, 'spouse401k', r.contrib.spouse401k, ovMap, clsMap.spouse401k) : ''}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'ira', r.contrib.ira, ovMap, clsMap.ira)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap, clsMap.brokerage)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap, clsMap.mbcbp)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap, clsMap.mbcbp, mbcTip)}
           ${showRHA ? renderEditableCell('contrib', r.year, r.idx + 1, 'rha', r.contrib.rha || 0, ovMap, clsMap.rha, rhaTip) : ''}
           ${showHSA ? renderEditableCell('contrib', r.year, r.idx + 1, 'hsa', r.contrib.hsa || 0, ovMap, clsMap.hsa, hsaTip) : ''}
           ${showHYSA ? renderEditableCell('contrib', r.year, r.idx + 1, 'hysa', r.contrib.hysa || 0, ovMap, clsMap.hysa) : ''}
@@ -3535,7 +3546,7 @@
       $(id).addEventListener('input', e => {
         let v = parseFloat(e.target.value);
         if (Number.isFinite(v)) {
-          if (key === 'pct764' || key === 'spillCbpPct') v = Math.min(100, Math.max(0, v));
+          if (key === 'pct764' || key === 'spillCbpPct' || key === 'vacForfeitCbpPct') v = Math.min(100, Math.max(0, v));
           state.inputs[key] = v / 100;
           if (slId && $(slId)) $(slId).value = v;
           if (key === 'cola' && $('in-new-ps-raise')) $('in-new-ps-raise').value = v;
@@ -3549,7 +3560,7 @@
       if (slId && $(slId)) {
         $(slId).addEventListener('input', e => {
           let v = parseFloat(e.target.value);
-          if (key === 'pct764' || key === 'spillCbpPct') v = Math.min(100, Math.max(0, v));
+          if (key === 'pct764' || key === 'spillCbpPct' || key === 'vacForfeitCbpPct') v = Math.min(100, Math.max(0, v));
           state.inputs[key] = v / 100;
           $(id).value = v;
           if (key === 'pct764') {
@@ -3685,10 +3696,9 @@
       $('wrap-afterTax401k').style.display = state.inputs.emp401kMode === 'Super Saver' ? '' : 'none';
       recalculate();
     });
-    $('in-vacForfeitDest').addEventListener('change', e => {
-      const dest = (e.target.value === 'rha' || e.target.value === 'prap') ? e.target.value : 'none';
-      state.inputs.vacForfeitDest = dest;
-      $('wrap-vacForfeit').style.display = dest === 'none' ? 'none' : '';
+    $('in-vacForfeitEnabled').addEventListener('change', e => {
+      state.inputs.vacForfeitEnabled = e.target.value === 'Yes';
+      $('wrap-vacForfeit').style.display = state.inputs.vacForfeitEnabled ? '' : 'none';
       recalculate();
     });
     $('in-iraScope').addEventListener('change', e => {
@@ -3785,6 +3795,15 @@
         state.inputs.spillCbpPct = pct / 100;
         if ($('in-spillCbpPct')) $('in-spillCbpPct').value = pct;
         if ($('sl-spillCbpPct')) $('sl-spillCbpPct').value = pct;
+        recalculate();
+      });
+    });
+    document.querySelectorAll('[data-vac-cbp]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pct = Math.min(100, Math.max(0, Number(btn.dataset.vacCbp)));
+        state.inputs.vacForfeitCbpPct = pct / 100;
+        if ($('in-vacForfeitCbpPct')) $('in-vacForfeitCbpPct').value = pct;
+        if ($('sl-vacForfeitCbpPct')) $('sl-vacForfeitCbpPct').value = pct;
         recalculate();
       });
     });

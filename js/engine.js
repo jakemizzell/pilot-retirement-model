@@ -497,19 +497,20 @@
     return { total: empMax + afterTax, afterTax };
   }
 
-  function computeVacForfeit(dest, days, payRate, prorate, rem415cAfterCo) {
-    if ((dest !== 'rha' && dest !== 'prap') || days <= 0 || payRate <= 0 || prorate <= 0) {
-      return { total: 0, toPrap: 0, toRha: 0 };
+  function computeVacForfeit(enabled, days, cbpPct, payRate, prorate, rem415cAfterCo) {
+    if (!enabled || days <= 0 || payRate <= 0 || prorate <= 0) {
+      return { total: 0, toPrap: 0, toCbp: 0 };
     }
     const clampedDays = Math.min(21, Math.max(0, Number(days) || 0));
-    // UPA 23.3 § 24-G-4: 4:15 (4.25 hrs) per forfeited vacation day, employer contribution (no extra 18% DC on top)
+    const cbpShare = Math.min(1, Math.max(0, Number(cbpPct)));
+    // Post-CBP UPA 23.3 § 24-G-4 (Schwab Election #2): 4:15 (4.25 hrs) per forfeited vacation day,
+    // employer contribution (no extra 18% DC on top), split between CBP & PRAP (0% to HRA/RHA).
+    // Any PRAP portion exceeding remaining § 415(c) room routes to CBP so PRAP stays within IRS limits.
     const total = payRate * clampedDays * 4.25 * prorate;
-    if (dest === 'rha') {
-      return { total, toPrap: 0, toRha: total };
-    }
-    const toPrap = Math.min(total, Math.max(0, rem415cAfterCo));
-    const toRha = Math.max(0, total - toPrap);
-    return { total, toPrap, toRha };
+    const desiredPrap = total * (1 - cbpShare);
+    const toPrap = Math.min(desiredPrap, Math.max(0, rem415cAfterCo));
+    const toCbp = Math.max(0, total - toPrap);
+    return { total, toPrap, toCbp };
   }
 
   function computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17, lim415c, spillCbpPct, spill415cToRha) {
@@ -704,8 +705,12 @@
     const spillCbpPct = spillCfg.spillCbpPct;
     const spill415cToRha = spillCfg.spill415cToRha;
     const rhaHourlyRate = spillCfg.rhaHourlyRate;
-    const vacForfeitDest = (inputs.vacForfeitDest === 'rha' || inputs.vacForfeitDest === 'prap') ? inputs.vacForfeitDest : 'none';
+    const vacForfeitEnabled = !!inputs.vacForfeitEnabled;
     const vacForfeitDays = Math.min(21, Math.max(0, Number(inputs.vacForfeitDays) || 0));
+    const rawVacCbp = inputs.vacForfeitCbpPct;
+    const vacForfeitCbpPct = (rawVacCbp !== undefined && rawVacCbp !== null && rawVacCbp !== '' && Number.isFinite(Number(rawVacCbp)))
+      ? Math.min(1, Math.max(0, Number(rawVacCbp)))
+      : 0.50;
     const iraMode = String(inputs.iraMode || 'Max');
     const hsaScope = (inputs.hsaScope === 'family' || inputs.hsaScope === 'self') ? inputs.hsaScope : 'none';
     const hsaMode = inputs.hsaMode === 'fixed' ? 'fixed' : 'max';
@@ -1027,7 +1032,7 @@
       let cSpill415c = 0;
       let cSpill401a17 = 0;
       let cVacToPrap = 0;
-      let cVacToRha = 0;
+      let cVacToCbp = 0;
       let cBrokerage = 0;
       let cDodMatch = 0;
       let cAgrPenReinvest = 0;
@@ -1173,14 +1178,14 @@
           cSpill415c = airSpill.spill415c;
           cSpill401a17 = airSpill.spill401a17;
 
-          const airVac = computeVacForfeit(vacForfeitDest, vacForfeitDays, payRate, airProrate, rem415c - (cAirCoTrad + cAirCoRoth));
+          const airVac = computeVacForfeit(vacForfeitEnabled, vacForfeitDays, vacForfeitCbpPct, payRate, airProrate, rem415c - (cAirCoTrad + cAirCoRoth));
           cVacToPrap = airVac.toPrap;
-          cVacToRha = airVac.toRha;
+          cVacToCbp = airVac.toCbp;
           if (airVac.toPrap > 0) {
             if (airCoToRoth) cAirCoRoth += airVac.toPrap;
             else cAirCoTrad += airVac.toPrap;
           }
-          if (airVac.toRha > 0) cAirRHA += airVac.toRha;
+          if (airVac.toCbp > 0) cAirMBCBP += airVac.toCbp;
 
           // Path A USERRA Return-Year Lump-Sum Deposit (IRC § 414(u): tested against leave-year caps)
           if (agrSpec.mode === 'pathA' && !agrReturnDeposited && (pendingMilPrap > 0 || pendingMilMbcbp > 0 || pendingMilRha > 0)) {
@@ -1330,10 +1335,10 @@
           ? Math.max(0, Number(contribOv.rha))
           : (spillSplit.rha + cRhaHourly);
 
-        // UPA 23.3 § 24-G-4 Vacation Forfeiture (up to 21 days × 4.25 hrs × pay rate; employer contribution, no extra 18% DC)
-        const vacRes = computeVacForfeit(vacForfeitDest, vacForfeitDays, payRate, prorate, rem415c - (cCoTrad + cCoRoth));
+        // Post-CBP UPA 23.3 § 24-G-4 Vacation Forfeiture (Schwab Election #2: split between CBP & PRAP, $0 to HRA/RHA)
+        const vacRes = computeVacForfeit(vacForfeitEnabled, vacForfeitDays, vacForfeitCbpPct, payRate, prorate, rem415c - (cCoTrad + cCoRoth));
         cVacToPrap = vacRes.toPrap;
-        cVacToRha = vacRes.toRha;
+        cVacToCbp = vacRes.toCbp;
         if (vacRes.toPrap > 0) {
           if (coToRoth) {
             if (!hasNumericOverride(contribOv, 'coRoth')) cCoRoth += vacRes.toPrap;
@@ -1341,8 +1346,8 @@
             if (!hasNumericOverride(contribOv, 'coTrad')) cCoTrad += vacRes.toPrap;
           }
         }
-        if (vacRes.toRha > 0 && !hasNumericOverride(contribOv, 'rha')) {
-          cRHA += vacRes.toRha;
+        if (vacRes.toCbp > 0 && !hasNumericOverride(contribOv, 'mbcbp')) {
+          cMBCBP += vacRes.toCbp;
         }
 
         // USERRA Return-Year Lump-Sum Make-Up (IRC § 414(u): tested against prior leave-year caps, exempt from current-year 415(c))
@@ -1502,7 +1507,7 @@
           spill415c: cSpill415c,
           spill401a17: cSpill401a17,
           vacToPrap: cVacToPrap,
-          vacToRha: cVacToRha,
+          vacToCbp: cVacToCbp,
           brokerage: cBrokerage,
           reBrokerage: cReBrokerage,
           pensionBrokerage: cPensionBrokerage,
@@ -2226,8 +2231,12 @@
     const spillCbpPct = spillCfg.spillCbpPct;
     const spill415cToRha = spillCfg.spill415cToRha;
     const rhaHourlyRate = spillCfg.rhaHourlyRate;
-    const vacForfeitDest = (inputs.vacForfeitDest === 'rha' || inputs.vacForfeitDest === 'prap') ? inputs.vacForfeitDest : 'none';
+    const vacForfeitEnabled = !!inputs.vacForfeitEnabled;
     const vacForfeitDays = Math.min(21, Math.max(0, Number(inputs.vacForfeitDays) || 0));
+    const rawVacCbp = inputs.vacForfeitCbpPct;
+    const vacForfeitCbpPct = (rawVacCbp !== undefined && rawVacCbp !== null && rawVacCbp !== '' && Number.isFinite(Number(rawVacCbp)))
+      ? Math.min(1, Math.max(0, Number(rawVacCbp)))
+      : 0.50;
     const iraMode = String(inputs.iraMode || 'Max');
     const hsaScope = (inputs.hsaScope === 'family' || inputs.hsaScope === 'self') ? inputs.hsaScope : 'none';
     const hsaMode = inputs.hsaMode === 'fixed' ? 'fixed' : 'max';
@@ -2777,7 +2786,7 @@
           ? Math.max(0, Number(contribOv.rha))
           : (stressSpill.rha + stressRhaHourly);
 
-        const stressVac = computeVacForfeit(vacForfeitDest, vacForfeitDays, payRate, prorate, rem415c - (cCoTrad + cCoRoth));
+        const stressVac = computeVacForfeit(vacForfeitEnabled, vacForfeitDays, vacForfeitCbpPct, payRate, prorate, rem415c - (cCoTrad + cCoRoth));
         if (stressVac.toPrap > 0) {
           if (stressCoToRoth) {
             if (!hasNumericOverride(contribOv, 'coRoth')) cCoRoth += stressVac.toPrap;
@@ -2785,8 +2794,8 @@
             if (!hasNumericOverride(contribOv, 'coTrad')) cCoTrad += stressVac.toPrap;
           }
         }
-        if (stressVac.toRha > 0 && !hasNumericOverride(contribOv, 'rha')) {
-          cRHA += stressVac.toRha;
+        if (stressVac.toCbp > 0 && !hasNumericOverride(contribOv, 'mbcbp')) {
+          cMBCBP += stressVac.toCbp;
         }
 
         if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0 || pendingMilRha > 0)) {

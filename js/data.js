@@ -654,8 +654,9 @@
     spillCbpPct: 0.50,            // 0..1 share of 401(a)(17) spill routed to CBP (remainder to Active HRA / RHA; Schwab default 50/50)
     spill415cToRha: true,         // true = UPA rule (415(c) spill always 100% -> HRA/RHA); false = legacy Sheet parity (all spill -> CBP)
     rhaHourlyRate: 1,             // UPA $1.00 per paid flight credit hour into Active HRA / RHA (e.g., 75 hrs/mo = $900/yr)
-    vacForfeitDest: 'none',       // 'none' | 'rha' | 'prap' (UPA23 § 24-G-4 vacation forfeiture: up to 21 days × 4.25 hrs × hourly pay)
-    vacForfeitDays: 7,            // 1..21 vacation days forfeited/yr when vacForfeitDest !== 'none'
+    vacForfeitEnabled: false,     // Optional post-CBP UPA23 § 24-G-4 Vacation Forfeiture (Schwab Election #2: split between CBP & PRAP, $0 to HRA/RHA)
+    vacForfeitDays: 7,            // 1..21 vacation days forfeited/yr when vacForfeitEnabled is true
+    vacForfeitCbpPct: 0.50,       // 0..1 share of forfeited vacation routed to CBP (remainder to PRAP 401(k); Schwab default 50/50)
     iraMode: 'Max',               // 'Max' | numeric string e.g. '0.06'
     hsaScope: 'none',             // 'none' | 'family' | 'self' (HDHP only; stops at Age 65 for Medicare)
     hsaMode: 'max',               // 'max' (full IRS limit + 55+ catch-up) | 'fixed'
