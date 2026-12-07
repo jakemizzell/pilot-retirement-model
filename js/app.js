@@ -8,6 +8,7 @@
   const STORAGE_KEY = 'pilot_retirement_model_v27_state';
   const THEME_KEY = 'pilot_retirement_model_theme';
   const CARD_STATE_KEY = 'pilot_retirement_model_card_states';
+  const SIDEBAR_COLLAPSED_KEY = 'pilot_retirement_model_sidebar_collapsed';
 
   let state = {
     inputs: window.PilotData.getLiveDefaults(),
@@ -4619,6 +4620,43 @@
   /* ---- Boot ---- */
   document.addEventListener('DOMContentLoaded', () => {
     const sidebarCards = Array.from(document.querySelectorAll('.sidebar details.input-card'));
+    const appShellEl = $('app-shell');
+    const toggleSidebarBtn = $('btn-toggle-sidebar');
+    let sidebarCollapsed = false;
+
+    const applySidebarCollapsed = (collapsed, opts) => {
+      sidebarCollapsed = !!collapsed;
+      if (appShellEl) appShellEl.classList.toggle('sidebar-collapsed', sidebarCollapsed);
+      if (toggleSidebarBtn) {
+        const lbl = sidebarCollapsed ? 'Show Inputs sidebar' : 'Hide Inputs sidebar';
+        toggleSidebarBtn.classList.toggle('is-collapsed', sidebarCollapsed);
+        toggleSidebarBtn.setAttribute('aria-expanded', sidebarCollapsed ? 'false' : 'true');
+        toggleSidebarBtn.setAttribute('aria-label', lbl);
+        toggleSidebarBtn.title = lbl;
+      }
+      if (!opts || !opts.skipSave) {
+        try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0'); } catch (e) {}
+      }
+      if (!opts || !opts.skipRedraw) {
+        requestAnimationFrame(() => {
+          renderWealthChartOnly();
+          renderStressChartOnly();
+          syncGoalBannerWrap();
+        });
+      }
+    };
+
+    try {
+      if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1') {
+        applySidebarCollapsed(true, { skipSave: true, skipRedraw: true });
+      }
+    } catch (e) {}
+
+    if (toggleSidebarBtn) {
+      toggleSidebarBtn.addEventListener('click', () => {
+        applySidebarCollapsed(!sidebarCollapsed);
+      });
+    }
     const cardEdited = new Set();
     const cardManuallyToggled = new Set();
     let isCompactViewport = window.innerWidth <= 900;
