@@ -210,6 +210,8 @@
       irs50Catchup: 7500,
       irs6063Add: 0,
       irs50IRA: 1000,
+      irsHsaSelf: 3850,
+      irsHsaFamily: 7750,
       brackets: {
         single12: 44725,
         single22: 95375,
@@ -230,6 +232,8 @@
       irs50Catchup: 7500,
       irs6063Add: 0,
       irs50IRA: 1000,
+      irsHsaSelf: 4150,
+      irsHsaFamily: 8300,
       brackets: {
         single12: 47150,
         single22: 100525,
@@ -250,6 +254,8 @@
       irs50Catchup: 7500,
       irs6063Add: 3750,
       irs50IRA: 1000,
+      irsHsaSelf: 4300,
+      irsHsaFamily: 8550,
       brackets: {
         single12: 48475,
         single22: 103350,
@@ -270,6 +276,8 @@
       irs50Catchup: 8000,
       irs6063Add: 3250,
       irs50IRA: 1100,
+      irsHsaSelf: 4400,
+      irsHsaFamily: 8750,
       brackets: {
         single12: 50400,
         single22: 105700,
@@ -290,6 +298,8 @@
       irs50Catchup: 8500,
       irs6063Add: 3250,
       irs50IRA: 1100,
+      irsHsaSelf: 4500,
+      irsHsaFamily: 9000,
       brackets: {
         single12: 52025,
         single22: 109125,
@@ -329,6 +339,8 @@
       irs50Catchup: flr(b27.irs50Catchup * mult, 500),
       irs6063Add: flr(b27.irs6063Add * mult, 500),
       irs50IRA: flr(b27.irs50IRA * mult, 100),
+      irsHsaSelf: flr(b27.irsHsaSelf * mult, 50),
+      irsHsaFamily: flr(b27.irsHsaFamily * mult, 50),
       brackets: projBrackets
     };
   }
@@ -614,6 +626,7 @@
 
     // 2. Balances (Current)
     balIRA: 0,
+    balHSA: 0,
     balRoth401k: 0,
     balTrad401k: 0,
     balBrokerage: 0,
@@ -640,6 +653,9 @@
     spill415cToRha: true,         // true = UPA rule (415(c) spill always 100% -> HRA/RHA); false = legacy Sheet parity (all spill -> CBP)
     rhaHourlyRate: 1,             // UPA $1.00 per paid flight credit hour into Active HRA / RHA (e.g., 75 hrs/mo = $900/yr)
     iraMode: 'Max',               // 'Max' | numeric string e.g. '0.06'
+    hsaScope: 'none',             // 'none' | 'family' | 'self' (HDHP only; stops at Age 65 for Medicare)
+    hsaMode: 'max',               // 'max' (full IRS limit + 55+ catch-up) | 'fixed'
+    hsaFixedAmount: 4500,         // Manual annual $ HSA contribution (capped at IRS HSA limit)
     catchup50: true,              // true ('Yes') | false ('No')
     coRothMode: 'never',          // 'never' | 'under_cap' | 'always'
     coRothCap: 218250,            // Today's $ income cap for In-Plan Roth conversion (inflation-indexed)

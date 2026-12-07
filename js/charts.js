@@ -13,6 +13,7 @@
     { key: 'mbcbp',     label: 'MBCBP',              color: '#64748B' }
   ];
 
+  const HSA_SERIES_ITEM = { key: 'hsa', label: 'HSA', color: '#14B8A6' };
   const RHA_SERIES_ITEM = { key: 'rha', label: 'HRA / RHA', color: '#EC4899' };
   const HYSA_SERIES_ITEM = { key: 'hysa', label: 'HYSA / Cash', color: '#06B6D4' };
   const RE_SERIES_ITEM = { key: 'realEstate', label: 'Real Estate Equity', color: '#0D9488' };
@@ -20,6 +21,7 @@
   function getActiveSeries(model) {
     const out = SERIES.slice();
     if (model && model.meta && model.meta.hasRHA) out.push(RHA_SERIES_ITEM);
+    if (model && model.meta && model.meta.hasHSA) out.push(HSA_SERIES_ITEM);
     if (model && model.meta && model.meta.hasHYSA) out.push(HYSA_SERIES_ITEM);
     if (model && model.meta && model.meta.hasRealEstate) out.push(RE_SERIES_ITEM);
     return out;
@@ -464,6 +466,7 @@
     const targetMs = model.milestones.find(x => x.age === heroAge) || model.milestones[model.milestones.length - 1];
     const bRoth = activeBuckets.find(b => b.key === 'roth401k');
     const bIRA = activeBuckets.find(b => b.key === 'ira');
+    const bHSA = activeBuckets.find(b => b.key === 'hsa');
     const bMBC = activeBuckets.find(b => b.key === 'mbcbp');
     const bRHA = activeBuckets.find(b => b.key === 'rha');
     const hasRothTarget = bRoth && bRoth.pct !== null;
@@ -516,11 +519,15 @@
       {
         accent: pal.navy2,
         label: `AGE ${heroAge} TAX-FREE SHARE`,
-        val: hasRothTarget ? `${((bRoth.pct + (bIRA ? bIRA.pct : 0)) * 100).toFixed(1)}%` : '—',
+        val: hasRothTarget ? `${((bRoth.pct + (bIRA ? bIRA.pct : 0) + (bHSA ? bHSA.pct : 0)) * 100).toFixed(1)}%` : '—',
         sub: hasRothTarget
-          ? (bRHA && bRHA.pct > 0.0005
-            ? `Roth: ${(bRoth.pct * 100).toFixed(1)}% · CBP: ${(bMBC.pct * 100).toFixed(1)}% · RHA: ${(bRHA.pct * 100).toFixed(1)}%`
-            : `Roth 401(k): ${(bRoth.pct * 100).toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%`)
+          ? (() => {
+            const parts = [`Roth: ${(bRoth.pct * 100).toFixed(1)}%`];
+            if (bHSA && bHSA.pct > 0.0005) parts.push(`HSA: ${(bHSA.pct * 100).toFixed(1)}%`);
+            if (bMBC && bMBC.pct > 0.0005) parts.push(`CBP: ${(bMBC.pct * 100).toFixed(1)}%`);
+            if (bRHA && bRHA.pct > 0.0005) parts.push(`RHA: ${(bRHA.pct * 100).toFixed(1)}%`);
+            return parts.length >= 2 ? parts.join(' · ') : `Roth 401(k): ${(bRoth.pct * 100).toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%`;
+          })()
           : `Age ${heroAge} already passed`
       }
     ];
@@ -1771,7 +1778,7 @@
     const balDefs = [
       { label: 'AGE', w: 0.48 },
       { label: 'YEAR', w: 0.58 },
-      { label: (m.hasRHA || m.hasHYSA || m.hasRealEstate) ? 'TOTAL NW' : 'TOTAL NET WORTH', w: 1.15, bold: true },
+      { label: (m.hasHSA || m.hasRHA || m.hasHYSA || m.hasRealEstate) ? 'TOTAL NW' : 'TOTAL NET WORTH', w: 1.15, bold: true },
       { label: "TODAY'S $", w: 1.05 },
       { label: 'TRAD 401(K)', w: 1.05, ovKey: 'trad401k' },
       { label: 'ROTH 401(K)', w: 1.05, ovKey: 'roth401k' },
@@ -1779,22 +1786,24 @@
       { label: 'BROKERAGE', w: 1.0, ovKey: 'brokerage' },
       { label: 'MBCBP', w: 0.95, ovKey: 'mbcbp' },
       ...(m.hasRHA ? [{ label: 'HRA/RHA', w: 0.95, ovKey: 'rha' }] : []),
-      ...(m.hasHYSA ? [{ label: (m.hasRHA || m.hasRealEstate) ? 'HYSA' : 'HYSA / CASH', w: 0.95, ovKey: 'hysa' }] : []),
-      ...(m.hasRealEstate ? [{ label: (m.hasRHA || m.hasHYSA) ? 'REAL EST.' : 'REAL ESTATE', w: 1.05 }] : []),
+      ...(m.hasHSA ? [{ label: 'HSA', w: 0.9, ovKey: 'hsa' }] : []),
+      ...(m.hasHYSA ? [{ label: (m.hasHSA || m.hasRHA || m.hasRealEstate) ? 'HYSA' : 'HYSA / CASH', w: 0.95, ovKey: 'hysa' }] : []),
+      ...(m.hasRealEstate ? [{ label: (m.hasHSA || m.hasRHA || m.hasHYSA) ? 'REAL EST.' : 'REAL ESTATE', w: 1.05 }] : []),
       { label: 'CUM. SAVED', w: 1.05 }
     ];
     const contribDefs = [
       { label: 'AGE', w: 0.48 },
       { label: 'YEAR', w: 0.58 },
-      { label: (m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'CO. TRAD' : 'COMPANY TRAD', w: 1.02, ovKey: 'coTrad' },
-      { label: (m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'CO. ROTH' : 'COMPANY ROTH', w: 1.02, ovKey: 'coRoth' },
-      { label: (m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'EMP 401(K)' : 'EMPLOYEE 401(K)', w: 1.02, ovKey: 'emp401k' },
-      ...(m.spouse401kEnabled ? [{ label: (m.hasRHA || m.hasHYSA) ? 'SPOUSE' : 'SPOUSE 401(K)', w: 0.95, ovKey: 'spouse401k' }] : []),
+      { label: (m.hasHSA || m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'CO. TRAD' : 'COMPANY TRAD', w: 1.02, ovKey: 'coTrad' },
+      { label: (m.hasHSA || m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'CO. ROTH' : 'COMPANY ROTH', w: 1.02, ovKey: 'coRoth' },
+      { label: (m.hasHSA || m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'EMP 401(K)' : 'EMPLOYEE 401(K)', w: 1.02, ovKey: 'emp401k' },
+      ...(m.spouse401kEnabled ? [{ label: (m.hasHSA || m.hasRHA || m.hasHYSA) ? 'SPOUSE' : 'SPOUSE 401(K)', w: 0.95, ovKey: 'spouse401k' }] : []),
       { label: 'IRA', w: 0.85, ovKey: 'ira' },
       { label: 'BROKERAGE', w: 1.0, ovKey: 'brokerage' },
-      { label: (m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'MBCBP' : 'MBCBP SPILL', w: 0.95, ovKey: 'mbcbp' },
+      { label: (m.hasHSA || m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'MBCBP' : 'MBCBP SPILL', w: 0.95, ovKey: 'mbcbp' },
       ...(m.hasRHA ? [{ label: 'HRA/RHA', w: 0.95, ovKey: 'rha' }] : []),
-      ...(m.hasHYSA ? [{ label: (m.hasRHA || m.spouse401kEnabled) ? 'HYSA' : 'HYSA / CASH', w: 0.95, ovKey: 'hysa' }] : []),
+      ...(m.hasHSA ? [{ label: 'HSA', w: 0.85, ovKey: 'hsa' }] : []),
+      ...(m.hasHYSA ? [{ label: (m.hasHSA || m.hasRHA || m.spouse401kEnabled) ? 'HYSA' : 'HYSA / CASH', w: 0.95, ovKey: 'hysa' }] : []),
       { label: 'TOTAL SAVED', w: 1.08, bold: true },
       { label: 'EMP %', w: 0.72 }
     ];
@@ -1847,7 +1856,19 @@
         { label: "ANNUAL (TODAY'S $)", hx: 896 },
         { label: 'CUM. EARNINGS', hx: 1104 }
       ])),
-      limits: [
+      limits: m.hasHSA ? buildSpreadCols([
+        { label: 'AGE', w: 0.48 },
+        { label: 'YEAR', w: 0.58 },
+        { label: 'IRA LIMIT', w: 0.9 },
+        { label: 'HSA LIMIT', w: 0.9 },
+        { label: '415(C)', w: 0.95 },
+        { label: '402(G)', w: 0.95 },
+        { label: '50+ CU', w: 0.9 },
+        { label: '60–63 EXTRA', w: 0.95 },
+        { label: 'IRA 50+', w: 0.85 },
+        { label: '401(A)(17)', w: 1.05 },
+        { label: 'CO. ROTH CAP', w: 1.1 }
+      ], padX + 8, padX + CW - 8) : [
         { label: 'AGE', hx: 58 },
         { label: 'YEAR', hx: 108 },
         { label: 'IRA LIMIT', hx: 188 },
@@ -1903,9 +1924,11 @@
             String(r.age), String(r.year),
             fmtDollarDash(r.bal.totalNW), fmtDollarDash(r.bal.realNW),
             fmtDollarDash(r.bal.trad401k), fmtDollarDash(r.bal.roth401k),
-            fmtDollarDash(r.bal.ira), fmtDollarDash(r.bal.brokerage),
+            fmtDollarDash(r.bal.ira),
+            fmtDollarDash(r.bal.brokerage),
             fmtDollarDash(r.bal.mbcbp),
             ...(m.hasRHA ? [fmtDollarDash(r.bal.rha || 0)] : []),
+            ...(m.hasHSA ? [fmtDollarDash(r.bal.hsa || 0)] : []),
             ...(m.hasHYSA ? [fmtDollarDash(r.bal.hysa || 0)] : []),
             ...(m.hasRealEstate ? [fmtDollarDash(r.bal.realEstate || 0)] : []),
             fmtDollarDash(r.bal.cumSaved)
@@ -1916,9 +1939,11 @@
             fmtDollarDash(r.contrib.coTrad), fmtDollarDash(r.contrib.coRoth),
             fmtDollarDash(r.contrib.emp401k),
             ...(m.spouse401kEnabled ? [fmtDollarDash(r.contrib.spouse401k || 0)] : []),
-            fmtDollarDash(r.contrib.ira), fmtDollarDash(r.contrib.brokerage),
+            fmtDollarDash(r.contrib.ira),
+            fmtDollarDash(r.contrib.brokerage),
             fmtDollarDash(r.contrib.mbcbp),
             ...(m.hasRHA ? [fmtDollarDash(r.contrib.rha || 0)] : []),
+            ...(m.hasHSA ? [fmtDollarDash(r.contrib.hsa || 0)] : []),
             ...(m.hasHYSA ? [fmtDollarDash(r.contrib.hysa || 0)] : []),
             fmtDollarDash(r.contrib.total), `${(r.contrib.empPct * 100).toFixed(1)}%`
           ];
@@ -1937,7 +1962,9 @@
             : (m.coRothMode === 'always' || r.limits.rothCap >= 5e8 ? 'Always (All)' : fmtDollarDash(r.limits.rothCap));
           vals = [
             String(r.age), String(r.year),
-            fmtDollarDash(r.limits.ira), fmtDollarDash(r.limits.c415),
+            fmtDollarDash(r.limits.ira),
+            ...(m.hasHSA ? [fmtDollarDash(r.limits.hsa || 0)] : []),
+            fmtDollarDash(r.limits.c415),
             fmtDollarDash(r.limits.c402g), fmtDollarDash(r.limits.c50),
             fmtDollarDash(r.limits.c6063), fmtDollarDash(r.limits.ira50),
             fmtDollarDash(r.limits.c401a17), rothCapTxt

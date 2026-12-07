@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.2u" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2v" />
 </head>
 <body>
   <header class="topbar">
@@ -150,6 +150,13 @@
             </div>
           </div>
           <div class="field">
+            <label for="in-balHSA">HSA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Invested Health Savings Account balance (HDHP-eligible pilots only; Tricare/Medicare ineligible for new contributions). Compounds at your main Investment Return, is fully portable &amp; estateable, and counts toward Monthly Spend (SWR), Goal Solver, and Tax-Free Share. Leave at $0 if you spend your HSA in cash each year.">?</span></label>
+            <div class="input-wrap has-prefix">
+              <span class="input-prefix">$</span>
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-balHSA" data-min="0" data-step="1000" />
+            </div>
+          </div>
+          <div class="field">
             <label for="in-balHYSA">HYSA / Cash <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="High-Yield Savings Account or money market emergency fund balance. Tracks in Net Worth and compounds at your fixed HYSA Return Rate, but is excluded from Monthly Spend (SWR) and Goal Solver.">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
@@ -178,7 +185,7 @@
           </div>
           <div class="field">
             <div class="slider-header">
-              <label for="in-investmentReturn">Investment Return (Nominal) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected average annual return before inflation for 401(k), IRA, and Brokerage accounts. Real return = Nominal Return − Inflation.">?</span></label>
+              <label for="in-investmentReturn">Investment Return (Nominal) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected average annual return before inflation for 401(k), IRA, HSA, and Brokerage accounts. Real return = Nominal Return − Inflation.">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-investmentReturn" class="slider-num" min="0" max="25" step="0.25" />
                 <span class="input-suffix">%</span>
@@ -267,7 +274,7 @@
               </select>
             </div>
             <div class="field">
-              <label for="in-catchup50">50+ Catch-Ups? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Enables IRS age 50+ catch-ups, age 60–63 super catch-ups, and 50+ IRA catch-ups when eligible. Under § 414(v), 401(k) catch-ups stack above § 415(c).">?</span></label>
+              <label for="in-catchup50">50+ Catch-Ups? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Enables IRS age 50+ 401(k) &amp; IRA catch-ups, age 60–63 super catch-ups, and age 55+ HSA catch-up (+$1,000) when eligible. Under § 414(v), 401(k) catch-ups stack above § 415(c).">?</span></label>
               <select id="in-catchup50">
                 <option value="Yes">Yes</option>
                 <option value="No">No</option>
@@ -389,6 +396,30 @@
           <div class="field sub-field" id="wrap-iraMode">
             <label for="in-iraMode">IRA Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual IRA contribution target (capped at your selected IRS IRA limit above, plus age 50+ IRA catch-up if enabled).">?</span></label>
             <select id="in-iraMode"></select>
+          </div>
+          <div class="field">
+            <label for="in-hsaScope">Contribute to an HSA? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional: For HDHP-eligible pilots (ineligible while on Tricare / active military orders or Medicare at Age 65+). Uses official 2023–2027 IRS limits ($4,500 self / $9,000 family in 2027) plus statutory +$1,000 catch-up at Age 55+, indexed by inflation in $50 steps from 2028+. Stops automatically at Age 65.">?</span></label>
+            <select id="in-hsaScope">
+              <option value="none">No</option>
+              <option value="family" id="opt-hsa-family">Yes — Family ($9,000)</option>
+              <option value="self" id="opt-hsa-self">Yes — Self-Only ($4,500)</option>
+            </select>
+          </div>
+          <div class="field sub-field" id="wrap-hsaOptions" style="display:none">
+            <div class="field">
+              <label for="in-hsaMode">HSA Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose Max if you invest the full IRS limit each year and pay medical bills out of pocket (automatically adds +$1,000 at Age 55+ when Catch-Ups are Yes). If you spend from your HSA each year, pick Net Annual Amount and enter only what stays invested. Automatically stops at Age 65 (Medicare) and pauses during Extended Military Leave.">?</span></label>
+              <select id="in-hsaMode">
+                <option value="max">Max (IRS Limit + 55+ Catch-Up)</option>
+                <option value="fixed">Net Annual Amount (After Spending)</option>
+              </select>
+            </div>
+            <div class="field" id="wrap-hsaFixed" style="display:none">
+              <label for="in-hsaFixedAmount">Net Annual HSA Added <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Estimated net annual dollars left invested in your HSA after medical spending (prorated in Year 1 and automatically capped at the IRS Self/Family limit + $1,000 Age 55+ catch-up). You can also enter negative adjustments (e.g., -5000) in Year-by-Year Balances for one-off medical years.">?</span></label>
+              <div class="input-wrap has-prefix">
+                <span class="input-prefix">$</span>
+                <input type="text" inputmode="numeric" autocomplete="off" id="in-hsaFixedAmount" data-min="0" data-step="250" />
+              </div>
+            </div>
           </div>
           <div class="field">
             <label for="in-brokerageMode">Brokerage Contribution <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose None, enter a fixed annual dollar amount with an optional yearly % increase, or choose a percentage of your gross modeled annual airline pay.">?</span></label>
@@ -568,7 +599,7 @@
             <div class="kpi-sub tnum" id="kpi-earn-sub">Today's $: $0</div>
           </div>
           <div class="kpi-card kpi-navy">
-            <div class="kpi-label"><span id="kpi-roth-label-txt">Age 65 Tax-Free Share</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined share of your KPI Focus age net worth held in Roth 401(k) plus IRA (assuming Roth / Backdoor Roth IRA). Medical-only HRA/RHA is shown separately in the Tax-Bucket table below.">?</span></div>
+            <div class="kpi-label"><span id="kpi-roth-label-txt">Age 65 Tax-Free Share</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined share of your KPI Focus age net worth held in Roth 401(k), IRA (assuming Roth / Backdoor Roth IRA), and HSA (when active). Medical-only HRA/RHA is shown separately in the Tax-Bucket table below.">?</span></div>
             <div class="kpi-value tnum" id="kpi-roth-val">0%</div>
             <div class="kpi-sub tnum" id="kpi-roth-sub">Roth 401(k) + IRA (if Roth)</div>
           </div>
@@ -634,7 +665,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title"><span class="sens-badge sens-badge-low" id="sens-low-badge">-1.5% Return</span>Conservative Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Reduces your Investment Return by the selected sensitivity band for 401(k), IRA, Brokerage, MBCBP, and HRA/RHA accounts (HYSA remains at its fixed APY).">?</span></h2>
+                <h2 class="panel-title"><span class="sens-badge sens-badge-low" id="sens-low-badge">-1.5% Return</span>Conservative Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Reduces your Investment Return by the selected sensitivity band for 401(k), IRA, HSA, Brokerage, MBCBP, and HRA/RHA accounts (HYSA remains at its fixed APY).">?</span></h2>
                 <p class="panel-subtitle" id="sens-low-sub"></p>
               </div>
             </div>
@@ -656,7 +687,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title"><span class="sens-badge sens-badge-high" id="sens-high-badge">+1.5% Return</span>Optimistic Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Increases your Investment Return by the selected sensitivity band for 401(k), IRA, Brokerage, MBCBP, and HRA/RHA accounts (HYSA remains at its fixed APY).">?</span></h2>
+                <h2 class="panel-title"><span class="sens-badge sens-badge-high" id="sens-high-badge">+1.5% Return</span>Optimistic Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Increases your Investment Return by the selected sensitivity band for 401(k), IRA, HSA, Brokerage, MBCBP, and HRA/RHA accounts (HYSA remains at its fixed APY).">?</span></h2>
                 <p class="panel-subtitle" id="sens-high-sub"></p>
               </div>
             </div>
@@ -680,7 +711,7 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title"><span id="bucket-card-title">Age 65 Tax-Bucket Breakdown (Base Return)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Shows how your projected net worth at the selected KPI Focus age splits across Ordinary Income (Traditional 401(k) &amp; MBCBP), Tax-Free (Roth 401(k)), IRA, Capital Gains (Brokerage), plus Medical-Only HRA/RHA, HYSA/Cash, and Real Estate Equity when active (excluded from SWR).">?</span></h2>
+              <h2 class="panel-title"><span id="bucket-card-title">Age 65 Tax-Bucket Breakdown (Base Return)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Shows how your projected net worth at the selected KPI Focus age splits across Ordinary Income (Traditional 401(k) &amp; MBCBP), Tax-Free (Roth 401(k) &amp; HSA), IRA, Capital Gains (Brokerage), plus Medical-Only HRA/RHA, HYSA/Cash, and Real Estate Equity when active (excluded from SWR).">?</span></h2>
               <p class="panel-subtitle">Exact account split matching Balances (Current) — IRA shown separately without assuming Roth vs. Pre-Tax; HRA/RHA &amp; HYSA excluded from SWR</p>
             </div>
           </div>
@@ -1304,9 +1335,9 @@
           <div class="rule-card">
             <h3>Caveats &amp; Customization</h3>
             <ul>
-              <li><strong>Airline Pay Only (Plus Optional Household Assets):</strong> Models flight credit hours + profit sharing only—excludes per diem and spouse W-2 income. Use <strong>Section 4</strong> for optional Spouse 401(k) &amp; HYSA contributions, <strong>Section 5</strong> for an extended USERRA Military Tour, and <strong>Section 6</strong> for Pensions / Fixed Income (Military, VA, Social Security) and Real Estate.</li>
+              <li><strong>Airline Pay Only (Plus Optional Household Assets):</strong> Models flight credit hours + profit sharing only—excludes per diem and spouse W-2 income. Use <strong>Section 4</strong> for optional Spouse 401(k), HSA &amp; HYSA contributions, <strong>Section 5</strong> for an extended USERRA Military Tour, and <strong>Section 6</strong> for Pensions / Fixed Income (Military, VA, Social Security) and Real Estate.</li>
               <li><strong>Pay Rate Overrides:</strong> Under <strong>Pay Scale</strong>, you can customize equipment names and hourly rates, add custom aircraft fleets, adjust your <strong>767-400 Blend</strong>, or add future contract years that differ from a standard COLA-adjusted rate.</li>
-              <li><strong>Year-by-Year Overrides:</strong> Under <strong>Year-by-Year</strong>, you can manually adjust any year's seat, balance (including <code>+</code>/<code>-</code> windfalls), or contribution (including HRA/RHA &amp; MBCBP).</li>
+              <li><strong>Year-by-Year Overrides:</strong> Under <strong>Year-by-Year</strong>, you can manually adjust any year's seat, balance (including <code>+</code>/<code>-</code> windfalls), or contribution (including HSA, HRA/RHA &amp; MBCBP).</li>
               <li><strong>Goal Solver:</strong> Enter your desired monthly retirement spend under <strong>Goal Solver</strong> to solve the minimum personal savings rate needed (automatically incorporating pensions, deferred pension cash-bridge reserves, and net rental cash flow).</li>
               <li><strong>Scenarios — Stress Test:</strong> Model "What if?" shocks (real 1928–2025 markets, bankruptcy pay cuts, UPA23 Loss of Medical LTD, furloughs, stagnation).</li>
               <li><strong>Scenarios — Military Transition Planner:</strong> Convince your buddies to get a line number at the very least by modeling hiring first with USERRA leave vs. finishing 20 AGR first vs. leaving AGR now (Separate, Drop to DSG, or 20+ YOS Retired Reserve).</li>
@@ -1320,7 +1351,8 @@
               <li><strong>Pay-in-Arrears Simplification:</strong> Paychecks and 401(k) contributions are modeled on a calendar-year basis rather than shifting December flying into January. Over multi-decade horizons this 1-month lag has a negligible impact.</li>
               <li><strong>Equipment &amp; Seat Changes:</strong> Default progression anchors to your Year Hired (<code>Hire Yr</code> NB FO → <code>Yr +6</code> WB FO → <code>Yr +12</code> NB CA → <code>Yr +25</code> WB CA), effective in January. Any individual year can be overridden in <strong>Year-by-Year → Income</strong>.</li>
               <li><strong>PRAP Spill &amp; HRA / RHA Rules:</strong> Models post-CBP UPA routing (no PRAP Cash): active credit hours earn <strong>$1/paid flight hour</strong> into Active HRA/RHA (e.g., $900/yr at 75 hrs/mo); <code>415(c)</code> spill below the IRS pay cap always routes <strong>100% to Active HRA/RHA</strong>; and <code>401(a)(17)</code> spill above the pay cap splits by your elected CBP / RHA % (Schwab default: 50/50). Combined HRA/RHA tracks in Total Net Worth but is <strong>excluded from Monthly Spend (SWR)</strong> and Goal Solver.</li>
-              <li><strong>Return Sensitivity &amp; HYSA:</strong> Sensitivity bands (±1% / ±1.5% / ±2%) shift 401(k), IRA, Brokerage, MBCBP, and HRA/RHA returns; HYSA / Cash stays at its fixed APY and is excluded from SWR &amp; Goal Solver.</li>
+              <li><strong>Health Savings Account (HSA):</strong> Optional for HDHP-eligible pilots (stops at Age 65 for Medicare and pauses on Military Leave). Compounds at your main Investment Return and counts in Monthly Spend (SWR), Goal Solver, and Tax-Free Share.</li>
+              <li><strong>Return Sensitivity &amp; HYSA:</strong> Sensitivity bands (±1% / ±1.5% / ±2%) shift 401(k), IRA, HSA, Brokerage, MBCBP, and HRA/RHA returns; HYSA / Cash stays at its fixed APY and is excluded from SWR &amp; Goal Solver.</li>
             </ul>
           </div>
 
@@ -1365,9 +1397,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.2u"></script>
-  <script src="js/engine.js?v=27.2u"></script>
-  <script src="js/charts.js?v=27.2u"></script>
-  <script src="js/app.js?v=27.2u"></script>
+  <script src="js/data.js?v=27.2v"></script>
+  <script src="js/engine.js?v=27.2v"></script>
+  <script src="js/charts.js?v=27.2v"></script>
+  <script src="js/app.js?v=27.2v"></script>
 </body>
 </html>

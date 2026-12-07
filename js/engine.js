@@ -553,6 +553,39 @@
     return cfg.annualPay * cfg.pct;
   }
 
+  function resolveHsaLimit(year, scope, irsByYear, infl, stressMultFrom2027) {
+    if (scope !== 'self' && scope !== 'family') return 0;
+    const key = scope === 'self' ? 'irsHsaSelf' : 'irsHsaFamily';
+    const fallback27 = scope === 'self' ? 4500 : 9000;
+    if (irsByYear) {
+      if (year <= 2027 && irsByYear[year] && irsByYear[year][key] !== undefined) {
+        return irsByYear[year][key];
+      }
+      if (year < 2023 && irsByYear[2023] && irsByYear[2023][key] !== undefined) {
+        return irsByYear[2023][key];
+      }
+    }
+    const base27 = (irsByYear && irsByYear[2027] && irsByYear[2027][key] !== undefined) ? irsByYear[2027][key] : fallback27;
+    if (year <= 2027) return base27;
+    const mult = stressMultFrom2027 !== undefined ? stressMultFrom2027 : Math.pow(1 + infl, year - 2027);
+    return floorMath(base27 * mult, 50);
+  }
+
+  function computeHsaContrib(cfg) {
+    if (hasNumericOverride(cfg.contribOv, 'hsa')) {
+      return Math.max(0, Number(cfg.contribOv.hsa));
+    }
+    if ((cfg.scope !== 'self' && cfg.scope !== 'family') || cfg.age >= 65 || cfg.prorate <= 0) {
+      return 0;
+    }
+    const cu55 = (cfg.catchup50 && cfg.age >= 55) ? 1000 : 0;
+    const effCap = (cfg.limHsa + cu55) * cfg.prorate;
+    if (cfg.mode === 'fixed') {
+      return Math.min(Math.max(0, Number(cfg.fixedAmount) || 0) * cfg.prorate, effCap);
+    }
+    return effCap;
+  }
+
   function computeHysaContrib(cfg) {
     if (hasNumericOverride(cfg.contribOv, 'hysa')) {
       return Math.max(0, Number(cfg.contribOv.hysa));
@@ -649,6 +682,9 @@
     const spill415cToRha = spillCfg.spill415cToRha;
     const rhaHourlyRate = spillCfg.rhaHourlyRate;
     const iraMode = String(inputs.iraMode || 'Max');
+    const hsaScope = (inputs.hsaScope === 'family' || inputs.hsaScope === 'self') ? inputs.hsaScope : 'none';
+    const hsaMode = inputs.hsaMode === 'fixed' ? 'fixed' : 'max';
+    const hsaFixedAmount = Math.max(0, Number(inputs.hsaFixedAmount) || 0);
     const catchup50 = !!inputs.catchup50;
     const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
     const coRothMode = coRothCfg.mode;
@@ -731,6 +767,7 @@
 
     // Starting balances
     let ira = Math.max(0, Number(inputs.balIRA) || 0);
+    let hsa = Math.max(0, Number(inputs.balHSA) || 0);
     let roth401k = Math.max(0, Number(inputs.balRoth401k) || 0);
     let trad401k = Math.max(0, Number(inputs.balTrad401k) || 0);
     let brokerage = Math.max(0, Number(inputs.balBrokerage) || 0);
@@ -744,6 +781,12 @@
       contribOverrides[yr] && contribOverrides[yr].hysa !== undefined && contribOverrides[yr].hysa !== ''
     );
     const hasHYSA = hysa > 0 || hysaFixedAmount > 0 || hasHysaOverride || hasHysaContribOverride;
+    const hasHsaOverride = Object.keys(balanceOverrides).some(yr =>
+      balanceOverrides[yr] && balanceOverrides[yr].hsa !== undefined && balanceOverrides[yr].hsa !== ''
+    );
+    const hasHsaContribOverride = Object.keys(contribOverrides).some(yr =>
+      contribOverrides[yr] && contribOverrides[yr].hsa !== undefined && contribOverrides[yr].hsa !== ''
+    );
     const hasRhaOverride = Object.keys(balanceOverrides).some(yr =>
       balanceOverrides[yr] && balanceOverrides[yr].rha !== undefined && balanceOverrides[yr].rha !== ''
     );
@@ -751,8 +794,8 @@
       contribOverrides[yr] && contribOverrides[yr].rha !== undefined && contribOverrides[yr].rha !== ''
     );
 
-    let investedLow = ira + roth401k + trad401k + brokerage;
-    let investedHigh = ira + roth401k + trad401k + brokerage;
+    let investedLow = ira + hsa + roth401k + trad401k + brokerage;
+    let investedHigh = ira + hsa + roth401k + trad401k + brokerage;
     let mbcbpLow = mbcbp;
     let mbcbpHigh = mbcbp;
     let rhaLow = rha;
@@ -865,21 +908,23 @@
       const lim50 = age >= 50 ? resolveIrsLimit('irs50Catchup', lim50_0, year, 500) : 0;
       const lim6063 = (age >= 60 && age <= 63) ? resolveIrsLimit('irs6063Add', lim6063_0, year, 500) : 0;
       const limIRA50 = age >= 50 ? resolveIrsLimit('irs50IRA', limIRA50_0, year, 100) : 0;
+      const limHSA = resolveHsaLimit(year, hsaScope, irsByYear, infl);
 
       // 3. Start-of-year Balances snapshot (apply any manual Year-by-Year balance overrides first)
       const balOv = balanceOverrides[String(year)];
       if (balOv) {
-        const oldInvested = ira + roth401k + trad401k + brokerage;
+        const oldInvested = ira + hsa + roth401k + trad401k + brokerage;
         const oldMbc = mbcbp;
         const oldRha = rha;
         trad401k = applyBalanceOverride(trad401k, balOv.trad401k);
         roth401k = applyBalanceOverride(roth401k, balOv.roth401k);
         ira = applyBalanceOverride(ira, balOv.ira);
+        hsa = applyBalanceOverride(hsa, balOv.hsa);
         brokerage = applyBalanceOverride(brokerage, balOv.brokerage);
         mbcbp = applyBalanceOverride(mbcbp, balOv.mbcbp);
         rha = applyBalanceOverride(rha, balOv.rha);
         hysa = applyBalanceOverride(hysa, balOv.hysa);
-        const newInvested = ira + roth401k + trad401k + brokerage;
+        const newInvested = ira + hsa + roth401k + trad401k + brokerage;
         const investedDelta = newInvested - oldInvested;
         if (investedDelta !== 0) {
           investedLow = Math.max(0, investedLow + investedDelta);
@@ -900,7 +945,7 @@
       const reSnap = hasRealEstate ? snapshotRealEstate(reState) : ZERO_RE_SNAP;
       const reStep = hasRealEstate ? advanceRealEstateYear(reState, i === 0 ? (13 - currentMonth) : 12, infl) : ZERO_RE_STEP;
 
-      const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
+      const portfolioNW = ira + hsa + roth401k + trad401k + brokerage + mbcbp;
       const portfolioNWLow = investedLow + mbcbpLow;
       const portfolioNWHigh = investedHigh + mbcbpHigh;
       const totalNW = portfolioNW + rha + hysa + reSnap.equity;
@@ -946,6 +991,7 @@
       }
 
       let cIRA = 0;
+      let cHSA = 0;
       let cEmp401k = 0;
       let cCoTrad = 0;
       let cCoRoth = 0;
@@ -1049,6 +1095,7 @@
         }
 
         let cAirIRA = 0;
+        let cAirHSA = 0;
         let cAirEmp401k = 0;
         let cAirCoTrad = 0;
         let cAirCoRoth = 0;
@@ -1060,6 +1107,7 @@
           const airEffIRAMax = Math.max(0, effIRAMax - cAgrIra);
           if (iraMode === 'Max') cAirIRA = airEffIRAMax;
           else cAirIRA = Math.min(annualPay * (Number(iraMode) || 0), airEffIRAMax);
+          cAirHSA = computeHsaContrib({ scope: hsaScope, mode: hsaMode, fixedAmount: hsaFixedAmount, limHsa: limHSA, catchup50, age, prorate: airProrate, contribOv: null });
 
           const remEmpCap = Math.max(0, eff402g + effCU - cTspEmp);
           const empMax = Math.min(remEmpCap, annualPay);
@@ -1130,6 +1178,7 @@
         }
 
         cIRA = cAgrIra + cAirIRA;
+        cHSA = cAirHSA;
         cEmp401k = cTspEmp + cAirEmp401k;
         cCoTrad = cDodMatch + cAirCoTrad;
         cCoRoth = cAirCoRoth;
@@ -1179,6 +1228,7 @@
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
         if (hasNumericOverride(contribOv, 'mbcbp')) cMBCBP = Math.max(0, Number(contribOv.mbcbp));
         if (hasNumericOverride(contribOv, 'rha')) cRHA = Math.max(0, Number(contribOv.rha));
+        if (hasNumericOverride(contribOv, 'hsa')) cHSA = Math.max(0, Number(contribOv.hsa));
       } else {
         // IRA Contribution
         if (hasNumericOverride(contribOv, 'ira')) {
@@ -1188,6 +1238,8 @@
         } else {
           cIRA = Math.min(annualPay * (Number(iraMode) || 0), effIRAMax);
         }
+        // HSA Contribution (HDHP only; stops at Age 65 for Medicare)
+        cHSA = computeHsaContrib({ scope: hsaScope, mode: hsaMode, fixedAmount: hsaFixedAmount, limHsa: limHSA, catchup50, age, prorate, contribOv });
 
         // Employee 401k Contribution (capped at 100% of modeled airline pay unless manually overridden)
         const empMax = Math.min(eff402g + effCU, annualPay);
@@ -1304,8 +1356,8 @@
         prorate,
         contribOv
       });
-      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cRHA + cBrokerage + cSpouse401k + cHYSA;
-      const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage - cPensionBrokerage - cAgrPenReinvest)) / annualPay;
+      const cTotalSaved = cIRA + cHSA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cRHA + cBrokerage + cSpouse401k + cHYSA;
+      const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cHSA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage - cPensionBrokerage - cAgrPenReinvest)) / annualPay;
 
       const rowObj = {
         idx: i,
@@ -1367,6 +1419,7 @@
         pension: penSnap,
         limits: {
           ira: limIRA,
+          hsa: limHSA,
           c415: lim415c,
           c402g: lim402g,
           c50: lim50,
@@ -1377,6 +1430,7 @@
         },
         contrib: {
           ira: cIRA,
+          hsa: cHSA,
           emp401k: cEmp401k,
           coTrad: cCoTrad,
           coRoth: cCoRoth,
@@ -1412,6 +1466,7 @@
           realEstate: reSnap.equity,
           realEstateReal: reEquityReal,
           ira,
+          hsa,
           roth401k,
           trad401k,
           brokerage,
@@ -1443,6 +1498,7 @@
       const gHysa = Math.pow(1 + hysaRet, prorate);
 
       ira = ira * gInv + cIRA;
+      hsa = hsa * gInv + cHSA;
       const spToRoth = spType === 'Roth' ? cSpouse401k : 0;
       const spToTrad = spType === 'Roth' ? 0 : cSpouse401k;
       if (empType === 'Roth') {
@@ -1477,6 +1533,11 @@
       || hasRhaOverride
       || hasRhaContribOverride
       || rows.some(r => (r.bal.rha || 0) > 0.005 || (r.contrib.rha || 0) > 0.005);
+    const hasHSA = (Number(inputs.balHSA) || 0) > 0
+      || hsaScope !== 'none'
+      || hasHsaOverride
+      || hasHsaContribOverride
+      || rows.some(r => (r.bal.hsa || 0) > 0.005 || (r.contrib.hsa || 0) > 0.005);
 
     // Helper: exact Birth Month milestone interpolation matching Overview formulas
     function interpolateField(targetAge, getter) {
@@ -1586,6 +1647,15 @@
         isRHA: true
       });
     }
+    if (hasHSA) {
+      bucketDefs.push({
+        key: 'hsa',
+        name: 'HSA',
+        tax: 'Tax-Free',
+        color: '#14B8A6',
+        getter: r => r.bal.hsa
+      });
+    }
     if (hasHYSA) {
       bucketDefs.push({
         key: 'hysa',
@@ -1681,6 +1751,8 @@
         rhaReturnLow: rhaRetLow,
         rhaReturnHigh: rhaRetHigh,
         hasRHA,
+        hasHSA,
+        hsaScope,
         spillCbpPct,
         spill415cToRha,
         hysaReturn: hysaRet,
@@ -2090,6 +2162,9 @@
     const spill415cToRha = spillCfg.spill415cToRha;
     const rhaHourlyRate = spillCfg.rhaHourlyRate;
     const iraMode = String(inputs.iraMode || 'Max');
+    const hsaScope = (inputs.hsaScope === 'family' || inputs.hsaScope === 'self') ? inputs.hsaScope : 'none';
+    const hsaMode = inputs.hsaMode === 'fixed' ? 'fixed' : 'max';
+    const hsaFixedAmount = Math.max(0, Number(inputs.hsaFixedAmount) || 0);
     const catchup50 = !!inputs.catchup50;
     const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
     const coRothMode = coRothCfg.mode;
@@ -2223,6 +2298,7 @@
     let ltdOnsetBcRate = null;
 
     let ira = Math.max(0, Number(inputs.balIRA) || 0);
+    let hsa = Math.max(0, Number(inputs.balHSA) || 0);
     let roth401k = Math.max(0, Number(inputs.balRoth401k) || 0);
     let trad401k = Math.max(0, Number(inputs.balTrad401k) || 0);
     let brokerage = Math.max(0, Number(inputs.balBrokerage) || 0);
@@ -2240,7 +2316,7 @@
     let pausedColaYears = 0;
     let worstYearRet = Infinity;
     let worstYearHist = null;
-    let peakRealNW = ira + roth401k + trad401k + brokerage + mbcbp + rha + hysa;
+    let peakRealNW = ira + hsa + roth401k + trad401k + brokerage + mbcbp + rha + hysa;
     let maxRealDrawdown = 0;
     let histYearsApplied = 0;
 
@@ -2422,6 +2498,7 @@
       const lim50 = age >= 50 ? resolveStressIrs('irs50Catchup', lim50_0, year, 500) : 0;
       const lim6063 = (age >= 60 && age <= 63) ? resolveStressIrs('irs6063Add', lim6063_0, year, 500) : 0;
       const limIRA50 = age >= 50 ? resolveStressIrs('irs50IRA', limIRA50_0, year, 100) : 0;
+      const limHSA = resolveHsaLimit(year, hsaScope, irsByYear, baseInfl, year > 2027 ? cumIrsFrom2027 : undefined);
 
       // 3. Start-of-year balances (with any manual overrides)
       const balOv = balanceOverrides[String(year)];
@@ -2429,6 +2506,7 @@
         trad401k = applyBalanceOverride(trad401k, balOv.trad401k);
         roth401k = applyBalanceOverride(roth401k, balOv.roth401k);
         ira = applyBalanceOverride(ira, balOv.ira);
+        hsa = applyBalanceOverride(hsa, balOv.hsa);
         brokerage = applyBalanceOverride(brokerage, balOv.brokerage);
         mbcbp = applyBalanceOverride(mbcbp, balOv.mbcbp);
         rha = applyBalanceOverride(rha, balOv.rha);
@@ -2440,7 +2518,7 @@
       const rowDiscFactor = i === 0 ? 1 : cumRealDisc;
       const penSnap = hasPensions ? evalPensionsAtYear(pensionList, year, rowDiscFactor, i === 0 ? (13 - currentMonth) : 12) : ZERO_PENSION_ROW;
 
-      const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
+      const portfolioNW = ira + hsa + roth401k + trad401k + brokerage + mbcbp;
       const totalNW = portfolioNW + rha + hysa + reSnap.equity;
       const realNW = i === 0 ? totalNW : totalNW / cumRealDisc;
       const portfolioRealNW = i === 0 ? portfolioNW : portfolioNW / cumRealDisc;
@@ -2468,6 +2546,7 @@
       const effIRAMax = (limIRA + (catchup50 ? limIRA50 : 0)) * prorate;
 
       let cIRA = 0;
+      let cHSA = 0;
       let cEmp401k = 0;
       let cCoTrad = 0;
       let cCoRoth = 0;
@@ -2485,6 +2564,7 @@
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
           ? Math.max(0, Number(contribOv.mbcbp))
           : annualPay * (onsetDc * 2);
+        if (hasNumericOverride(contribOv, 'hsa')) cHSA = Math.max(0, Number(contribOv.hsa));
         if (hasNumericOverride(contribOv, 'rha')) cRHA = Math.max(0, Number(contribOv.rha));
       } else if (isMilLeaveYr) {
         const yrBcRate = getYearBcRate(year);
@@ -2519,6 +2599,7 @@
         });
 
         if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
+        if (hasNumericOverride(contribOv, 'hsa')) cHSA = Math.max(0, Number(contribOv.hsa));
         if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
         if (hasNumericOverride(contribOv, 'mbcbp')) cMBCBP = Math.max(0, Number(contribOv.mbcbp));
@@ -2531,20 +2612,44 @@
 
         if (isBankruptcyCutYr) {
           // During Bankruptcy Pay Cut years, personal employee savings drop to bankruptcyEmpPct (default 0%):
-          // fills Employee 401(k) -> IRA -> Brokerage if > 0%; Company DC still continues on reduced pay.
+          // fills Employee 401(k) -> IRA -> HSA -> Brokerage if > 0%; Company DC still continues on reduced pay.
           const postCutBudget = annualPay * bankruptcyEmpPct;
           const autoEmp401k = Math.min(postCutBudget, empMax);
           const remAfter401k = Math.max(0, postCutBudget - autoEmp401k);
           const autoIRA = Math.min(remAfter401k, effIRAMax);
-          const autoBrok = Math.max(0, remAfter401k - autoIRA);
+          const remAfterIRA = Math.max(0, remAfter401k - autoIRA);
+          const maxHSA = computeHsaContrib({
+            scope: hsaScope,
+            mode: hsaMode,
+            fixedAmount: hsaFixedAmount,
+            limHsa: limHSA,
+            catchup50,
+            age,
+            prorate,
+            contribOv: null
+          });
+          const autoHSA = Math.min(remAfterIRA, maxHSA);
+          const autoBrok = Math.max(0, remAfterIRA - autoHSA);
 
           cEmp401k = hasNumericOverride(contribOv, 'emp401k') ? Math.max(0, Number(contribOv.emp401k)) : autoEmp401k;
           cIRA = hasNumericOverride(contribOv, 'ira') ? Math.max(0, Number(contribOv.ira)) : autoIRA;
+          cHSA = hasNumericOverride(contribOv, 'hsa') ? Math.max(0, Number(contribOv.hsa)) : autoHSA;
           cBrokerage = hasNumericOverride(contribOv, 'brokerage') ? Math.max(0, Number(contribOv.brokerage)) : autoBrok;
         } else {
           if (hasNumericOverride(contribOv, 'ira')) cIRA = Math.max(0, Number(contribOv.ira));
           else if (iraMode === 'Max') cIRA = effIRAMax;
           else cIRA = Math.min(annualPay * (Number(iraMode) || 0), effIRAMax);
+
+          cHSA = computeHsaContrib({
+            scope: hsaScope,
+            mode: hsaMode,
+            fixedAmount: hsaFixedAmount,
+            limHsa: limHSA,
+            catchup50,
+            age,
+            prorate,
+            contribOv
+          });
 
           if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
           else if (emp401kMode === 'Max First') cEmp401k = empMax;
@@ -2659,7 +2764,7 @@
         paused: zeroIncomeYr || isMedicalLtdYr || isBankruptcyCutYr,
         contribOv
       });
-      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cRHA + cBrokerage + cSpouse401k + cHYSA;
+      const cTotalSaved = cIRA + cHSA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cRHA + cBrokerage + cSpouse401k + cHYSA;
 
       const rowObj = {
         idx: i,
@@ -2686,6 +2791,7 @@
         rhaRet: yearRhaRet,
         cpi: yearInfl,
         contribTotal: cTotalSaved,
+        contribHsa: cHSA,
         contribMbc: cMBCBP,
         contribRha: cRHA,
         contribSpouse: cSpouse401k,
@@ -2707,6 +2813,7 @@
           hysa,
           realEstate: reSnap.equity,
           ira,
+          hsa,
           roth401k,
           trad401k,
           brokerage,
@@ -2724,6 +2831,7 @@
       const gHysa = Math.pow(Math.max(0.01, 1 + baseHysaRet), prorate);
 
       ira = Math.max(0, ira * gInv + cIRA);
+      hsa = Math.max(0, hsa * gInv + cHSA);
       const spToRoth = spType === 'Roth' ? cSpouse401k : 0;
       const spToTrad = spType === 'Roth' ? 0 : cSpouse401k;
       if (empType === 'Roth') {

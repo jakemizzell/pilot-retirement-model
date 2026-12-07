@@ -561,6 +561,7 @@
     ['in-yearHired', 'yearHired'],
     ['in-birthYear', 'birthYear'],
     ['in-balIRA', 'balIRA'],
+    ['in-balHSA', 'balHSA'],
     ['in-balRoth401k', 'balRoth401k'],
     ['in-balTrad401k', 'balTrad401k'],
     ['in-balBrokerage', 'balBrokerage'],
@@ -569,6 +570,7 @@
     ['in-balHYSA', 'balHYSA'],
     ['in-hoursPerMonth', 'hoursPerMonth', 'sl-hoursPerMonth'],
     ['in-coRothCap', 'coRothCap'],
+    ['in-hsaFixedAmount', 'hsaFixedAmount'],
     ['in-brokerageFixedAmount', 'brokerageFixedAmount'],
     ['in-hysaFixedAmount', 'hysaFixedAmount'],
     ['in-spouseBirthYear', 'spouseBirthYear'],
@@ -579,14 +581,14 @@
   ];
 
   const CURRENCY_INPUT_IDS = new Set([
-    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balRHA', 'in-balHYSA',
-    'in-coRothCap', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount',
+    'in-balIRA', 'in-balHSA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balRHA', 'in-balHYSA',
+    'in-coRothCap', 'in-hsaFixedAmount', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount',
     'in-goalMonthly'
   ]);
 
   const EMPTY_ZERO_CURRENCY_IDS = new Set([
-    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balRHA', 'in-balHYSA',
-    'in-coRothCap', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount'
+    'in-balIRA', 'in-balHSA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balRHA', 'in-balHYSA',
+    'in-coRothCap', 'in-hsaFixedAmount', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount'
   ]);
 
   function fmtCommaNum(val) {
@@ -979,6 +981,10 @@
       const optS = $('opt-ira-single');
       if (optM) optM.textContent = `Yes — Me + Spouse ($${mAmt.toLocaleString('en-US')})`;
       if (optS) optS.textContent = `Yes — Just Me ($${sAmt.toLocaleString('en-US')})`;
+      const optHsaF = $('opt-hsa-family');
+      const optHsaS = $('opt-hsa-self');
+      if (optHsaF && irs.irsHsaFamily) optHsaF.textContent = `Yes — Family ($${irs.irsHsaFamily.toLocaleString('en-US')})`;
+      if (optHsaS && irs.irsHsaSelf) optHsaS.textContent = `Yes — Self-Only ($${irs.irsHsaSelf.toLocaleString('en-US')})`;
     }
     const presets = window.PilotData.getRothPresetsForYear ? window.PilotData.getRothPresetsForYear(yr) : [];
     const byKey = {};
@@ -1022,6 +1028,12 @@
       lastActiveIraMode = String(inp.iraMode);
       setSelectWithCustom($('in-iraMode'), inp.iraMode);
     }
+    const hsaScope = (inp.hsaScope === 'self' || inp.hsaScope === 'family') ? inp.hsaScope : 'none';
+    const hsaMode = inp.hsaMode === 'fixed' ? 'fixed' : 'max';
+    $('in-hsaScope').value = hsaScope;
+    $('in-hsaMode').value = hsaMode;
+    $('wrap-hsaOptions').style.display = hsaScope === 'none' ? 'none' : '';
+    $('wrap-hsaFixed').style.display = (hsaScope !== 'none' && hsaMode === 'fixed') ? '' : 'none';
     $('in-coRothMode').value = inp.coRothMode || 'under_cap';
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
     const bMode = inp.brokerageMode === 'pct' ? 'pct' : (inp.brokerageMode === 'fixed' ? 'fixed' : 'none');
@@ -1518,6 +1530,10 @@
     }
 
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
+    const hsaScopeNow = (inp.hsaScope === 'self' || inp.hsaScope === 'family') ? inp.hsaScope : 'none';
+    const hsaModeNow = inp.hsaMode === 'fixed' ? 'fixed' : 'max';
+    $('wrap-hsaOptions').style.display = hsaScopeNow === 'none' ? 'none' : '';
+    $('wrap-hsaFixed').style.display = (hsaScopeNow !== 'none' && hsaModeNow === 'fixed') ? '' : 'none';
     const bMode = inp.brokerageMode === 'pct' ? 'pct' : (inp.brokerageMode === 'fixed' ? 'fixed' : 'none');
     $('wrap-brokeragePct').style.display = bMode === 'pct' ? '' : 'none';
     $('wrap-brokerageFixed').style.display = bMode === 'fixed' ? '' : 'none';
@@ -1609,19 +1625,24 @@
       $('kpi-earn-sub').textContent = `Age ${state.heroAge} already passed`;
     }
 
-    // Tax-Free Share at KPI Focus age (Roth 401k + IRA if Roth)
+    // Tax-Free Share at KPI Focus age (Roth 401k + IRA if Roth + HSA)
     const activeBuckets = (m.taxBucketsByAge && m.taxBucketsByAge[state.heroAge]) || m.age65TaxBuckets;
     $('kpi-roth-label-txt').textContent = `Age ${state.heroAge} Tax-Free Share`;
     const bRoth = activeBuckets.find(b => b.key === 'roth401k');
     const bIRA = activeBuckets.find(b => b.key === 'ira');
+    const bHSA = activeBuckets.find(b => b.key === 'hsa');
     const bMBC = activeBuckets.find(b => b.key === 'mbcbp');
     const bRHA = activeBuckets.find(b => b.key === 'rha');
     if (bRoth && bRoth.pct !== null) {
       const rothOnly = bRoth.pct * 100;
-      const withIRA = (bRoth.pct + (bIRA ? bIRA.pct : 0)) * 100;
-      $('kpi-roth-val').textContent = `${withIRA.toFixed(1)}%`;
-      $('kpi-roth-sub').textContent = (bRHA && bRHA.pct > 0.0005)
-        ? `Roth 401(k): ${rothOnly.toFixed(1)}% · CBP: ${(bMBC.pct * 100).toFixed(1)}% · RHA: ${(bRHA.pct * 100).toFixed(1)}%`
+      const withTaxFree = (bRoth.pct + (bIRA ? bIRA.pct : 0) + (bHSA ? bHSA.pct : 0)) * 100;
+      $('kpi-roth-val').textContent = `${withTaxFree.toFixed(1)}%`;
+      const parts = [`Roth: ${rothOnly.toFixed(1)}%`];
+      if (bHSA && bHSA.pct > 0.0005) parts.push(`HSA: ${(bHSA.pct * 100).toFixed(1)}%`);
+      if (bMBC && bMBC.pct > 0.0005) parts.push(`CBP: ${(bMBC.pct * 100).toFixed(1)}%`);
+      if (bRHA && bRHA.pct > 0.0005) parts.push(`RHA: ${(bRHA.pct * 100).toFixed(1)}%`);
+      $('kpi-roth-sub').textContent = ((bHSA && bHSA.pct > 0.0005) || (bRHA && bRHA.pct > 0.0005))
+        ? parts.join(' · ')
         : `Roth 401(k): ${rothOnly.toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%`;
     } else {
       $('kpi-roth-val').textContent = '—';
@@ -2062,6 +2083,7 @@
     trad401k: 'balTrad401k',
     roth401k: 'balRoth401k',
     ira: 'balIRA',
+    hsa: 'balHSA',
     brokerage: 'balBrokerage',
     mbcbp: 'balMBCBP',
     rha: 'balRHA',
@@ -2277,6 +2299,7 @@
     }
 
     if (mode === 'balances') {
+      const showHSA = !!m.meta.hasHSA;
       const showRHA = !!m.meta.hasRHA;
       const showHYSA = !!m.meta.hasHYSA;
       const showRE = !!m.meta.hasRealEstate;
@@ -2285,6 +2308,7 @@
         trad401k: colSizeClass(maxCol('trad401k'), false),
         roth401k: colSizeClass(maxCol('roth401k'), false),
         ira: colSizeClass(maxCol('ira'), false),
+        hsa: colSizeClass(maxCol('hsa'), false),
         brokerage: colSizeClass(maxCol('brokerage'), false),
         mbcbp: colSizeClass(maxCol('mbcbp'), false),
         rha: colSizeClass(maxCol('rha'), false),
@@ -2292,7 +2316,7 @@
       };
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>Total<br>Net Worth</th><th>Today's $</th>
-        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th>${showRHA ? '<th>HRA /<br>RHA</th>' : ''}${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}${showRE ? '<th>Real Estate<br>Equity</th>' : ''}<th>Cum.<br>Saved</th>
+        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th>${showRHA ? '<th>HRA /<br>RHA</th>' : ''}${showHSA ? '<th>HSA</th>' : ''}${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}${showRE ? '<th>Real Estate<br>Equity</th>' : ''}<th>Cum.<br>Saved</th>
       </tr>`;
       const ovMap = state.inputs.balanceOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
@@ -2310,6 +2334,7 @@
           ${renderEditableCell('bal', r.year, r.idx, 'brokerage', r.bal.brokerage, ovMap, clsMap.brokerage)}
           ${renderEditableCell('bal', r.year, r.idx, 'mbcbp', r.bal.mbcbp, ovMap, clsMap.mbcbp)}
           ${showRHA ? renderEditableCell('bal', r.year, r.idx, 'rha', r.bal.rha || 0, ovMap, clsMap.rha) : ''}
+          ${showHSA ? renderEditableCell('bal', r.year, r.idx, 'hsa', r.bal.hsa || 0, ovMap, clsMap.hsa) : ''}
           ${showHYSA ? renderEditableCell('bal', r.year, r.idx, 'hysa', r.bal.hysa || 0, ovMap, clsMap.hysa) : ''}
           ${showRE ? `<td title="${escapeHtmlAttr(reTip)}">${fmtDollar(r.bal.realEstate || 0)}</td>` : ''}
           <td>${fmtDollar(r.bal.cumSaved)}</td>
@@ -2318,11 +2343,13 @@
       wireLedgerInputs(tbody);
     } else if (mode === 'contributions') {
       const showSpouse = !!m.meta.spouse401kEnabled;
+      const showHSA = !!m.meta.hasHSA;
       const showRHA = !!m.meta.hasRHA;
       const showHYSA = !!m.meta.hasHYSA;
       const maxCol = key => displayRows.reduce((mx, r) => Math.max(mx, Number(r.contrib[key]) || 0), 0);
       const clsMap = {
         ira: colSizeClass(maxCol('ira'), true),
+        hsa: colSizeClass(maxCol('hsa'), true),
         emp401k: colSizeClass(maxCol('emp401k'), true),
         coTrad: colSizeClass(maxCol('coTrad'), true),
         coRoth: colSizeClass(maxCol('coRoth'), true),
@@ -2334,7 +2361,7 @@
       };
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>Company<br>Trad</th><th>Company<br>Roth</th>
-        <th>Employee<br>401(k)</th>${showSpouse ? '<th>Spouse<br>401(k)</th>' : ''}<th>IRA</th><th>Brokerage</th><th>MBCBP<br>Spill</th>${showRHA ? '<th>HRA /<br>RHA</th>' : ''}${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}<th>Total<br>Saved</th><th>Emp %</th>
+        <th>Employee<br>401(k)</th>${showSpouse ? '<th>Spouse<br>401(k)</th>' : ''}<th>IRA</th><th>Brokerage</th><th>MBCBP<br>Spill</th>${showRHA ? '<th>HRA /<br>RHA</th>' : ''}${showHSA ? '<th>HSA</th>' : ''}${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}<th>Total<br>Saved</th><th>Emp %</th>
       </tr>`;
       const ovMap = state.inputs.contribOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
@@ -2350,6 +2377,13 @@
           const retTip = `USERRA Return Make-Up (IRC § 414(u)): Includes ${fmtDollar(r.milMakeupPrap)} PRAP${mbcTxt}${rhaTxt} lump sum from ${m.meta.milLeaveStart}–${m.meta.milLeaveEnd} military leave.`;
           yrBadge = `<span class="userra-badge" title="${escapeHtmlAttr(retTip)}">USERRA</span>`;
         }
+        const hsaTip = r.age >= 65
+          ? 'Age 65+: HSA contributions stop upon Medicare eligibility (IRC § 223(b)(7)). Click to override.'
+          : (r.milLeave
+            ? 'Paused during Military Leave (Tricare ineligible for HSA). Click to override.'
+            : (r.age >= 55 && state.inputs.catchup50 && (r.contrib.hsa || 0) > 0.5
+              ? 'Includes +$1,000 Age 55+ HSA catch-up. Click to override.'
+              : ''));
         const rhaParts = [];
         if ((r.contrib.rhaHourly || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.rhaHourly)} ($1/hr)`);
         if ((r.contrib.spill415c || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.spill415c)} 415(c) spill`);
@@ -2367,6 +2401,7 @@
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap, clsMap.brokerage)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap, clsMap.mbcbp)}
           ${showRHA ? renderEditableCell('contrib', r.year, r.idx + 1, 'rha', r.contrib.rha || 0, ovMap, clsMap.rha, rhaTip) : ''}
+          ${showHSA ? renderEditableCell('contrib', r.year, r.idx + 1, 'hsa', r.contrib.hsa || 0, ovMap, clsMap.hsa, hsaTip) : ''}
           ${showHYSA ? renderEditableCell('contrib', r.year, r.idx + 1, 'hysa', r.contrib.hysa || 0, ovMap, clsMap.hysa) : ''}
           <td><strong>${fmtDollar(r.contrib.total)}</strong></td>
           <td>${fmtPct1(r.contrib.empPct)}</td>
@@ -2426,8 +2461,9 @@
         });
       });
     } else if (mode === 'limits') {
+      const showHSA = !!m.meta.hasHSA;
       thead.innerHTML = `<tr>
-        <th>Age</th><th>Year</th><th>IRA Limit</th><th>415(c) Limit</th>
+        <th>Age</th><th>Year</th><th>IRA Limit</th>${showHSA ? '<th>HSA Limit</th>' : ''}<th>415(c) Limit</th>
         <th>402(g) Limit</th><th>50+ Catch-Up</th><th>60–63 Extra</th><th>IRA 50+</th><th>401(a)(17) Cap</th><th>Co. Roth Cap</th>
       </tr>`;
       tbody.innerHTML = displayRows.map(r => {
@@ -2438,6 +2474,7 @@
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}</td>
           <td>${fmtDollar(r.limits.ira)}</td>
+          ${showHSA ? `<td>${fmtDollar(r.limits.hsa || 0)}</td>` : ''}
           <td>${fmtDollar(r.limits.c415)}</td>
           <td>${fmtDollar(r.limits.c402g)}</td>
           <td>${fmtDollar(r.limits.c50)}</td>
@@ -3286,6 +3323,7 @@
     if (!lastModel) return;
     const bandTag = fmtPctLabel(lastModel.meta.sensBand).replace('%', 'Pct');
     const includeSpouse = !!lastModel.meta.spouse401kEnabled;
+    const includeHSA = !!lastModel.meta.hasHSA;
     const includeRHA = !!lastModel.meta.hasRHA;
     const includeHYSA = !!lastModel.meta.hasHYSA;
     const includeRE = !!lastModel.meta.hasRealEstate;
@@ -3296,10 +3334,12 @@
       ...(includeSpouse ? ['Spouse401k_Contrib'] : []),
       'IRA_Contrib', 'Brok_Contrib', 'MBCBP_Spill',
       ...(includeRHA ? ['RHA_Contrib'] : []),
+      ...(includeHSA ? ['HSA_Contrib'] : []),
       ...(includeHYSA ? ['HYSA_Contrib'] : []),
       'TotalSaved',
       'TotalNW', 'TotalNW_Todays$', 'Trad401k_Bal', 'Roth401k_Bal', 'IRA_Bal', 'Brokerage_Bal', 'MBCBP_Bal',
       ...(includeRHA ? ['RHA_Bal'] : []),
+      ...(includeHSA ? ['HSA_Bal'] : []),
       ...(includeHYSA ? ['HYSA_Bal'] : []),
       ...(includeRE ? ['RealEstate_Equity', 'RealEstate_Value', 'RealEstate_Debt', 'Rental_CashFlow_Annual'] : []),
       ...(includePen ? ['Pension_Annual'] : []),
@@ -3315,11 +3355,13 @@
         ...(includeSpouse ? [(r.contrib.spouse401k || 0).toFixed(2)] : []),
         r.contrib.ira.toFixed(2), r.contrib.brokerage.toFixed(2), r.contrib.mbcbp.toFixed(2),
         ...(includeRHA ? [(r.contrib.rha || 0).toFixed(2)] : []),
+        ...(includeHSA ? [(r.contrib.hsa || 0).toFixed(2)] : []),
         ...(includeHYSA ? [(r.contrib.hysa || 0).toFixed(2)] : []),
         r.contrib.total.toFixed(2),
         r.bal.totalNW.toFixed(2), r.bal.realNW.toFixed(2), r.bal.trad401k.toFixed(2), r.bal.roth401k.toFixed(2),
         r.bal.ira.toFixed(2), r.bal.brokerage.toFixed(2), r.bal.mbcbp.toFixed(2),
         ...(includeRHA ? [(r.bal.rha || 0).toFixed(2)] : []),
+        ...(includeHSA ? [(r.bal.hsa || 0).toFixed(2)] : []),
         ...(includeHYSA ? [(r.bal.hysa || 0).toFixed(2)] : []),
         ...(includeRE ? [
           (r.re ? r.re.equity : 0).toFixed(2),
@@ -3640,6 +3682,18 @@
       state.inputs.iraMode = e.target.value;
       if (String(e.target.value) !== '0') lastActiveIraMode = String(e.target.value);
       Array.from(e.target.querySelectorAll('option[data-custom="1"]')).forEach(o => { if (o.value !== e.target.value) o.remove(); });
+      recalculate();
+    });
+    $('in-hsaScope').addEventListener('change', e => {
+      const sc = (e.target.value === 'self' || e.target.value === 'family') ? e.target.value : 'none';
+      state.inputs.hsaScope = sc;
+      $('wrap-hsaOptions').style.display = sc === 'none' ? 'none' : '';
+      $('wrap-hsaFixed').style.display = (sc !== 'none' && state.inputs.hsaMode === 'fixed') ? '' : 'none';
+      recalculate();
+    });
+    $('in-hsaMode').addEventListener('change', e => {
+      state.inputs.hsaMode = e.target.value === 'fixed' ? 'fixed' : 'max';
+      $('wrap-hsaFixed').style.display = (state.inputs.hsaScope !== 'none' && state.inputs.hsaMode === 'fixed') ? '' : 'none';
       recalculate();
     });
     $('in-coRothMode').addEventListener('change', e => {
