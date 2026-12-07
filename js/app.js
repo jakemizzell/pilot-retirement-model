@@ -4511,7 +4511,12 @@
       } catch (e) {}
     };
 
-    if (hasSavedCardStates) {
+    const initHash = (window.location.hash || '').replace(/^#/, '').trim().toLowerCase();
+    const isAgrDeepLink = (initHash === 'agr' || initHash === 'mil-leave' || initHash === 'agr-timing' || initHash === 'stress-agr');
+
+    if (isAgrDeepLink) {
+      sidebarCards.forEach(card => card.removeAttribute('open'));
+    } else if (hasSavedCardStates) {
       sidebarCards.forEach((card, idx) => {
         if (typeof savedCardStates[idx] === 'boolean') {
           if (savedCardStates[idx]) card.setAttribute('open', '');
@@ -4549,7 +4554,7 @@
       const nowCompact = window.innerWidth <= 900;
       if (nowCompact === isCompactViewport) return;
       isCompactViewport = nowCompact;
-      if (hasSavedCardStates) return;
+      if (hasSavedCardStates || isAgrDeepLink) return;
       if (nowCompact) {
         sidebarCards.forEach((card, idx) => {
           if (idx >= 2 && !cardEdited.has(idx) && !cardManuallyToggled.has(idx)) {
