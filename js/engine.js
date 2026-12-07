@@ -490,6 +490,28 @@
     };
   }
 
+  function computeSuperSaver401k(empMax, effCU, eff415cCap, annualPay, afterTaxAmt, prorate) {
+    const baseNonCu = Math.max(0, empMax - effCU);
+    const maxAfterTax = Math.max(0, Math.min(eff415cCap - baseNonCu, annualPay - empMax));
+    const afterTax = Math.min(Math.max(0, Number(afterTaxAmt) || 0) * prorate, maxAfterTax);
+    return { total: empMax + afterTax, afterTax };
+  }
+
+  function computeVacForfeit(dest, days, payRate, prorate, rem415cAfterCo) {
+    if ((dest !== 'rha' && dest !== 'prap') || days <= 0 || payRate <= 0 || prorate <= 0) {
+      return { total: 0, toPrap: 0, toRha: 0 };
+    }
+    const clampedDays = Math.min(21, Math.max(0, Number(days) || 0));
+    // UPA 23.3 § 24-G-4: 4:15 (4.25 hrs) per forfeited vacation day, employer contribution (no extra 18% DC on top)
+    const total = payRate * clampedDays * 4.25 * prorate;
+    if (dest === 'rha') {
+      return { total, toPrap: 0, toRha: total };
+    }
+    const toPrap = Math.min(total, Math.max(0, rem415cAfterCo));
+    const toRha = Math.max(0, total - toPrap);
+    return { total, toPrap, toRha };
+  }
+
   function computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17, lim415c, spillCbpPct, spill415cToRha) {
     const base = Math.max(0, Number(deemedBasePay) || 0);
     const elig = Math.min(base, lim401a17);
@@ -676,11 +698,14 @@
     const milReturnYear = milActive ? milEnd + 1 : -1;
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
-    const emp401kMode = String(inputs.emp401kMode || 'Max First');
+    const emp401kMode = String(inputs.emp401kMode || 'Max');
+    const afterTax401kAmount = Math.max(0, Number(inputs.afterTax401kAmount) || 0);
     const spillCfg = resolveSpillSettings(inputs);
     const spillCbpPct = spillCfg.spillCbpPct;
     const spill415cToRha = spillCfg.spill415cToRha;
     const rhaHourlyRate = spillCfg.rhaHourlyRate;
+    const vacForfeitDest = (inputs.vacForfeitDest === 'rha' || inputs.vacForfeitDest === 'prap') ? inputs.vacForfeitDest : 'none';
+    const vacForfeitDays = Math.min(21, Math.max(0, Number(inputs.vacForfeitDays) || 0));
     const iraMode = String(inputs.iraMode || 'Max');
     const hsaScope = (inputs.hsaScope === 'family' || inputs.hsaScope === 'self') ? inputs.hsaScope : 'none';
     const hsaMode = inputs.hsaMode === 'fixed' ? 'fixed' : 'max';
@@ -993,6 +1018,7 @@
       let cIRA = 0;
       let cHSA = 0;
       let cEmp401k = 0;
+      let cEmpAfterTax = 0;
       let cCoTrad = 0;
       let cCoRoth = 0;
       let cMBCBP = 0;
@@ -1000,6 +1026,8 @@
       let cRhaHourly = 0;
       let cSpill415c = 0;
       let cSpill401a17 = 0;
+      let cVacToPrap = 0;
+      let cVacToRha = 0;
       let cBrokerage = 0;
       let cDodMatch = 0;
       let cAgrPenReinvest = 0;
@@ -1113,23 +1141,27 @@
           const empMax = Math.min(remEmpCap, annualPay);
           const eligPay = Math.min(annualPay, lim401a17 * airProrate);
           const eff415cCap = Math.min(lim415c * airProrate, eligPay);
-          if (emp401kMode === 'Max First') {
+          const airEffCU = catchup50 ? (lim50 + lim6063) * airProrate : 0;
+          if (emp401kMode === 'Super Saver') {
+            const ssAir = computeSuperSaver401k(empMax, airEffCU, eff415cCap, annualPay, afterTax401kAmount, airProrate);
+            cAirEmp401k = ssAir.total;
+            cEmpAfterTax = ssAir.afterTax;
+          } else if (emp401kMode === 'Max First') {
             cAirEmp401k = empMax;
           } else if (emp401kMode === 'Max') {
-            const airEffCU = catchup50 ? (lim50 + lim6063) * airProrate : 0;
             const target = Math.max(Math.min(airEffCU, annualPay), eff415cCap + airEffCU - eligPay * yrBcRate);
             cAirEmp401k = Math.min(target, empMax);
           } else {
             cAirEmp401k = Math.min(annualPay * (Number(emp401kMode) || 0), empMax);
           }
 
-          const airEffCU = catchup50 ? (lim50 + lim6063) * airProrate : 0;
           const empNonCU = Math.max(0, cAirEmp401k - airEffCU);
           const rem415c = Math.max(0, eff415cCap - empNonCU);
           const co401kTotal = Math.min(eligPay * yrBcRate, rem415c);
 
           const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + profitSharing)) : annualPay;
-          if (coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap)) {
+          const airCoToRoth = coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap);
+          if (airCoToRoth) {
             cAirCoRoth = co401kTotal;
           } else {
             cAirCoTrad = co401kTotal;
@@ -1140,6 +1172,15 @@
           cAirRHA = airSpill.rha + cRhaHourly;
           cSpill415c = airSpill.spill415c;
           cSpill401a17 = airSpill.spill401a17;
+
+          const airVac = computeVacForfeit(vacForfeitDest, vacForfeitDays, payRate, airProrate, rem415c - (cAirCoTrad + cAirCoRoth));
+          cVacToPrap = airVac.toPrap;
+          cVacToRha = airVac.toRha;
+          if (airVac.toPrap > 0) {
+            if (airCoToRoth) cAirCoRoth += airVac.toPrap;
+            else cAirCoTrad += airVac.toPrap;
+          }
+          if (airVac.toRha > 0) cAirRHA += airVac.toRha;
 
           // Path A USERRA Return-Year Lump-Sum Deposit (IRC § 414(u): tested against leave-year caps)
           if (agrSpec.mode === 'pathA' && !agrReturnDeposited && (pendingMilPrap > 0 || pendingMilMbcbp > 0 || pendingMilRha > 0)) {
@@ -1247,6 +1288,10 @@
         const eff415cCap = Math.min(eff415c, eligPay);
         if (hasNumericOverride(contribOv, 'emp401k')) {
           cEmp401k = Math.max(0, Number(contribOv.emp401k));
+        } else if (emp401kMode === 'Super Saver') {
+          const ssRes = computeSuperSaver401k(empMax, effCU, eff415cCap, annualPay, afterTax401kAmount, prorate);
+          cEmp401k = ssRes.total;
+          cEmpAfterTax = ssRes.afterTax;
         } else if (emp401kMode === 'Max First') {
           cEmp401k = empMax;
         } else if (emp401kMode === 'Max') {
@@ -1263,7 +1308,8 @@
         const co401kTotal = Math.min(eligPay * yrBcRate, rem415c);
 
         const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + profitSharing)) : annualPay;
-        if (coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap)) {
+        const coToRoth = coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap);
+        if (coToRoth) {
           cCoRoth = co401kTotal;
         } else {
           cCoTrad = co401kTotal;
@@ -1283,6 +1329,21 @@
         cRHA = hasNumericOverride(contribOv, 'rha')
           ? Math.max(0, Number(contribOv.rha))
           : (spillSplit.rha + cRhaHourly);
+
+        // UPA 23.3 § 24-G-4 Vacation Forfeiture (up to 21 days × 4.25 hrs × pay rate; employer contribution, no extra 18% DC)
+        const vacRes = computeVacForfeit(vacForfeitDest, vacForfeitDays, payRate, prorate, rem415c - (cCoTrad + cCoRoth));
+        cVacToPrap = vacRes.toPrap;
+        cVacToRha = vacRes.toRha;
+        if (vacRes.toPrap > 0) {
+          if (coToRoth) {
+            if (!hasNumericOverride(contribOv, 'coRoth')) cCoRoth += vacRes.toPrap;
+          } else {
+            if (!hasNumericOverride(contribOv, 'coTrad')) cCoTrad += vacRes.toPrap;
+          }
+        }
+        if (vacRes.toRha > 0 && !hasNumericOverride(contribOv, 'rha')) {
+          cRHA += vacRes.toRha;
+        }
 
         // USERRA Return-Year Lump-Sum Make-Up (IRC § 414(u): tested against prior leave-year caps, exempt from current-year 415(c))
         if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0 || pendingMilRha > 0)) {
@@ -1432,6 +1493,7 @@
           ira: cIRA,
           hsa: cHSA,
           emp401k: cEmp401k,
+          empAfterTax: cEmpAfterTax,
           coTrad: cCoTrad,
           coRoth: cCoRoth,
           mbcbp: cMBCBP,
@@ -1439,6 +1501,8 @@
           rhaHourly: cRhaHourly,
           spill415c: cSpill415c,
           spill401a17: cSpill401a17,
+          vacToPrap: cVacToPrap,
+          vacToRha: cVacToRha,
           brokerage: cBrokerage,
           reBrokerage: cReBrokerage,
           pensionBrokerage: cPensionBrokerage,
@@ -2156,11 +2220,14 @@
     const milReturnYear = milActive ? milEnd + 1 : -1;
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
-    const emp401kMode = String(inputs.emp401kMode || 'Max First');
+    const emp401kMode = String(inputs.emp401kMode || 'Max');
+    const afterTax401kAmount = Math.max(0, Number(inputs.afterTax401kAmount) || 0);
     const spillCfg = resolveSpillSettings(inputs);
     const spillCbpPct = spillCfg.spillCbpPct;
     const spill415cToRha = spillCfg.spill415cToRha;
     const rhaHourlyRate = spillCfg.rhaHourlyRate;
+    const vacForfeitDest = (inputs.vacForfeitDest === 'rha' || inputs.vacForfeitDest === 'prap') ? inputs.vacForfeitDest : 'none';
+    const vacForfeitDays = Math.min(21, Math.max(0, Number(inputs.vacForfeitDays) || 0));
     const iraMode = String(inputs.iraMode || 'Max');
     const hsaScope = (inputs.hsaScope === 'family' || inputs.hsaScope === 'self') ? inputs.hsaScope : 'none';
     const hsaMode = inputs.hsaMode === 'fixed' ? 'fixed' : 'max';
@@ -2652,7 +2719,9 @@
           });
 
           if (hasNumericOverride(contribOv, 'emp401k')) cEmp401k = Math.max(0, Number(contribOv.emp401k));
-          else if (emp401kMode === 'Max First') cEmp401k = empMax;
+          else if (emp401kMode === 'Super Saver') {
+            cEmp401k = computeSuperSaver401k(empMax, effCU, eff415cCap, annualPay, afterTax401kAmount, prorate).total;
+          } else if (emp401kMode === 'Max First') cEmp401k = empMax;
           else if (emp401kMode === 'Max') {
             const target = Math.max(Math.min(effCU, annualPay), eff415cCap + effCU - eligPay * yrBcRate);
             cEmp401k = Math.min(target, empMax);
@@ -2690,7 +2759,8 @@
           indexedRothCap = rothCapBase * cumIrsFromStart;
         }
         const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + yrProfitSharing)) : annualPay;
-        if (coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap)) {
+        const stressCoToRoth = coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap);
+        if (stressCoToRoth) {
           cCoRoth = co401kTotal;
         } else {
           cCoTrad = co401kTotal;
@@ -2706,6 +2776,18 @@
         cRHA = hasNumericOverride(contribOv, 'rha')
           ? Math.max(0, Number(contribOv.rha))
           : (stressSpill.rha + stressRhaHourly);
+
+        const stressVac = computeVacForfeit(vacForfeitDest, vacForfeitDays, payRate, prorate, rem415c - (cCoTrad + cCoRoth));
+        if (stressVac.toPrap > 0) {
+          if (stressCoToRoth) {
+            if (!hasNumericOverride(contribOv, 'coRoth')) cCoRoth += stressVac.toPrap;
+          } else {
+            if (!hasNumericOverride(contribOv, 'coTrad')) cCoTrad += stressVac.toPrap;
+          }
+        }
+        if (stressVac.toRha > 0 && !hasNumericOverride(contribOv, 'rha')) {
+          cRHA += stressVac.toRha;
+        }
 
         if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0 || pendingMilRha > 0)) {
           const mkPrap = pendingMilPrap;

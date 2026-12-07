@@ -570,6 +570,8 @@
     ['in-balRHA', 'balRHA'],
     ['in-balHYSA', 'balHYSA'],
     ['in-hoursPerMonth', 'hoursPerMonth', 'sl-hoursPerMonth'],
+    ['in-afterTax401kAmount', 'afterTax401kAmount'],
+    ['in-vacForfeitDays', 'vacForfeitDays'],
     ['in-coRothCap', 'coRothCap'],
     ['in-hsaFixedAmount', 'hsaFixedAmount'],
     ['in-brokerageFixedAmount', 'brokerageFixedAmount'],
@@ -583,13 +585,13 @@
 
   const CURRENCY_INPUT_IDS = new Set([
     'in-balIRA', 'in-balHSA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balRHA', 'in-balHYSA',
-    'in-coRothCap', 'in-hsaFixedAmount', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount',
+    'in-afterTax401kAmount', 'in-coRothCap', 'in-hsaFixedAmount', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount',
     'in-goalMonthly'
   ]);
 
   const EMPTY_ZERO_CURRENCY_IDS = new Set([
     'in-balIRA', 'in-balHSA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balRHA', 'in-balHYSA',
-    'in-coRothCap', 'in-hsaFixedAmount', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount'
+    'in-afterTax401kAmount', 'in-coRothCap', 'in-hsaFixedAmount', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount'
   ]);
 
   function fmtCommaNum(val) {
@@ -1022,6 +1024,10 @@
     $('in-empContribType').value = inp.empContribType;
     $('in-catchup50').value = inp.catchup50 ? 'Yes' : 'No';
     setSelectWithCustom($('in-emp401kMode'), inp.emp401kMode);
+    $('wrap-afterTax401k').style.display = String(inp.emp401kMode) === 'Super Saver' ? '' : 'none';
+    const vacDest = (inp.vacForfeitDest === 'rha' || inp.vacForfeitDest === 'prap') ? inp.vacForfeitDest : 'none';
+    $('in-vacForfeitDest').value = vacDest;
+    $('wrap-vacForfeit').style.display = vacDest === 'none' ? 'none' : '';
     const iraScope = deriveIraScope(inp);
     $('in-iraScope').value = iraScope;
     $('wrap-iraMode').style.display = iraScope === 'none' ? 'none' : '';
@@ -1531,6 +1537,16 @@
     }
 
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
+    $('wrap-afterTax401k').style.display = String(inp.emp401kMode) === 'Super Saver' ? '' : 'none';
+    const vacDestNow = (inp.vacForfeitDest === 'rha' || inp.vacForfeitDest === 'prap') ? inp.vacForfeitDest : 'none';
+    $('wrap-vacForfeit').style.display = vacDestNow === 'none' ? 'none' : '';
+    const vacHintEl = $('vac-forfeit-hint');
+    if (vacHintEl && vacDestNow !== 'none') {
+      const days = Math.min(21, Math.max(0, Number(inp.vacForfeitDays) || 0));
+      const hrs = +(days * 4.25).toFixed(2);
+      const yr1Val = m.rows[0] ? ((m.rows[0].contrib.vacToPrap || 0) + (m.rows[0].contrib.vacToRha || 0)) : 0;
+      vacHintEl.textContent = `${days} ${days === 1 ? 'day' : 'days'} × 4:15 = ${hrs} hrs/yr (${fmtDollar(yr1Val)} in ${m.meta.startYear})`;
+    }
     const hsaScopeNow = (inp.hsaScope === 'self' || inp.hsaScope === 'family') ? inp.hsaScope : 'none';
     const hsaModeNow = inp.hsaMode === 'fixed' ? 'fixed' : 'max';
     $('wrap-hsaOptions').style.display = hsaScopeNow === 'none' ? 'none' : '';
@@ -2385,18 +2401,27 @@
             : (r.age >= 55 && state.inputs.catchup50 && (r.contrib.hsa || 0) > 0.5
               ? 'Includes +$1,000 Age 55+ HSA catch-up. Click to override.'
               : ''));
+        const empTip = (r.contrib.empAfterTax || 0) > 0.5
+          ? `402(g)/CU: ${fmtDollar(Math.max(0, r.contrib.emp401k - r.contrib.empAfterTax))} + After-Tax (Roth): ${fmtDollar(r.contrib.empAfterTax)}. Click to override.`
+          : '';
+        const vacPrapTip = (r.contrib.vacToPrap || 0) > 0.5
+          ? `Includes ${fmtDollar(r.contrib.vacToPrap)} Vacation Forfeiture. Click to override.`
+          : '';
+        const coTradTip = (vacPrapTip && r.contrib.coTrad > 0 && r.contrib.coRoth === 0) ? vacPrapTip : '';
+        const coRothTip = (vacPrapTip && r.contrib.coRoth > 0) ? vacPrapTip : '';
         const rhaParts = [];
         if ((r.contrib.rhaHourly || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.rhaHourly)} ($1/hr)`);
         if ((r.contrib.spill415c || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.spill415c)} 415(c) spill`);
-        const rha401 = Math.max(0, (r.contrib.rha || 0) - (r.contrib.rhaHourly || 0) - (r.contrib.spill415c || 0) - (r.milMakeupRha || 0));
+        const rha401 = Math.max(0, (r.contrib.rha || 0) - (r.contrib.rhaHourly || 0) - (r.contrib.spill415c || 0) - (r.contrib.vacToRha || 0) - (r.milMakeupRha || 0));
         if (rha401 > 0.5) rhaParts.push(`${fmtDollar(rha401)} 401(a)(17) spill`);
+        if ((r.contrib.vacToRha || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.vacToRha)} Vac. Forfeit`);
         if ((r.milMakeupRha || 0) > 0.5) rhaParts.push(`${fmtDollar(r.milMakeupRha)} USERRA`);
         const rhaTip = rhaParts.length ? `HRA / RHA: ${rhaParts.join(' + ')}. Click to override.` : '';
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}${yrBadge}</td>
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coTrad', r.contrib.coTrad, ovMap, clsMap.coTrad)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coRoth', r.contrib.coRoth, ovMap, clsMap.coRoth)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'emp401k', r.contrib.emp401k, ovMap, clsMap.emp401k)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coTrad', r.contrib.coTrad, ovMap, clsMap.coTrad, coTradTip)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'coRoth', r.contrib.coRoth, ovMap, clsMap.coRoth, coRothTip)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'emp401k', r.contrib.emp401k, ovMap, clsMap.emp401k, empTip)}
           ${showSpouse ? renderEditableCell('contrib', r.year, r.idx + 1, 'spouse401k', r.contrib.spouse401k, ovMap, clsMap.spouse401k) : ''}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'ira', r.contrib.ira, ovMap, clsMap.ira)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap, clsMap.brokerage)}
@@ -3657,6 +3682,13 @@
     $('in-emp401kMode').addEventListener('change', e => {
       state.inputs.emp401kMode = e.target.value;
       Array.from(e.target.querySelectorAll('option[data-custom="1"]')).forEach(o => { if (o.value !== e.target.value) o.remove(); });
+      $('wrap-afterTax401k').style.display = state.inputs.emp401kMode === 'Super Saver' ? '' : 'none';
+      recalculate();
+    });
+    $('in-vacForfeitDest').addEventListener('change', e => {
+      const dest = (e.target.value === 'rha' || e.target.value === 'prap') ? e.target.value : 'none';
+      state.inputs.vacForfeitDest = dest;
+      $('wrap-vacForfeit').style.display = dest === 'none' ? 'none' : '';
       recalculate();
     });
     $('in-iraScope').addEventListener('change', e => {

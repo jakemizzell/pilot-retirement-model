@@ -387,14 +387,15 @@
   ];
 
   const EMP_401K_MODES = [
-    { value: 'Max First', label: 'Max First (Fill 402(g) first)' },
-    { value: 'Max',       label: 'Max (Minimize 415(c) spill)' },
-    { value: '0.15',      label: '15% of Income' },
-    { value: '0.12',      label: '12% of Income' },
-    { value: '0.10',      label: '10% of Income' },
-    { value: '0.08',      label: '8% of Income' },
-    { value: '0.05',      label: '5% of Income' },
-    { value: '0',         label: '0% (Company contrib only)' }
+    { value: 'Super Saver', label: 'Super Saver (Max + After-Tax)' },
+    { value: 'Max First',   label: 'Max First (Fill 402(g) first)' },
+    { value: 'Max',         label: 'Max (Minimize 415(c) spill)' },
+    { value: '0.15',        label: '15% of Income' },
+    { value: '0.12',        label: '12% of Income' },
+    { value: '0.10',        label: '10% of Income' },
+    { value: '0.08',        label: '8% of Income' },
+    { value: '0.05',        label: '5% of Income' },
+    { value: '0',           label: '0% (Company contrib only)' }
   ];
 
   const IRA_MODES = [
@@ -648,10 +649,13 @@
     cola: 0.0275,
     profitSharing: 0,
     empContribType: 'Roth',       // 'Roth' | 'Traditional'
-    emp401kMode: 'Max First',     // 'Max First' | 'Max' | numeric string e.g. '0.10'
+    emp401kMode: 'Max',           // 'Super Saver' | 'Max First' | 'Max' | numeric string e.g. '0.10'
+    afterTax401kAmount: 0,        // Manual annual $ Voluntary After-Tax 401(k) (Super Saver / Mega Backdoor Roth; capped at remaining 415(c))
     spillCbpPct: 0.50,            // 0..1 share of 401(a)(17) spill routed to CBP (remainder to Active HRA / RHA; Schwab default 50/50)
     spill415cToRha: true,         // true = UPA rule (415(c) spill always 100% -> HRA/RHA); false = legacy Sheet parity (all spill -> CBP)
     rhaHourlyRate: 1,             // UPA $1.00 per paid flight credit hour into Active HRA / RHA (e.g., 75 hrs/mo = $900/yr)
+    vacForfeitDest: 'none',       // 'none' | 'rha' | 'prap' (UPA23 § 24-G-4 vacation forfeiture: up to 21 days × 4.25 hrs × hourly pay)
+    vacForfeitDays: 7,            // 1..21 vacation days forfeited/yr when vacForfeitDest !== 'none'
     iraMode: 'Max',               // 'Max' | numeric string e.g. '0.06'
     hsaScope: 'none',             // 'none' | 'family' | 'self' (HDHP only; stops at Age 65 for Medicare)
     hsaMode: 'max',               // 'max' (full IRS limit + 55+ catch-up) | 'fixed'

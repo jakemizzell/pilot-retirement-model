@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.2y" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2z" />
 </head>
 <body>
   <header class="topbar">
@@ -270,7 +270,7 @@
           </div>
           <div class="field-grid-2">
             <div class="field">
-              <label for="in-empContribType">Employee 401(k) Type <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Tax election for your employee 401(k) deferrals. If Traditional is chosen, age 50+ catch-up dollars automatically route to Roth 401(k) under SECURE 2.0.">?</span></label>
+              <label for="in-empContribType">401(k) Tax Type <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Tax election for your employee 401(k) deferrals. If Traditional is chosen, age 50+ catch-up and Super Saver after-tax dollars automatically route to Roth 401(k) under SECURE 2.0 / Mega Backdoor Roth.">?</span></label>
               <select id="in-empContribType">
                 <option value="Roth">Roth</option>
                 <option value="Traditional">Traditional</option>
@@ -285,8 +285,15 @@
             </div>
           </div>
           <div class="field">
-            <label for="in-emp401kMode">Employee 401(k) Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="'Max First' fills your full 402(g) limit first (any excess company DC blocked by the 415(c) cap spills 100% to Active HRA/RHA). 'Max' dials back employee deferrals in high-pay years to minimize 415(c) spill. Or pick a fixed % of pay.">?</span></label>
+            <label for="in-emp401kMode">Employee 401(k) Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="'Super Saver' maxes 402(g) + catch-up and adds a manual Voluntary After-Tax (Mega Backdoor Roth) contribution to crowd out Company DC into spill. 'Max First' fills 402(g) first. 'Max' (default) dials back deferrals in high-pay years to minimize 415(c) spill. Or pick a fixed % of pay.">?</span></label>
             <select id="in-emp401kMode"></select>
+          </div>
+          <div class="field sub-field" id="wrap-afterTax401k" style="display:none">
+            <label for="in-afterTax401kAmount">Voluntary After-Tax / Yr <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual Voluntary After-Tax 401(k) contribution on top of maxed 402(g) (prorated Year 1; automatically capped at remaining § 415(c) space = 415(c) − 402(g)). Converts into Roth 401(k) (Mega Backdoor Roth) and crowds out Company PRAP DC dollar-for-dollar into 415(c) HRA/RHA spill.">?</span></label>
+            <div class="input-wrap has-prefix">
+              <span class="input-prefix">$</span>
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-afterTax401kAmount" data-min="0" data-step="1000" />
+            </div>
           </div>
           <div class="field">
             <div class="slider-header">
@@ -304,6 +311,22 @@
               <button type="button" class="mini-pill" data-spill-cbp="25" title="25% MBCBP / 75% HRA/RHA">25/75</button>
               <button type="button" class="mini-pill" data-spill-cbp="0" title="0% MBCBP / 100% HRA/RHA">100% RHA</button>
             </div>
+          </div>
+          <div class="field">
+            <label for="in-vacForfeitDest">Forfeit Vacation? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional UPA23 § 24-G-4 Vacation Forfeiture: forfeit up to 21 vacation days/year (4:15 = 4.25 hrs/day × hourly pay rate, employer contribution with no extra 18% DC on top). Direct tax-free to Active HRA/RHA or to PRAP 401(k) (any excess over § 415(c) spills to HRA/RHA).">?</span></label>
+            <select id="in-vacForfeitDest">
+              <option value="none">No</option>
+              <option value="rha">Yes — To HRA / RHA</option>
+              <option value="prap">Yes — To PRAP 401(k)</option>
+            </select>
+          </div>
+          <div class="field sub-field" id="wrap-vacForfeit" style="display:none">
+            <label for="in-vacForfeitDays">Days Forfeited / Yr (Max 21) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Number of unawarded vacation days forfeited per year (1–21 days). Each day equals 4:15 (4.25 credit hours) × your blended hourly pay rate.">?</span></label>
+            <div class="input-wrap has-suffix">
+              <input type="number" id="in-vacForfeitDays" min="1" max="21" step="1" />
+              <span class="input-suffix">days</span>
+            </div>
+            <p class="hint-text" id="vac-forfeit-hint"></p>
           </div>
           <div class="field">
             <label for="in-coRothMode">Company 401(k) Roth Conversion <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Controls In-Plan Roth Conversion of your employer's direct 401(k) contributions. Choose Never (all pre-tax), Convert Under Income Cap (converts when modeled annual pay is below your inflation-indexed threshold), or Always (100% Roth).">?</span></label>
@@ -1353,7 +1376,7 @@
               <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; Pay Scale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month.</li>
               <li><strong>Pay-in-Arrears Simplification:</strong> Paychecks and 401(k) contributions are modeled on a calendar-year basis rather than shifting December flying into January. Over multi-decade horizons this 1-month lag has a negligible impact.</li>
               <li><strong>Equipment &amp; Seat Changes:</strong> Default progression anchors to your Year Hired (<code>Hire Yr</code> NB FO → <code>Yr +6</code> WB FO → <code>Yr +12</code> NB CA → <code>Yr +25</code> WB CA), effective in January. Any individual year can be overridden in <strong>Year-by-Year → Income</strong>.</li>
-              <li><strong>PRAP Spill &amp; HRA / RHA Rules:</strong> Models post-CBP UPA routing (no PRAP Cash): active credit hours earn <strong>$1/paid flight hour</strong> into Active HRA/RHA (e.g., $900/yr at 75 hrs/mo); <code>415(c)</code> spill below the IRS pay cap always routes <strong>100% to Active HRA/RHA</strong>; and <code>401(a)(17)</code> spill above the pay cap splits by your elected CBP / RHA % (Schwab default: 50/50). Combined HRA/RHA tracks in Total Net Worth but is <strong>excluded from Monthly Spend (SWR)</strong> and Goal Solver.</li>
+              <li><strong>PRAP Spill &amp; HRA / RHA Rules:</strong> Models post-CBP UPA routing (no PRAP Cash): active credit hours earn <strong>$1/paid flight hour</strong> into Active HRA/RHA (e.g., $900/yr at 75 hrs/mo); <code>415(c)</code> spill below the IRS pay cap always routes <strong>100% to Active HRA/RHA</strong>; and <code>401(a)(17)</code> spill above the pay cap splits by your elected CBP / RHA % (Schwab default: 50/50). Supports optional <strong>Super Saver</strong> (after-tax Mega Backdoor Roth to maximize 415(c) spill) and <strong>Vacation Forfeiture</strong> (up to 21 days × 4:15 hrs to HRA/RHA or PRAP). Combined HRA/RHA tracks in Total Net Worth but is <strong>excluded from Monthly Spend (SWR)</strong> and Goal Solver.</li>
               <li><strong>Health Savings Account (HSA):</strong> Optional for HDHP-eligible pilots (stops at Age 65 for Medicare and pauses on Military Leave). Compounds at your main Investment Return and counts in Monthly Spend (SWR), Goal Solver, and Tax-Free Share.</li>
               <li><strong>Return Sensitivity &amp; HYSA:</strong> Sensitivity bands (±1% / ±1.5% / ±2%) shift 401(k), IRA, HSA, Brokerage, MBCBP, and HRA/RHA returns; HYSA / Cash stays at its fixed APY and is excluded from SWR &amp; Goal Solver.</li>
             </ul>
@@ -1400,9 +1423,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.2v"></script>
-  <script src="js/engine.js?v=27.2v"></script>
-  <script src="js/charts.js?v=27.2v"></script>
-  <script src="js/app.js?v=27.2y"></script>
+  <script src="js/data.js?v=27.2z"></script>
+  <script src="js/engine.js?v=27.2z"></script>
+  <script src="js/charts.js?v=27.2z"></script>
+  <script src="js/app.js?v=27.2z"></script>
 </body>
 </html>
