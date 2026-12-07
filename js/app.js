@@ -4336,7 +4336,7 @@
     function refreshPsSpecialBar() {
       const isLcp = psSpKind === 'lcp';
       const isEval = psSpKind === 'evaluator';
-      $('ps-sp-bar-title').textContent = isLcp ? 'Add LCP:' : 'Add PI / Eval:';
+      $('ps-sp-bar-title').textContent = isLcp ? 'Add LCP:' : 'Add PI / Evaluator:';
       $('ps-sp-role-toggle').style.display = isLcp ? 'none' : '';
       $('ps-sp-eq-label').textContent = isLcp ? 'Equipment:' : '12-Yr CA Rate:';
       $('ps-sp-hrs-lbl').style.display = isLcp ? 'none' : '';
