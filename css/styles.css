@@ -84,6 +84,18 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Hide native browser number spin arrows globally for clean Light & Dark UI */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Top Navigation Header */
 .topbar {
   position: static;
@@ -1324,20 +1336,6 @@ table.bucket-table td:first-child {
   font-size: 12px !important;
 }
 
-.ps-rate-input,
-.ps-controls input[type="number"] {
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
-
-.ps-rate-input::-webkit-outer-spin-button,
-.ps-rate-input::-webkit-inner-spin-button,
-.ps-controls input[type="number"]::-webkit-outer-spin-button,
-.ps-controls input[type="number"]::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
 /* Notes & Rules Grid */
 .rules-grid {
   display: grid;
@@ -1915,17 +1913,6 @@ tr.stress-row-active td {
 .agr-seat-toggle .seg-btn {
   text-align: center;
   padding: 6px 8px;
-}
-
-#stress-agr-view input[type="number"]::-webkit-outer-spin-button,
-#stress-agr-view input[type="number"]::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-#stress-agr-view input[type="number"] {
-  -moz-appearance: textfield;
-  appearance: textfield;
 }
 
 .agr-cards-grid {
