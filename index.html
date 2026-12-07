@@ -6,21 +6,21 @@
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
   <title>Airline Pilot Earnings &amp; Retirement Model · v27.2</title>
-  <meta name="description" content="100% private, client-side airline pilot career earnings, 401(k), MBCBP spill, Goal Solver, and historical market &amp; career stress test calculator." />
+  <meta name="description" content="100% private, client-side airline pilot career earnings, 401(k), MBCBP &amp; HRA/RHA spill, Goal Solver, Stress Test, and Military Transition Planner calculator." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://pilot-retirement-model.pages.dev/" />
   <meta property="og:site_name" content="Airline Pilot Earnings &amp; Retirement Model" />
   <meta property="og:title" content="Airline Pilot Earnings &amp; Retirement Model · v27.2" />
-  <meta property="og:description" content="100% private, client-side airline pilot earnings &amp; retirement calculator — 2023–2027 IRS rules, editable Pay Scales, MBCBP spill, Goal Solver, and Historical Market &amp; Career Stress Test." />
+  <meta property="og:description" content="100% private, client-side airline pilot earnings &amp; retirement calculator — 2023–2027 IRS rules, editable Pay Scales, MBCBP &amp; HRA/RHA spill, Goal Solver, and Scenarios (Stress Test &amp; Military Transition Planner)." />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Airline Pilot Earnings &amp; Retirement Model · v27.2" />
-  <meta name="twitter:description" content="100% private, client-side airline pilot earnings &amp; retirement calculator with editable Pay Scales, Goal Solver, and Stress Test." />
+  <meta name="twitter:description" content="100% private, client-side airline pilot earnings &amp; retirement calculator with editable Pay Scales, Goal Solver, and Scenarios." />
   <link rel="manifest" href="manifest.json?v=27.2" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%230B2545'/%3E%3Cpath d='M8 21l20-8-8 14-3-6-9 0z' fill='%2360A5FA'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.2p" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2u" />
 </head>
 <body>
   <header class="topbar">
@@ -90,7 +90,7 @@
           </div>
           <div class="field">
             <div class="slider-header">
-              <label for="in-bcRate">Company 401(k) Contribution Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Direct employer retirement contribution % (also called DC, Non-Elective / NEC, or B/C Fund — e.g., 16%–18% at major airlines, or enter your employer's match %). Under United UPA23 2023–2025 at 17% automatically steps up to 18% effective January 2026. Excess above IRS limits spills into MBCBP.">?</span></label>
+              <label for="in-bcRate">Company 401(k) Contribution Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Direct employer retirement contribution % (also called DC, Non-Elective / NEC, or B/C Fund — e.g., 16%–18% at major airlines, or enter your employer's match %). Under United UPA23 2023–2025 at 17% automatically steps up to 18% effective January 2026. Excess above IRS limits spills into Active HRA/RHA (415(c)) and your elected MBCBP / HRA-RHA split (401(a)(17)).">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-bcRate" class="slider-num" min="0" max="30" step="0.5" />
                 <span class="input-suffix">%</span>
@@ -136,10 +136,17 @@
             </div>
           </div>
           <div class="field">
-            <label for="in-balMBCBP">MBCBP <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Market-Based Cash Balance Plan balance. Assumes 100% of company contribution spill above IRS 415(c) / 401(a)(17) limits flows here and compounds at your MBCBP Return Rate (No RHA/HRA and cash overflow elections modeled).">?</span></label>
+            <label for="in-balMBCBP">MBCBP <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Market-Based Cash Balance Plan balance. Receives your elected % of 401(a)(17) company DC spill above the IRS compensation limit (default 50% CBP / 50% HRA/RHA) and compounds at your MBCBP Return Rate.">?</span></label>
             <div class="input-wrap has-prefix">
               <span class="input-prefix">$</span>
               <input type="text" inputmode="numeric" autocomplete="off" id="in-balMBCBP" data-min="0" data-step="1000" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="in-balRHA">HRA / RHA <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined Active HRA &amp; Retiree Health Account (RHA VEBA) balance. Active HRA funds over $15k auto-sweep to RHA twice per year (100% sweeps at retirement). Receives $1 per paid flight credit hour ($900/yr at 75 hrs/mo), 100% of 415(c) spill below the pay cap, plus your elected HRA/RHA share of 401(a)(17) spill. Tax-free for qualified medical expenses only, non-estateable past pilot + spouse, and excluded from Monthly Spend (SWR) &amp; Goal Solver.">?</span></label>
+            <div class="input-wrap has-prefix">
+              <span class="input-prefix">$</span>
+              <input type="text" inputmode="numeric" autocomplete="off" id="in-balRHA" data-min="0" data-step="1000" />
             </div>
           </div>
           <div class="field">
@@ -181,13 +188,23 @@
           </div>
           <div class="field">
             <div class="slider-header">
-              <label for="in-mbcbpReturn">MBCBP Return Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected annual nominal return for Market-Based Cash Balance Plan funds (typically a conservative/balanced allocation).">?</span></label>
+              <label for="in-mbcbpReturn">MBCBP Return Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected annual nominal return for Market-Based Cash Balance Plan funds (typically a conservative ~30% equity / 70% fixed-income trust allocation).">?</span></label>
               <div class="input-wrap has-suffix">
                 <input type="number" id="in-mbcbpReturn" class="slider-num" min="0" max="20" step="0.25" />
                 <span class="input-suffix">%</span>
               </div>
             </div>
             <input type="range" id="sl-mbcbpReturn" min="1" max="12" step="0.25" />
+          </div>
+          <div class="field">
+            <div class="slider-header">
+              <label for="in-rhaReturn">HRA / RHA Return Rate <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Expected annual nominal return for combined Active HRA / RHA VEBA funds. RHA invests in a Vanguard Target Retirement Fund dated 5 years earlier than normal retirement (more equity than CBP, more conservative than 100% stocks; default 7.0%). Shifts with ± return sensitivity cones and is excluded from Monthly Spend (SWR).">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="in-rhaReturn" class="slider-num" min="0" max="20" step="0.25" />
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+            <input type="range" id="sl-rhaReturn" min="1" max="12" step="0.25" />
           </div>
           <div class="field">
             <div class="slider-header">
@@ -221,7 +238,7 @@
         <div class="card-body">
           <div class="field">
             <div class="slider-header">
-              <label for="in-hoursPerMonth">Credit Hours / Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Average monthly airline flight pay credit hours (excludes per diem & non-airline income).">?</span></label>
+              <label for="in-hoursPerMonth">Credit Hours / Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Average monthly airline flight pay credit hours (excludes per diem &amp; non-airline income). Also accrues $1/paid flight hour into Active HRA / RHA (e.g., 75 hrs/mo = $900/yr).">?</span></label>
               <div class="input-wrap">
                 <input type="number" id="in-hoursPerMonth" class="slider-num" style="padding-right:8px!important" min="1" max="150" step="1" />
               </div>
@@ -258,8 +275,25 @@
             </div>
           </div>
           <div class="field">
-            <label for="in-emp401kMode">Employee 401(k) Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="'Max First' fills your full 402(g) limit first (excess company contributions spill into MBCBP). 'Max' dials back employee deferrals in high-pay years to minimize MBCBP spill. Or pick a fixed % of pay.">?</span></label>
+            <label for="in-emp401kMode">Employee 401(k) Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="'Max First' fills your full 402(g) limit first (any excess company DC blocked by the 415(c) cap spills 100% to Active HRA/RHA). 'Max' dials back employee deferrals in high-pay years to minimize 415(c) spill. Or pick a fixed % of pay.">?</span></label>
             <select id="in-emp401kMode"></select>
+          </div>
+          <div class="field">
+            <div class="slider-header">
+              <label for="in-spillCbpPct">401(a)(17) Spill to CBP <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="SchwabPlan election for Company DC earned on pay above the IRS 401(a)(17) pay cap ($375k in 2027). Splits by % between MBCBP and Active HRA/RHA (Schwab default: 50% CBP / 50% HRA/RHA; PRAP Cash ends upon CBP launch). Note: 415(c) spill below the pay cap ALWAYS routes 100% to Active HRA/RHA under UPA rules.">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="in-spillCbpPct" class="slider-num" min="0" max="100" step="1" />
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+            <input type="range" id="sl-spillCbpPct" min="0" max="100" step="5" />
+            <div class="mini-pills" id="spill-cbp-presets" style="margin-top:6px">
+              <button type="button" class="mini-pill" data-spill-cbp="100" title="100% MBCBP / 0% HRA/RHA">100% CBP</button>
+              <button type="button" class="mini-pill" data-spill-cbp="75" title="75% MBCBP / 25% HRA/RHA">75/25</button>
+              <button type="button" class="mini-pill" data-spill-cbp="50" title="50% MBCBP / 50% HRA/RHA (Schwab Default)">50/50</button>
+              <button type="button" class="mini-pill" data-spill-cbp="25" title="25% MBCBP / 75% HRA/RHA">25/75</button>
+              <button type="button" class="mini-pill" data-spill-cbp="0" title="0% MBCBP / 100% HRA/RHA">100% RHA</button>
+            </div>
           </div>
           <div class="field">
             <label for="in-coRothMode">Company 401(k) Roth Conversion <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Controls In-Plan Roth Conversion of your employer's direct 401(k) contributions. Choose Never (all pre-tax), Convert Under Income Cap (converts when modeled annual pay is below your inflation-indexed threshold), or Always (100% Roth).">?</span></label>
@@ -357,8 +391,9 @@
             <select id="in-iraMode"></select>
           </div>
           <div class="field">
-            <label for="in-brokerageMode">Brokerage Contribution <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Enter a fixed annual dollar amount with an optional yearly % increase, or choose a percentage of your gross modeled annual airline pay.">?</span></label>
+            <label for="in-brokerageMode">Brokerage Contribution <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose None, enter a fixed annual dollar amount with an optional yearly % increase, or choose a percentage of your gross modeled annual airline pay.">?</span></label>
             <select id="in-brokerageMode">
+              <option value="none">None</option>
               <option value="fixed">Fixed Annual Amount</option>
               <option value="pct">% of Income</option>
             </select>
@@ -372,7 +407,7 @@
               </div>
             </div>
           </div>
-          <div class="field sub-field" id="wrap-brokerageFixed">
+          <div class="field sub-field" id="wrap-brokerageFixed" style="display:none">
             <div class="field-grid-2">
               <div class="field">
                 <label for="in-brokerageFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual dollar amount invested into your taxable brokerage account (prorated for remaining months in Year 1).">?</span></label>
@@ -434,7 +469,7 @@
             <input type="range" id="sl-pct764" min="0" max="100" step="5" />
           </div>
           <div class="field" style="margin-top:8px">
-            <label for="in-milLeaveEnabled">Military Leave (AGR / Orders)? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Models an extended active-duty military leave (AGR / orders) across the selected calendar years. Under USERRA, longevity keeps accruing while airline pay &amp; Employee 401(k) PRAP deferrals pause (IRA, Brokerage &amp; Spouse 401(k) continue); missed Company PRAP / MBCBP contributions (tested against each leave year's IRS limits, with 0% lost-earnings accrual) deposit as a lump sum upon return the following year.">?</span></label>
+            <label for="in-milLeaveEnabled">Military Leave (AGR / Orders)? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Models an extended active-duty military leave (AGR / orders) across the selected calendar years. Under USERRA, longevity keeps accruing while airline pay &amp; Employee 401(k) PRAP deferrals pause (IRA, Brokerage &amp; Spouse 401(k) continue); missed Company PRAP / MBCBP / RHA spill contributions (tested against each leave year's IRS limits, with 0% lost-earnings accrual) deposit as a lump sum upon return the following year.">?</span></label>
             <select id="in-milLeaveEnabled">
               <option value="No">No</option>
               <option value="Yes">Yes</option>
@@ -502,7 +537,7 @@
           <button type="button" class="tab-btn" data-tab="payscale" role="tab">Pay Scale</button>
           <button type="button" class="tab-btn" data-tab="ledger" role="tab">Year-by-Year</button>
           <button type="button" class="tab-btn" data-tab="goal" role="tab">Goal Solver</button>
-          <button type="button" class="tab-btn" data-tab="stress" role="tab">Stress Test</button>
+          <button type="button" class="tab-btn" data-tab="stress" role="tab">Scenarios</button>
           <button type="button" class="tab-btn" data-tab="rules" role="tab">Notes &amp; Rules</button>
         </div>
       </div>
@@ -533,7 +568,7 @@
             <div class="kpi-sub tnum" id="kpi-earn-sub">Today's $: $0</div>
           </div>
           <div class="kpi-card kpi-navy">
-            <div class="kpi-label"><span id="kpi-roth-label-txt">Age 65 Tax-Free Share</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined share of your KPI Focus age portfolio held in Roth 401(k) plus IRA (assuming Roth / Backdoor Roth IRA). See the Tax-Bucket table below for the exact 5-account split.">?</span></div>
+            <div class="kpi-label"><span id="kpi-roth-label-txt">Age 65 Tax-Free Share</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Combined share of your KPI Focus age net worth held in Roth 401(k) plus IRA (assuming Roth / Backdoor Roth IRA). Medical-only HRA/RHA is shown separately in the Tax-Bucket table below.">?</span></div>
             <div class="kpi-value tnum" id="kpi-roth-val">0%</div>
             <div class="kpi-sub tnum" id="kpi-roth-sub">Roth 401(k) + IRA (if Roth)</div>
           </div>
@@ -599,7 +634,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title"><span class="sens-badge sens-badge-low" id="sens-low-badge">-1.5% Return</span>Conservative Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Reduces your Investment Return by the selected sensitivity band for 401(k), IRA, Brokerage accounts, and MBCBP.">?</span></h2>
+                <h2 class="panel-title"><span class="sens-badge sens-badge-low" id="sens-low-badge">-1.5% Return</span>Conservative Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Reduces your Investment Return by the selected sensitivity band for 401(k), IRA, Brokerage, MBCBP, and HRA/RHA accounts (HYSA remains at its fixed APY).">?</span></h2>
                 <p class="panel-subtitle" id="sens-low-sub"></p>
               </div>
             </div>
@@ -621,7 +656,7 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title"><span class="sens-badge sens-badge-high" id="sens-high-badge">+1.5% Return</span>Optimistic Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Increases your Investment Return by the selected sensitivity band for 401(k), IRA, Brokerage accounts, and MBCBP.">?</span></h2>
+                <h2 class="panel-title"><span class="sens-badge sens-badge-high" id="sens-high-badge">+1.5% Return</span>Optimistic Scenario <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Increases your Investment Return by the selected sensitivity band for 401(k), IRA, Brokerage, MBCBP, and HRA/RHA accounts (HYSA remains at its fixed APY).">?</span></h2>
                 <p class="panel-subtitle" id="sens-high-sub"></p>
               </div>
             </div>
@@ -645,8 +680,8 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title"><span id="bucket-card-title">Age 65 Tax-Bucket Breakdown (Base Return)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Shows how your projected portfolio at the selected KPI Focus age splits across Ordinary Income (Traditional 401(k) &amp; MBCBP), Tax-Free (Roth 401(k)), IRA, and Capital Gains (Brokerage).">?</span></h2>
-              <p class="panel-subtitle">Exact 5-account split matching Balances (Current) — IRA shown separately without assuming Roth vs. Pre-Tax</p>
+              <h2 class="panel-title"><span id="bucket-card-title">Age 65 Tax-Bucket Breakdown (Base Return)</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Shows how your projected net worth at the selected KPI Focus age splits across Ordinary Income (Traditional 401(k) &amp; MBCBP), Tax-Free (Roth 401(k)), IRA, Capital Gains (Brokerage), plus Medical-Only HRA/RHA, HYSA/Cash, and Real Estate Equity when active (excluded from SWR).">?</span></h2>
+              <p class="panel-subtitle">Exact account split matching Balances (Current) — IRA shown separately without assuming Roth vs. Pre-Tax; HRA/RHA &amp; HYSA excluded from SWR</p>
             </div>
           </div>
           <div class="bucket-bar-wrap">
@@ -811,7 +846,7 @@
             </div>
 
             <div class="goal-nest-box">
-              <div class="goal-nest-label"><span>Required Nest Egg</span><span class="label-sub-row">(Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Invested portfolio needed at your Target Age to fund your Target Monthly Spend (after subtracting active pensions, deferred pension bridge credits, and investment rental cash flow from Section 6) at your Safe Withdrawal Rate. Primary residence equity is excluded.">?</span></span></div>
+              <div class="goal-nest-label"><span>Required Nest Egg</span><span class="label-sub-row">(Today's $) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Invested portfolio needed at your Target Age to fund your Target Monthly Spend (after subtracting active pensions, deferred pension bridge credits, and investment rental cash flow from Section 6) at your Safe Withdrawal Rate. HRA/RHA, HYSA, and primary residence equity are excluded.">?</span></span></div>
               <div class="goal-nest-val tnum" id="goal-req-nw">$0</div>
               <div class="goal-nest-sub tnum" id="goal-req-sub">$0/yr at 4.0% SWR</div>
             </div>
@@ -916,12 +951,12 @@
         </div>
       </div>
 
-      <!-- TAB 5: HISTORICAL MARKET & CAREER STRESS TEST -->
+      <!-- TAB 5: SCENARIOS (STRESS TEST & MILITARY TRANSITION PLANNER) -->
       <div class="tab-panel" id="tab-stress">
-        <div class="stress-mode-bar" role="tablist" aria-label="Stress Test Modes">
+        <div class="stress-mode-bar" role="tablist" aria-label="Scenario Modes">
           <div class="seg-toggle">
             <button type="button" class="seg-btn active" data-stress-mode="historical" role="tab">Historical Market &amp; Career Stress</button>
-            <button type="button" class="seg-btn" data-stress-mode="agr" role="tab">AGR / Mil-Leave Timing (3-Way)</button>
+            <button type="button" class="seg-btn" data-stress-mode="agr" role="tab">Military Transition Planner</button>
           </div>
           <span class="agr-sync-pill" id="agr-sync-age" style="display:none">Synced to Overview Age 31</span>
         </div>
@@ -930,7 +965,7 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Historical Market &amp; Career Stress Test <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Tests your exact sidebar career plan against real 1928–2025 US S&amp;P 500 total returns, 10-Year US Treasury bond returns, and US CPI inflation—plus optional airline furlough, industry stagnation, or UPA23 Loss of Medical (LTD) career shocks with customizable timelines. Pick 'Career Shock Only' to isolate a career shock under your steady Base Plan returns without a historical market crash. MBCBP uses a conservative 35/65 stock/bond mix during historical stress years.">?</span></h2>
+              <h2 class="panel-title">Historical Market &amp; Career Stress Test <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Tests your exact sidebar career plan against real 1928–2025 US S&amp;P 500 total returns, 10-Year US Treasury bond returns, and US CPI inflation—plus optional airline furlough, industry stagnation, bankruptcy pay cut, or UPA23 Loss of Medical (LTD) career shocks with customizable timelines. Pick 'Career Shock Only' to isolate a career shock under your steady Base Plan returns without a historical market crash. MBCBP uses a 35/65 stock/bond mix and HRA/RHA uses a 55/45 mix during historical stress years.">?</span></h2>
               <p class="panel-subtitle">Replay real historical crashes, stagflation, or isolate an airline career shock under steady Base Plan returns—all in Today's $.</p>
             </div>
             <div class="panel-controls">
@@ -1097,12 +1132,12 @@
         </div>
         </div>
 
-        <!-- AGR / MIL-LEAVE TIMING (3-WAY COMPARISON MODE) -->
+        <!-- MILITARY TRANSITION PLANNER (3-WAY COMPARISON MODE) -->
         <div id="stress-agr-view" style="display:none">
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">AGR / Mil-Leave Timing — 3-Way Career Path Comparison <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Compares three Guard/Reserve military career paths through Target Retirement Age using your exact sidebar airline pay scale, investment returns, IRS limits, and existing USERRA DC make-up logic: Path A (Hire First + USERRA Mil Leave), Path B (Finish 20 AGR First), and Path C (Leave AGR Now — Separate Cleanly, Drop to DSG, or 20+ YOS Retired Reserve).">?</span></h2>
+                <h2 class="panel-title">Military Transition Planner <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Compares three Guard/Reserve military career paths through Target Retirement Age using your exact sidebar airline pay scale, investment returns, IRS limits, and existing USERRA DC make-up logic: Path A (Hire First + USERRA Mil Leave), Path B (Finish 20 AGR First), and Path C (Leave AGR Now — Separate Cleanly, Drop to DSG, or 20+ YOS Retired Reserve).">?</span></h2>
                 <p class="panel-subtitle">Compare hiring at the airline first with USERRA military leave, finishing a 20-year AGR retirement first, or leaving AGR now for full-time airline compounding (with optional DSG / Retired Reserve pension).</p>
               </div>
               <div class="panel-controls">
@@ -1116,6 +1151,7 @@
                   <button type="button" class="mini-pill" data-stress-age="62">62</button>
                   <button type="button" class="mini-pill active" data-stress-age="65">65</button>
                 </div>
+                <button type="button" class="btn btn-sm" id="btn-agr-png" title="Download high-resolution PNG screenshot of the Military Transition Planner">📷 Save PNG</button>
               </div>
             </div>
 
@@ -1198,7 +1234,7 @@
               <!-- Row 3: Synced Birth Year + Path C Guard/Reserve Pension & Reduced Retirement Age -->
               <div class="agr-pathc-bar">
                 <div class="field">
-                  <label for="in-agrBirthYear">Birth Year <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Synced two-way with Section 1 Birth Year. AGR / Mil-Leave Timing assumes Day-1 airline hire starts today, so Birth Year (Current Age) — not Year Hired — drives your timeline to Age 65.">?</span></label>
+                  <label for="in-agrBirthYear">Birth Year <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Synced two-way with Section 1 Birth Year. Military Transition Planner assumes Day-1 airline hire starts today, so Birth Year (Current Age) — not Year Hired — drives your timeline to Age 65.">?</span></label>
                   <div class="input-wrap has-suffix">
                     <input type="number" id="in-agrBirthYear" min="1960" max="2010" step="1" />
                     <span class="input-suffix" id="agr-birth-age">Age 30</span>
@@ -1246,7 +1282,7 @@
             </div>
             <div class="chart-wrap">
               <div class="chart-legend" id="agr-legend"></div>
-              <svg class="svg-chart" id="agr-svg" role="img" aria-label="AGR / Mil-Leave Timing Combined Wealth Trajectory Chart"></svg>
+              <svg class="svg-chart" id="agr-svg" role="img" aria-label="Military Transition Planner Combined Wealth Trajectory Chart"></svg>
               <div class="chart-tooltip" id="agr-tooltip"></div>
             </div>
           </div>
@@ -1268,11 +1304,12 @@
           <div class="rule-card">
             <h3>Caveats &amp; Customization</h3>
             <ul>
-              <li><strong>Airline Pay Only:</strong> Models flight credit hours + profit sharing only—excludes per diem, military/Guard pay, and spouse income. Under <strong>Section 5</strong>, there is an option to account for a Military Tour from a PRAP perspective.</li>
-              <li><strong>Pay Rate Overrides:</strong> Under <strong>Pay Scale</strong>, you can customize equipment names and hourly rates, add custom aircraft fleets, or add future contract years that differ from a standard COLA-adjusted rate.</li>
-              <li><strong>Year-by-Year Overrides:</strong> Under <strong>Year-by-Year</strong>, you can manually adjust balances or contributions for any year.</li>
-              <li>Enter your desired monthly spending in retirement under <strong>Goal Solver</strong> to get savings recommendations based on your balances and assumptions.</li>
-              <li>Model "What if?" scenarios with <strong>Stress Test</strong> — including major pay cuts, years on Loss of Medical (LTD), furloughs, industry stagnation, and/or real historical markets.</li>
+              <li><strong>Airline Pay Only (Plus Optional Household Assets):</strong> Models flight credit hours + profit sharing only—excludes per diem and spouse W-2 income. Use <strong>Section 4</strong> for optional Spouse 401(k) &amp; HYSA contributions, <strong>Section 5</strong> for an extended USERRA Military Tour, and <strong>Section 6</strong> for Pensions / Fixed Income (Military, VA, Social Security) and Real Estate.</li>
+              <li><strong>Pay Rate Overrides:</strong> Under <strong>Pay Scale</strong>, you can customize equipment names and hourly rates, add custom aircraft fleets, adjust your <strong>767-400 Blend</strong>, or add future contract years that differ from a standard COLA-adjusted rate.</li>
+              <li><strong>Year-by-Year Overrides:</strong> Under <strong>Year-by-Year</strong>, you can manually adjust any year's seat, balance (including <code>+</code>/<code>-</code> windfalls), or contribution (including HRA/RHA &amp; MBCBP).</li>
+              <li><strong>Goal Solver:</strong> Enter your desired monthly retirement spend under <strong>Goal Solver</strong> to solve the minimum personal savings rate needed (automatically incorporating pensions, deferred pension cash-bridge reserves, and net rental cash flow).</li>
+              <li><strong>Scenarios — Stress Test:</strong> Model "What if?" shocks (real 1928–2025 markets, bankruptcy pay cuts, UPA23 Loss of Medical LTD, furloughs, stagnation).</li>
+              <li><strong>Scenarios — Military Transition Planner:</strong> Convince your buddies to get a line number at the very least by modeling hiring first with USERRA leave vs. finishing 20 AGR first vs. leaving AGR now (Separate, Drop to DSG, or 20+ YOS Retired Reserve).</li>
             </ul>
           </div>
 
@@ -1281,15 +1318,16 @@
             <ul>
               <li><strong>Exact Calendar Timing:</strong> Year 1 prorates remaining months from your Current Month; Pay Scale blends adjacent longevity steps around your Hire Month; Milestones interpolate to your Birth Month.</li>
               <li><strong>Pay-in-Arrears Simplification:</strong> Paychecks and 401(k) contributions are modeled on a calendar-year basis rather than shifting December flying into January. Over multi-decade horizons this 1-month lag has a negligible impact.</li>
-              <li><strong>Equipment &amp; Seat Changes:</strong> Future seat changes are kept simple by year, effective in January. Any single year can still be tweaked in the <strong>Year-by-Year → Contributions</strong> table.</li>
-              <li><strong>Return Sensitivity Bands (±1% / ±1.5% / ±2%):</strong> Shifts 401(k), IRA, Brokerage, and MBCBP returns.</li>
+              <li><strong>Equipment &amp; Seat Changes:</strong> Default progression anchors to your Year Hired (<code>Hire Yr</code> NB FO → <code>Yr +6</code> WB FO → <code>Yr +12</code> NB CA → <code>Yr +25</code> WB CA), effective in January. Any individual year can be overridden in <strong>Year-by-Year → Income</strong>.</li>
+              <li><strong>PRAP Spill &amp; HRA / RHA Rules:</strong> Models post-CBP UPA routing (no PRAP Cash): active credit hours earn <strong>$1/paid flight hour</strong> into Active HRA/RHA (e.g., $900/yr at 75 hrs/mo); <code>415(c)</code> spill below the IRS pay cap always routes <strong>100% to Active HRA/RHA</strong>; and <code>401(a)(17)</code> spill above the pay cap splits by your elected CBP / RHA % (Schwab default: 50/50). Combined HRA/RHA tracks in Total Net Worth but is <strong>excluded from Monthly Spend (SWR)</strong> and Goal Solver.</li>
+              <li><strong>Return Sensitivity &amp; HYSA:</strong> Sensitivity bands (±1% / ±1.5% / ±2%) shift 401(k), IRA, Brokerage, MBCBP, and HRA/RHA returns; HYSA / Cash stays at its fixed APY and is excluded from SWR &amp; Goal Solver.</li>
             </ul>
           </div>
 
           <div class="rule-card">
             <h3>2023–2027 Pay Rates &amp; IRS Rules</h3>
             <ul>
-              <li><strong>Pay Scales &amp; COLA:</strong> Uses actual United pay rates from 2023 (post-UPA23 snap-up) through 2027. After your latest contract year, Post-Contract COLA (2.75% default) follows a repeating 6-year contract cycle: 2-year negotiation pause (flat rates), then 4 active contract years with annual COLA raises, repeating until retirement (e.g., 2028–2029 pause, 2030–2033 active, 2034–2035 pause, 2036–2039 active). Because pay stays flat during negotiation pauses, real pay gradually loses purchasing power over a career even when COLA equals Inflation.</li>
+              <li><strong>Pay Scales &amp; COLA:</strong> Uses actual United pay rates from 2023 (post-UPA23 snap-up) through 2027, including the <code>17% → 18%</code> PRAP DC step-up effective Jan 2026 when starting in 2023–2025. After your latest contract year, Post-Contract COLA (2.75% default) follows a repeating 6-year cycle: 2-year negotiation pause (flat rates), then 4 active contract years with annual COLA raises. Because pay stays flat during negotiation pauses, real pay gradually loses purchasing power over a career even when COLA equals Inflation.</li>
               <li><strong>IRS Limits:</strong> Supports published IRS notices from 2023 through 2027; 2028+ uses your inflation rate (floored to statutory IRS increments) to project future limits.</li>
             </ul>
           </div>
@@ -1327,9 +1365,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.2p"></script>
-  <script src="js/engine.js?v=27.2p"></script>
-  <script src="js/charts.js?v=27.2p"></script>
-  <script src="js/app.js?v=27.2p"></script>
+  <script src="js/data.js?v=27.2u"></script>
+  <script src="js/engine.js?v=27.2u"></script>
+  <script src="js/charts.js?v=27.2u"></script>
+  <script src="js/app.js?v=27.2u"></script>
 </body>
 </html>

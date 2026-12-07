@@ -376,7 +376,7 @@
 
   const EMP_401K_MODES = [
     { value: 'Max First', label: 'Max First (Fill 402(g) first)' },
-    { value: 'Max',       label: 'Max (Minimize MBCBP spill)' },
+    { value: 'Max',       label: 'Max (Minimize 415(c) spill)' },
     { value: '0.15',      label: '15% of Income' },
     { value: '0.12',      label: '12% of Income' },
     { value: '0.10',      label: '10% of Income' },
@@ -618,12 +618,14 @@
     balTrad401k: 0,
     balBrokerage: 0,
     balMBCBP: 0,
+    balRHA: 0,
     balHYSA: 0,
 
     // 3. Investment Assumptions
     inflationRate: 0.03,
     investmentReturn: 0.09,
     mbcbpReturn: 0.065,
+    rhaReturn: 0.07,
     hysaReturn: 0.038,
     withdrawalRate: 0.04,
     sensitivityBand: 0.015,       // 0.01 | 0.015 | 0.02
@@ -634,11 +636,14 @@
     profitSharing: 0,
     empContribType: 'Roth',       // 'Roth' | 'Traditional'
     emp401kMode: 'Max First',     // 'Max First' | 'Max' | numeric string e.g. '0.10'
+    spillCbpPct: 0.50,            // 0..1 share of 401(a)(17) spill routed to CBP (remainder to Active HRA / RHA; Schwab default 50/50)
+    spill415cToRha: true,         // true = UPA rule (415(c) spill always 100% -> HRA/RHA); false = legacy Sheet parity (all spill -> CBP)
+    rhaHourlyRate: 1,             // UPA $1.00 per paid flight credit hour into Active HRA / RHA (e.g., 75 hrs/mo = $900/yr)
     iraMode: 'Max',               // 'Max' | numeric string e.g. '0.06'
     catchup50: true,              // true ('Yes') | false ('No')
     coRothMode: 'never',          // 'never' | 'under_cap' | 'always'
     coRothCap: 218250,            // Today's $ income cap for In-Plan Roth conversion (inflation-indexed)
-    brokerageMode: 'fixed',       // 'fixed' | 'pct'
+    brokerageMode: 'none',        // 'none' | 'fixed' | 'pct'
     brokeragePct: 0,
     brokerageFixedAmount: 0,      // Manual annual $ brokerage contribution (prorated Yr 1)
     brokerageAnnualIncrease: 0,   // Optional annual % increase for fixed brokerage contribution

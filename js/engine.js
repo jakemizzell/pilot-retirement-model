@@ -42,10 +42,13 @@
   }
 
   function resolveBrokerageMode(rawInputs, mergedInputs) {
-    if (rawInputs && rawInputs.brokerageMode === undefined && Number(rawInputs.brokeragePct) > 0) {
-      return 'pct';
+    if (rawInputs && rawInputs.brokerageMode === undefined) {
+      if (Number(rawInputs.brokeragePct) > 0) return 'pct';
+      if (Number(rawInputs.brokerageFixedAmount) > 0) return 'fixed';
     }
-    return mergedInputs.brokerageMode === 'pct' ? 'pct' : 'fixed';
+    if (mergedInputs.brokerageMode === 'pct') return 'pct';
+    if (mergedInputs.brokerageMode === 'fixed') return 'fixed';
+    return 'none';
   }
 
   function applyBalanceOverride(curr, ovVal) {
@@ -450,19 +453,64 @@
     return { principalPaid, annualCashFlow };
   }
 
-  function computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17, lim415c) {
+  function resolveSpillSettings(inputs) {
+    const rawPct = inputs && inputs.spillCbpPct;
+    const spillCbpPct = (rawPct !== undefined && rawPct !== null && rawPct !== '' && Number.isFinite(Number(rawPct)))
+      ? Math.min(1, Math.max(0, Number(rawPct)))
+      : 0.50;
+    const spill415cToRha = !inputs || inputs.spill415cToRha !== false;
+    const rawHr = inputs && inputs.rhaHourlyRate;
+    const rhaHourlyRate = (rawHr !== undefined && rawHr !== null && rawHr !== '' && Number.isFinite(Number(rawHr)))
+      ? Math.max(0, Number(rawHr))
+      : 1;
+    return { spillCbpPct, spill415cToRha, rhaHourlyRate };
+  }
+
+  function computeSpillSplit(annualPay, eligPay, yrBcRate, coPrapTotal, spillCbpPct, spill415cToRha) {
+    const totalCoDc = Math.max(0, annualPay * yrBcRate);
+    const totalSpill = Math.max(0, totalCoDc - coPrapTotal);
+    if (totalSpill <= 0) return { mbcbp: 0, rha: 0, spill415c: 0, spill401a17: 0 };
+    const raw401a17 = Math.max(0, (annualPay - eligPay) * yrBcRate);
+    const spill401a17 = Math.min(totalSpill, raw401a17);
+    const spill415c = Math.max(0, totalSpill - spill401a17);
+    const cbpShare = Math.min(1, Math.max(0, Number(spillCbpPct)));
+    if (spill415cToRha) {
+      return {
+        mbcbp: spill401a17 * cbpShare,
+        rha: spill415c + spill401a17 * (1 - cbpShare),
+        spill415c,
+        spill401a17
+      };
+    }
+    return {
+      mbcbp: totalSpill * cbpShare,
+      rha: totalSpill * (1 - cbpShare),
+      spill415c,
+      spill401a17
+    };
+  }
+
+  function computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17, lim415c, spillCbpPct, spill415cToRha) {
     const base = Math.max(0, Number(deemedBasePay) || 0);
     const elig = Math.min(base, lim401a17);
     const prap = Math.min(elig * yrBcRate, Math.min(lim415c, elig));
-    const mbcbp = Math.max(0, base * yrBcRate - prap);
-    return { prap, mbcbp };
+    const sp = computeSpillSplit(
+      base,
+      elig,
+      yrBcRate,
+      prap,
+      spillCbpPct === undefined ? 0.50 : spillCbpPct,
+      spill415cToRha !== false
+    );
+    return { prap, mbcbp: sp.mbcbp, rha: sp.rha };
   }
 
   function computePriorMilLeaveAccrual(cfg) {
     let prap = 0;
     let mbcbp = 0;
+    let rha = 0;
     let years = 0;
-    if (!cfg.milActive || cfg.milStart >= cfg.startYear) return { prap, mbcbp, years };
+    if (!cfg.milActive || cfg.milStart >= cfg.startYear) return { prap, mbcbp, rha, years };
     const firstYr = Math.max(cfg.milStart, cfg.yearHired);
     const lastPriorYr = Math.min(cfg.milEnd, cfg.startYear - 1);
     for (let y = firstYr; y <= lastPriorYr; y++) {
@@ -483,18 +531,20 @@
         : cfg.getYearBcRate(y);
       const y401a17 = pubY ? pubY.irs401a17 : floorMath(cfg.lim401a17_0 / Math.pow(1 + cfg.infl, cfg.startYear - y), 5000);
       const y415c = pubY ? pubY.irs415c : floorMath(cfg.lim415c_0 / Math.pow(1 + cfg.infl, cfg.startYear - y), 500);
-      const acc = computeMilLeaveAccrual(deemedBase, yBc, y401a17, y415c);
+      const acc = computeMilLeaveAccrual(deemedBase, yBc, y401a17, y415c, cfg.spillCbpPct, cfg.spill415cToRha);
       prap += acc.prap;
       mbcbp += acc.mbcbp;
+      rha += acc.rha;
       years++;
     }
-    return { prap, mbcbp, years };
+    return { prap, mbcbp, rha, years };
   }
 
   function computeBrokerageContrib(cfg) {
     if (hasNumericOverride(cfg.contribOv, 'brokerage')) {
       return Math.max(0, Number(cfg.contribOv.brokerage));
     }
+    if (cfg.mode === 'none') return 0;
     if (cfg.mode === 'fixed') {
       const dy = cfg.year - cfg.startYear;
       const rawAnnual = cfg.fixedAmount * Math.pow(1 + cfg.annualIncrease, dy);
@@ -570,6 +620,12 @@
     const mbcbpRet = Number(inputs.mbcbpReturn) || 0;
     const mbcbpRetLow = Math.max(-0.99, mbcbpRet - sensBand);
     const mbcbpRetHigh = Math.max(-0.99, mbcbpRet + sensBand);
+    const rawRhaRet = inputs.rhaReturn !== undefined && inputs.rhaReturn !== null && inputs.rhaReturn !== ''
+      ? Number(inputs.rhaReturn)
+      : 0.07;
+    const rhaRet = Number.isFinite(rawRhaRet) ? Math.max(-0.5, rawRhaRet) : 0.07;
+    const rhaRetLow = Math.max(-0.99, rhaRet - sensBand);
+    const rhaRetHigh = Math.max(-0.99, rhaRet + sensBand);
     const rawHysaRet = inputs.hysaReturn !== undefined && inputs.hysaReturn !== null && inputs.hysaReturn !== ''
       ? Number(inputs.hysaReturn)
       : 0.038;
@@ -588,6 +644,10 @@
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
     const emp401kMode = String(inputs.emp401kMode || 'Max First');
+    const spillCfg = resolveSpillSettings(inputs);
+    const spillCbpPct = spillCfg.spillCbpPct;
+    const spill415cToRha = spillCfg.spill415cToRha;
+    const rhaHourlyRate = spillCfg.rhaHourlyRate;
     const iraMode = String(inputs.iraMode || 'Max');
     const catchup50 = !!inputs.catchup50;
     const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
@@ -675,6 +735,7 @@
     let trad401k = Math.max(0, Number(inputs.balTrad401k) || 0);
     let brokerage = Math.max(0, Number(inputs.balBrokerage) || 0);
     let mbcbp = Math.max(0, Number(inputs.balMBCBP) || 0);
+    let rha = Math.max(0, Number(inputs.balRHA) || 0);
     let hysa = Math.max(0, Number(inputs.balHYSA) || 0);
     const hasHysaOverride = Object.keys(balanceOverrides).some(yr =>
       balanceOverrides[yr] && balanceOverrides[yr].hysa !== undefined && balanceOverrides[yr].hysa !== ''
@@ -683,11 +744,19 @@
       contribOverrides[yr] && contribOverrides[yr].hysa !== undefined && contribOverrides[yr].hysa !== ''
     );
     const hasHYSA = hysa > 0 || hysaFixedAmount > 0 || hasHysaOverride || hasHysaContribOverride;
+    const hasRhaOverride = Object.keys(balanceOverrides).some(yr =>
+      balanceOverrides[yr] && balanceOverrides[yr].rha !== undefined && balanceOverrides[yr].rha !== ''
+    );
+    const hasRhaContribOverride = Object.keys(contribOverrides).some(yr =>
+      contribOverrides[yr] && contribOverrides[yr].rha !== undefined && contribOverrides[yr].rha !== ''
+    );
 
     let investedLow = ira + roth401k + trad401k + brokerage;
     let investedHigh = ira + roth401k + trad401k + brokerage;
     let mbcbpLow = mbcbp;
     let mbcbpHigh = mbcbp;
+    let rhaLow = rha;
+    let rhaHigh = rha;
     let cumSaved = 0;
     let cumEarnings = 0;
 
@@ -711,12 +780,16 @@
       getYearBcRate,
       lim401a17_0,
       lim415c_0,
-      infl
+      infl,
+      spillCbpPct,
+      spill415cToRha
     });
     let pendingMilPrap = priorMil.prap;
     let pendingMilMbcbp = priorMil.mbcbp;
+    let pendingMilRha = priorMil.rha;
     let totalMilMakeupPrap = 0;
     let totalMilMakeupMbcbp = 0;
+    let totalMilMakeupRha = 0;
     let milLeaveYearsCount = priorMil.years;
 
     const reState = initRealEstateState(inputs.properties);
@@ -798,11 +871,13 @@
       if (balOv) {
         const oldInvested = ira + roth401k + trad401k + brokerage;
         const oldMbc = mbcbp;
+        const oldRha = rha;
         trad401k = applyBalanceOverride(trad401k, balOv.trad401k);
         roth401k = applyBalanceOverride(roth401k, balOv.roth401k);
         ira = applyBalanceOverride(ira, balOv.ira);
         brokerage = applyBalanceOverride(brokerage, balOv.brokerage);
         mbcbp = applyBalanceOverride(mbcbp, balOv.mbcbp);
+        rha = applyBalanceOverride(rha, balOv.rha);
         hysa = applyBalanceOverride(hysa, balOv.hysa);
         const newInvested = ira + roth401k + trad401k + brokerage;
         const investedDelta = newInvested - oldInvested;
@@ -815,6 +890,11 @@
           mbcbpLow = Math.max(0, mbcbpLow + mbcDelta);
           mbcbpHigh = Math.max(0, mbcbpHigh + mbcDelta);
         }
+        const rhaDelta = rha - oldRha;
+        if (rhaDelta !== 0) {
+          rhaLow = Math.max(0, rhaLow + rhaDelta);
+          rhaHigh = Math.max(0, rhaHigh + rhaDelta);
+        }
       }
 
       const reSnap = hasRealEstate ? snapshotRealEstate(reState) : ZERO_RE_SNAP;
@@ -823,9 +903,9 @@
       const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
       const portfolioNWLow = investedLow + mbcbpLow;
       const portfolioNWHigh = investedHigh + mbcbpHigh;
-      const totalNW = portfolioNW + hysa + reSnap.equity;
-      const totalNWLow = portfolioNWLow + hysa + reSnap.equity;
-      const totalNWHigh = portfolioNWHigh + hysa + reSnap.equity;
+      const totalNW = portfolioNW + rha + hysa + reSnap.equity;
+      const totalNWLow = portfolioNWLow + rhaLow + hysa + reSnap.equity;
+      const totalNWHigh = portfolioNWHigh + rhaHigh + hysa + reSnap.equity;
 
       const discPow = i === 0 ? 0 : (year - startYear) - (currentMonth - 1) / 12;
       const discFactor = Math.pow(1 + infl, discPow);
@@ -836,6 +916,7 @@
       const portfolioRealNW = i === 0 ? portfolioNW : portfolioNW / discFactor;
       const portfolioRealNWLow = i === 0 ? portfolioNWLow : portfolioNWLow / discFactor;
       const portfolioRealNWHigh = i === 0 ? portfolioNWHigh : portfolioNWHigh / discFactor;
+      const rhaReal = i === 0 ? rha : rha / discFactor;
       const hysaReal = i === 0 ? hysa : hysa / discFactor;
       const reEquityReal = i === 0 ? reSnap.equity : reSnap.equity / discFactor;
       const reCashFlowMo = reSnap.monthlyCashFlow;
@@ -869,6 +950,10 @@
       let cCoTrad = 0;
       let cCoRoth = 0;
       let cMBCBP = 0;
+      let cRHA = 0;
+      let cRhaHourly = 0;
+      let cSpill415c = 0;
+      let cSpill401a17 = 0;
       let cBrokerage = 0;
       let cDodMatch = 0;
       let cAgrPenReinvest = 0;
@@ -878,8 +963,10 @@
       let agrPenYrReal = 0;
       let milAccruedPrap = 0;
       let milAccruedMbcbp = 0;
+      let milAccruedRha = 0;
       let milMakeupPrap = 0;
       let milMakeupMbcbp = 0;
+      let milMakeupRha = 0;
       let milMakeupTrad = 0;
       let milMakeupRoth = 0;
 
@@ -927,11 +1014,13 @@
           // Path A reuses the exact existing USERRA DC make-up accrual (0% lost earnings, tested against leave-year IRS caps)
           if (agrSpec.mode === 'pathA') {
             const deemedBasePay = payRate * hours * 12 * agrTime;
-            const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * agrTime, lim415c * agrTime);
+            const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * agrTime, lim415c * agrTime, spillCbpPct, spill415cToRha);
             milAccruedPrap = acc.prap;
             milAccruedMbcbp = acc.mbcbp;
+            milAccruedRha = acc.rha;
             pendingMilPrap += acc.prap;
             pendingMilMbcbp += acc.mbcbp;
+            pendingMilRha += acc.rha;
             milLeaveYearsCount += agrTime;
           }
         }
@@ -964,6 +1053,7 @@
         let cAirCoTrad = 0;
         let cAirCoRoth = 0;
         let cAirMBCBP = 0;
+        let cAirRHA = 0;
         let cAirBrok = 0;
         if (airFrac > 0) {
           const airProrate = prorate * airFrac;
@@ -996,17 +1086,25 @@
           } else {
             cAirCoTrad = co401kTotal;
           }
-          cAirMBCBP = Math.max(0, annualPay * yrBcRate - (cAirCoTrad + cAirCoRoth));
+          const airSpill = computeSpillSplit(annualPay, eligPay, yrBcRate, cAirCoTrad + cAirCoRoth, spillCbpPct, spill415cToRha);
+          cRhaHourly = hours * 12 * airProrate * rhaHourlyRate;
+          cAirMBCBP = airSpill.mbcbp;
+          cAirRHA = airSpill.rha + cRhaHourly;
+          cSpill415c = airSpill.spill415c;
+          cSpill401a17 = airSpill.spill401a17;
 
           // Path A USERRA Return-Year Lump-Sum Deposit (IRC § 414(u): tested against leave-year caps)
-          if (agrSpec.mode === 'pathA' && !agrReturnDeposited && (pendingMilPrap > 0 || pendingMilMbcbp > 0)) {
+          if (agrSpec.mode === 'pathA' && !agrReturnDeposited && (pendingMilPrap > 0 || pendingMilMbcbp > 0 || pendingMilRha > 0)) {
             milMakeupPrap = pendingMilPrap;
             milMakeupMbcbp = pendingMilMbcbp;
+            milMakeupRha = pendingMilRha;
             pendingMilPrap = 0;
             pendingMilMbcbp = 0;
+            pendingMilRha = 0;
             agrReturnDeposited = true;
             totalMilMakeupPrap += milMakeupPrap;
             totalMilMakeupMbcbp += milMakeupMbcbp;
+            totalMilMakeupRha += milMakeupRha;
             if (coRothMode === 'always' || (coRothMode === 'under_cap' && (incomeForBracket + milMakeupPrap) < indexedRothCap)) {
               milMakeupRoth = milMakeupPrap;
             } else {
@@ -1015,6 +1113,7 @@
             cAirCoTrad += milMakeupTrad;
             cAirCoRoth += milMakeupRoth;
             cAirMBCBP += milMakeupMbcbp;
+            cAirRHA += milMakeupRha;
           }
 
           cAirBrok = computeBrokerageContrib({
@@ -1035,21 +1134,24 @@
         cCoTrad = cDodMatch + cAirCoTrad;
         cCoRoth = cAirCoRoth;
         cMBCBP = cAirMBCBP;
+        cRHA = cAirRHA;
         cBrokerage = cAgrBrok + cAirBrok + cAgrPenReinvest;
       } else if (isMilLeaveYr) {
         // USERRA Military Leave (AGR / Orders): Airline pay & Employee 401(k) PRAP deferrals pause while on orders
-        // (IRA, Brokerage & Spouse 401(k) continue); Company PRAP / MBCBP make-up accrues against deemed base pay
+        // (IRA, Brokerage & Spouse 401(k) continue); Company PRAP / MBCBP / RHA make-up accrues against deemed base pay
         // & that leave year's IRS caps (0% lost earnings) and deposits as a lump sum upon return in milReturnYear.
         const milProrate = (i === 0 && milStart === startYear) ? prorate : 1;
         const deemedRate = (i === 0 && milStart < startYear)
           ? (fullYearBlendedBase * Math.pow(1 + cola, colaYears))
           : payRate;
         const deemedBasePay = deemedRate * hours * 12 * milProrate;
-        const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * milProrate, lim415c * milProrate);
+        const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * milProrate, lim415c * milProrate, spillCbpPct, spill415cToRha);
         milAccruedPrap = acc.prap;
         milAccruedMbcbp = acc.mbcbp;
+        milAccruedRha = acc.rha;
         pendingMilPrap += acc.prap;
         pendingMilMbcbp += acc.mbcbp;
+        pendingMilRha += acc.rha;
         milLeaveYearsCount++;
 
         const periodDeemedPay = activeMonthlyPay * (i === 0 ? (13 - currentMonth) : 12);
@@ -1076,6 +1178,7 @@
         if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
         if (hasNumericOverride(contribOv, 'mbcbp')) cMBCBP = Math.max(0, Number(contribOv.mbcbp));
+        if (hasNumericOverride(contribOv, 'rha')) cRHA = Math.max(0, Number(contribOv.rha));
       } else {
         // IRA Contribution
         if (hasNumericOverride(contribOv, 'ira')) {
@@ -1117,19 +1220,29 @@
         if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
 
-        // MBCBP Spillover (100% of blocked company contribution unless overridden)
+        // Company DC Spillover (415(c) -> HRA/RHA; 401(a)(17) -> elected CBP vs. HRA/RHA split) + $1/paid flight hour HRA/RHA credit
+        const spillSplit = computeSpillSplit(annualPay, eligPay, yrBcRate, cCoTrad + cCoRoth, spillCbpPct, spill415cToRha);
+        cRhaHourly = hours * 12 * prorate * rhaHourlyRate;
+        cSpill415c = spillSplit.spill415c;
+        cSpill401a17 = spillSplit.spill401a17;
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
           ? Math.max(0, Number(contribOv.mbcbp))
-          : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
+          : spillSplit.mbcbp;
+        cRHA = hasNumericOverride(contribOv, 'rha')
+          ? Math.max(0, Number(contribOv.rha))
+          : (spillSplit.rha + cRhaHourly);
 
         // USERRA Return-Year Lump-Sum Make-Up (IRC § 414(u): tested against prior leave-year caps, exempt from current-year 415(c))
-        if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0)) {
+        if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0 || pendingMilRha > 0)) {
           milMakeupPrap = pendingMilPrap;
           milMakeupMbcbp = pendingMilMbcbp;
+          milMakeupRha = pendingMilRha;
           pendingMilPrap = 0;
           pendingMilMbcbp = 0;
+          pendingMilRha = 0;
           totalMilMakeupPrap += milMakeupPrap;
           totalMilMakeupMbcbp += milMakeupMbcbp;
+          totalMilMakeupRha += milMakeupRha;
 
           if (coRothMode === 'always' || (coRothMode === 'under_cap' && (incomeForBracket + milMakeupPrap) < indexedRothCap)) {
             milMakeupRoth = milMakeupPrap;
@@ -1139,6 +1252,7 @@
           if (!hasNumericOverride(contribOv, 'coTrad')) cCoTrad += milMakeupTrad;
           if (!hasNumericOverride(contribOv, 'coRoth')) cCoRoth += milMakeupRoth;
           if (!hasNumericOverride(contribOv, 'mbcbp')) cMBCBP += milMakeupMbcbp;
+          if (!hasNumericOverride(contribOv, 'rha')) cRHA += milMakeupRha;
         }
 
         cBrokerage = computeBrokerageContrib({
@@ -1190,7 +1304,7 @@
         prorate,
         contribOv
       });
-      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k + cHYSA;
+      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cRHA + cBrokerage + cSpouse401k + cHYSA;
       const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage - cPensionBrokerage - cAgrPenReinvest)) / annualPay;
 
       const rowObj = {
@@ -1212,9 +1326,11 @@
         milLeave: isMilLeaveYr || (!!agrSpec && agrFrac > 0),
         milAccruedPrap,
         milAccruedMbcbp,
+        milAccruedRha,
         milMakeupPrap,
         milMakeupMbcbp,
-        milMakeupTotal: milMakeupPrap + milMakeupMbcbp,
+        milMakeupRha,
+        milMakeupTotal: milMakeupPrap + milMakeupMbcbp + milMakeupRha,
         agr: agrSpec ? {
           agrFrac,
           milPayYr,
@@ -1265,6 +1381,10 @@
           coTrad: cCoTrad,
           coRoth: cCoRoth,
           mbcbp: cMBCBP,
+          rha: cRHA,
+          rhaHourly: cRhaHourly,
+          spill415c: cSpill415c,
+          spill401a17: cSpill401a17,
           brokerage: cBrokerage,
           reBrokerage: cReBrokerage,
           pensionBrokerage: cPensionBrokerage,
@@ -1283,6 +1403,10 @@
           portfolioRealNWLow,
           portfolioNWHigh,
           portfolioRealNWHigh,
+          rha,
+          rhaReal,
+          rhaLow,
+          rhaHigh,
           hysa,
           hysaReal,
           realEstate: reSnap.equity,
@@ -1313,6 +1437,9 @@
       const gMbc = Math.pow(1 + mbcbpRet, prorate);
       const gMbcLow = Math.pow(1 + mbcbpRetLow, prorate);
       const gMbcHigh = Math.pow(1 + mbcbpRetHigh, prorate);
+      const gRha = Math.pow(1 + rhaRet, prorate);
+      const gRhaLow = Math.pow(1 + rhaRetLow, prorate);
+      const gRhaHigh = Math.pow(1 + rhaRetHigh, prorate);
       const gHysa = Math.pow(1 + hysaRet, prorate);
 
       ira = ira * gInv + cIRA;
@@ -1334,14 +1461,22 @@
       mbcbp = mbcbp * gMbc + cMBCBP;
       mbcbpLow = mbcbpLow * gMbcLow + cMBCBP;
       mbcbpHigh = mbcbpHigh * gMbcHigh + cMBCBP;
+      rha = rha * gRha + cRHA;
+      rhaLow = rhaLow * gRhaLow + cRHA;
+      rhaHigh = rhaHigh * gRhaHigh + cRHA;
       hysa = hysa * gHysa + cHYSA;
 
-      const nonMbcContrib = cTotalSaved - cMBCBP - cHYSA;
+      const nonMbcContrib = cTotalSaved - cMBCBP - cRHA - cHYSA;
       investedLow = investedLow * gLow + nonMbcContrib;
       investedHigh = investedHigh * gHigh + nonMbcContrib;
       cumSaved += cTotalSaved;
       agrElap = agrElap1;
     }
+
+    const hasRHA = (Number(inputs.balRHA) || 0) > 0
+      || hasRhaOverride
+      || hasRhaContribOverride
+      || rows.some(r => (r.bal.rha || 0) > 0.005 || (r.contrib.rha || 0) > 0.005);
 
     // Helper: exact Birth Month milestone interpolation matching Overview formulas
     function interpolateField(targetAge, getter) {
@@ -1361,10 +1496,12 @@
       const nw = interpolateField(targetAge, nwGetter);
       const realNW = interpolateField(targetAge, realGetter);
       if (nw === null || realNW === null) {
-        return { age: targetAge, passed: true, nw: null, awd: null, mo: null, realMo: null, realNW: null, portfolioNW: null, portfolioRealNW: null, hysa: null, hysaReal: null, reEquity: null, reEquityReal: null, reMo: null, reRealMo: null, pensionMo: null, pensionRealMo: null };
+        return { age: targetAge, passed: true, nw: null, awd: null, mo: null, realMo: null, realNW: null, portfolioNW: null, portfolioRealNW: null, rha: null, rhaReal: null, hysa: null, hysaReal: null, reEquity: null, reEquityReal: null, reMo: null, reRealMo: null, pensionMo: null, pensionRealMo: null };
       }
       const portfolioNW = portGetter ? interpolateField(targetAge, portGetter) : nw;
       const portfolioRealNW = portRealGetter ? interpolateField(targetAge, portRealGetter) : realNW;
+      const rhaVal = hasRHA ? interpolateField(targetAge, r => r.bal.rha) : 0;
+      const rhaRealVal = hasRHA ? interpolateField(targetAge, r => r.bal.rhaReal) : 0;
       const hysaVal = hasHYSA ? interpolateField(targetAge, r => r.bal.hysa) : 0;
       const hysaRealVal = hasHYSA ? interpolateField(targetAge, r => r.bal.hysaReal) : 0;
       const reEquity = hasRealEstate ? interpolateField(targetAge, r => r.bal.realEstate) : 0;
@@ -1389,11 +1526,12 @@
       const mo = (portfolioNW * swr) / 12 + reMo + pensionMo;
       const realMo = (portfolioRealNW / 12) * swr + reRealMo + pensionRealMo;
       const awd = mo * 12;
-      return { age: targetAge, passed: false, nw, awd, mo, realMo, realNW, portfolioNW, portfolioRealNW, hysa: hysaVal, hysaReal: hysaRealVal, reEquity, reEquityReal, reMo, reRealMo, pensionMo, pensionRealMo };
+      return { age: targetAge, passed: false, nw, awd, mo, realMo, realNW, portfolioNW, portfolioRealNW, rha: rhaVal, rhaReal: rhaRealVal, hysa: hysaVal, hysaReal: hysaRealVal, reEquity, reEquityReal, reMo, reRealMo, pensionMo, pensionRealMo };
     }
 
     const currentTotal = rows[0].bal.totalNW;
     const currentPort = rows[0].bal.portfolioNW;
+    const currentRha = rows[0].bal.rha;
     const currentHysa = rows[0].bal.hysa;
     const currentReEq = rows[0].bal.realEstate;
     const currentReMo = hasInvestmentProperty ? rows[0].re.cashFlowMo : 0;
@@ -1402,6 +1540,8 @@
       label: 'Currently',
       nw: currentTotal,
       portfolioNW: currentPort,
+      rha: currentRha,
+      rhaReal: currentRha,
       hysa: currentHysa,
       hysaReal: currentHysa,
       reEquity: currentReEq,
@@ -1436,6 +1576,16 @@
       { key: 'brokerage', name: 'Brokerage',          tax: 'Capital Gains',      color: '#8B5CF6', getter: r => r.bal.brokerage },
       { key: 'mbcbp',     name: 'MBCBP',              tax: 'Ordinary Income',    color: '#64748B', getter: r => r.bal.mbcbp }
     ];
+    if (hasRHA) {
+      bucketDefs.push({
+        key: 'rha',
+        name: 'HRA / RHA',
+        tax: 'Medical Only (No SWR)',
+        color: '#EC4899',
+        getter: r => r.bal.rha,
+        isRHA: true
+      });
+    }
     if (hasHYSA) {
       bucketDefs.push({
         key: 'hysa',
@@ -1466,7 +1616,7 @@
         const bal = interpolateField(age, def.getter);
         const pct = ms.nw > 0 ? bal / ms.nw : 0;
         const real = ms.nw > 0 ? bal * (ms.realNW / ms.nw) : 0;
-        const realMo = def.isHYSA ? 0 : (def.isRealEstate ? (ms.reRealMo || 0) : (real / 12) * swr);
+        const realMo = (def.isHYSA || def.isRHA) ? 0 : (def.isRealEstate ? (ms.reRealMo || 0) : (real / 12) * swr);
         return Object.assign({}, def, { bal, pct, real, realMo });
       });
     }
@@ -1527,6 +1677,12 @@
         mbcbpReturnBase: mbcbpRet,
         mbcbpReturnLow: mbcbpRetLow,
         mbcbpReturnHigh: mbcbpRetHigh,
+        rhaReturnBase: rhaRet,
+        rhaReturnLow: rhaRetLow,
+        rhaReturnHigh: rhaRetHigh,
+        hasRHA,
+        spillCbpPct,
+        spill415cToRha,
         hysaReturn: hysaRet,
         hasHYSA,
         infl,
@@ -1541,8 +1697,9 @@
         milLeaveYears: milLeaveYearsCount,
         milMakeupPrap: totalMilMakeupPrap,
         milMakeupMbcbp: totalMilMakeupMbcbp,
-        milMakeupTotal: totalMilMakeupPrap + totalMilMakeupMbcbp,
-        milPendingUnreturned: pendingMilPrap + pendingMilMbcbp,
+        milMakeupRha: totalMilMakeupRha,
+        milMakeupTotal: totalMilMakeupPrap + totalMilMakeupMbcbp + totalMilMakeupRha,
+        milPendingUnreturned: pendingMilPrap + pendingMilMbcbp + pendingMilRha,
         agrSummary: agrSpec ? {
           mode: agrSpec.mode,
           cumMilPay: agrCumMilPay,
@@ -1610,6 +1767,8 @@
       + frac * ((r1.bal[portKey] !== undefined ? r1.bal[portKey] : r1.bal[nwKey]) - (r0.bal[portKey] !== undefined ? r0.bal[portKey] : r0.bal[nwKey]));
     const portfolioRealNW = (r0.bal[portRealKey] !== undefined ? r0.bal[portRealKey] : r0.bal[realKey])
       + frac * ((r1.bal[portRealKey] !== undefined ? r1.bal[portRealKey] : r1.bal[realKey]) - (r0.bal[portRealKey] !== undefined ? r0.bal[portRealKey] : r0.bal[realKey]));
+    const rha = (r0.bal.rha || 0) + frac * ((r1.bal.rha || 0) - (r0.bal.rha || 0));
+    const rhaReal = (r0.bal.rhaReal || 0) + frac * ((r1.bal.rhaReal || 0) - (r0.bal.rhaReal || 0));
     const hysa = (r0.bal.hysa || 0) + frac * ((r1.bal.hysa || 0) - (r0.bal.hysa || 0));
     const hysaReal = (r0.bal.hysaReal || 0) + frac * ((r1.bal.hysaReal || 0) - (r0.bal.hysaReal || 0));
     const reEquity = (r0.bal.realEstate || 0) + frac * ((r1.bal.realEstate || 0) - (r0.bal.realEstate || 0));
@@ -1647,7 +1806,7 @@
     const effectiveRealMo = realMo + pensionBridgeCreditMo;
     return {
       nw, realNW, portfolioNW, portfolioRealNW,
-      hysa, hysaReal, reEquity, reEquityReal,
+      rha, rhaReal, hysa, hysaReal, reEquity, reEquityReal,
       reMo, reRealMo,
       pensionMo, pensionRealMo,
       pensionBridgeCreditMo, pensionBridgeReserveReal, pensionDeferredAppliedMo, pensionEarliestDeferredYear, pensionEarliestDeferredAge,
@@ -1731,9 +1890,13 @@
   }
 
   function solveSingleScenario(baseInputs, payscales, targetMonthlyReal, targetAge, returnDelta, psIdx) {
+    const baseRhaRet = (baseInputs.rhaReturn !== undefined && baseInputs.rhaReturn !== null && baseInputs.rhaReturn !== '')
+      ? Number(baseInputs.rhaReturn)
+      : 0.07;
     const inpBase = Object.assign({}, baseInputs, {
       investmentReturn: Math.max(-0.99, (Number(baseInputs.investmentReturn) || 0) + returnDelta),
-      mbcbpReturn: Math.max(-0.99, (Number(baseInputs.mbcbpReturn) || 0) + returnDelta)
+      mbcbpReturn: Math.max(-0.99, (Number(baseInputs.mbcbpReturn) || 0) + returnDelta),
+      rhaReturn: Math.max(-0.99, (Number.isFinite(baseRhaRet) ? baseRhaRet : 0.07) + returnDelta)
     });
 
     const evalCfg = (emp401kMode, iraMode, brokeragePct) => {
@@ -1900,6 +2063,10 @@
     const baseInfl = Math.max(-0.5, Number(inputs.inflationRate) || 0);
     const baseInvRet = Number(inputs.investmentReturn) || 0;
     const baseMbcRet = Number(inputs.mbcbpReturn) || 0;
+    const rawStressRhaRet = inputs.rhaReturn !== undefined && inputs.rhaReturn !== null && inputs.rhaReturn !== ''
+      ? Number(inputs.rhaReturn)
+      : 0.07;
+    const baseRhaRet = Number.isFinite(rawStressRhaRet) ? Math.max(-0.5, rawStressRhaRet) : 0.07;
     const rawStressHysaRet = inputs.hysaReturn !== undefined && inputs.hysaReturn !== null && inputs.hysaReturn !== ''
       ? Number(inputs.hysaReturn)
       : 0.038;
@@ -1918,6 +2085,10 @@
     const profitSharing = Math.max(0, Number(inputs.profitSharing) || 0);
     const empType = inputs.empContribType === 'Traditional' ? 'Traditional' : 'Roth';
     const emp401kMode = String(inputs.emp401kMode || 'Max First');
+    const spillCfg = resolveSpillSettings(inputs);
+    const spillCbpPct = spillCfg.spillCbpPct;
+    const spill415cToRha = spillCfg.spill415cToRha;
+    const rhaHourlyRate = spillCfg.rhaHourlyRate;
     const iraMode = String(inputs.iraMode || 'Max');
     const catchup50 = !!inputs.catchup50;
     const coRothCfg = resolveCoRothSettings(rawInputs, inputs);
@@ -2056,6 +2227,7 @@
     let trad401k = Math.max(0, Number(inputs.balTrad401k) || 0);
     let brokerage = Math.max(0, Number(inputs.balBrokerage) || 0);
     let mbcbp = Math.max(0, Number(inputs.balMBCBP) || 0);
+    let rha = Math.max(0, Number(inputs.balRHA) || 0);
     let hysa = Math.max(0, Number(inputs.balHYSA) || 0);
 
     // Cumulative inflation factors (matches linear model identically when annual infl === baseInfl)
@@ -2068,7 +2240,7 @@
     let pausedColaYears = 0;
     let worstYearRet = Infinity;
     let worstYearHist = null;
-    let peakRealNW = ira + roth401k + trad401k + brokerage + mbcbp + hysa;
+    let peakRealNW = ira + roth401k + trad401k + brokerage + mbcbp + rha + hysa;
     let maxRealDrawdown = 0;
     let histYearsApplied = 0;
 
@@ -2092,10 +2264,13 @@
       getYearBcRate,
       lim401a17_0,
       lim415c_0,
-      infl: baseInfl
+      infl: baseInfl,
+      spillCbpPct,
+      spill415cToRha
     });
     let pendingMilPrap = priorMil.prap;
     let pendingMilMbcbp = priorMil.mbcbp;
+    let pendingMilRha = priorMil.rha;
 
     const reState = initRealEstateState(inputs.properties);
     const hasRealEstate = reState.length > 0;
@@ -2152,12 +2327,15 @@
 
       let yearInvRet = baseInvRet;
       let yearMbcRet = baseMbcRet;
+      let yearRhaRet = baseRhaRet;
       let yearInfl = baseInfl;
       let histUsedYear = null;
       if (hRow) {
         yearInvRet = equityWeight * hRow.sp500 + bondWeight * hRow.bond;
         // Conservative cash-balance trust approximation (~35% equity / 65% Treasury) during historical years
         yearMbcRet = 0.35 * hRow.sp500 + 0.65 * hRow.bond;
+        // RHA VEBA Target Date -5yr approximation (~55% equity / 45% Treasury) during historical years
+        yearRhaRet = 0.55 * hRow.sp500 + 0.45 * hRow.bond;
         yearInfl = hRow.cpi;
         histUsedYear = hRow.year;
         histYearsApplied++;
@@ -2253,6 +2431,7 @@
         ira = applyBalanceOverride(ira, balOv.ira);
         brokerage = applyBalanceOverride(brokerage, balOv.brokerage);
         mbcbp = applyBalanceOverride(mbcbp, balOv.mbcbp);
+        rha = applyBalanceOverride(rha, balOv.rha);
         hysa = applyBalanceOverride(hysa, balOv.hysa);
       }
 
@@ -2262,7 +2441,7 @@
       const penSnap = hasPensions ? evalPensionsAtYear(pensionList, year, rowDiscFactor, i === 0 ? (13 - currentMonth) : 12) : ZERO_PENSION_ROW;
 
       const portfolioNW = ira + roth401k + trad401k + brokerage + mbcbp;
-      const totalNW = portfolioNW + hysa + reSnap.equity;
+      const totalNW = portfolioNW + rha + hysa + reSnap.equity;
       const realNW = i === 0 ? totalNW : totalNW / cumRealDisc;
       const portfolioRealNW = i === 0 ? portfolioNW : portfolioNW / cumRealDisc;
       const reCashFlowMo = reSnap.monthlyCashFlow;
@@ -2293,6 +2472,7 @@
       let cCoTrad = 0;
       let cCoRoth = 0;
       let cMBCBP = 0;
+      let cRHA = 0;
       let cBrokerage = 0;
       let milMakeupTrad = 0;
       let milMakeupRoth = 0;
@@ -2305,6 +2485,7 @@
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
           ? Math.max(0, Number(contribOv.mbcbp))
           : annualPay * (onsetDc * 2);
+        if (hasNumericOverride(contribOv, 'rha')) cRHA = Math.max(0, Number(contribOv.rha));
       } else if (isMilLeaveYr) {
         const yrBcRate = getYearBcRate(year);
         const milProrate = (i === 0 && milStart === startYear) ? prorate : 1;
@@ -2312,9 +2493,10 @@
           ? (fullYearBlendedBase * Math.pow(1 + cola, colaYears) * cutMult)
           : activePayRate;
         const deemedBasePay = deemedRate * hours * 12 * milProrate;
-        const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * milProrate, lim415c * milProrate);
+        const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * milProrate, lim415c * milProrate, spillCbpPct, spill415cToRha);
         pendingMilPrap += acc.prap;
         pendingMilMbcbp += acc.mbcbp;
+        pendingMilRha += acc.rha;
 
         const periodDeemedPay = activePayRate * hours * (i === 0 ? (13 - currentMonth) : 12);
         if (hasNumericOverride(contribOv, 'ira')) {
@@ -2340,6 +2522,7 @@
         if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
         if (hasNumericOverride(contribOv, 'mbcbp')) cMBCBP = Math.max(0, Number(contribOv.mbcbp));
+        if (hasNumericOverride(contribOv, 'rha')) cRHA = Math.max(0, Number(contribOv.rha));
       } else if (!zeroIncomeYr) {
         const yrBcRate = getYearBcRate(year);
         const empMax = Math.min(eff402g + effCU, annualPay);
@@ -2410,15 +2593,22 @@
         if (hasNumericOverride(contribOv, 'coTrad')) cCoTrad = Math.max(0, Number(contribOv.coTrad));
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
 
+        const stressSpill = computeSpillSplit(annualPay, eligPay, yrBcRate, cCoTrad + cCoRoth, spillCbpPct, spill415cToRha);
+        const stressRhaHourly = hours * 12 * prorate * rhaHourlyRate;
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
           ? Math.max(0, Number(contribOv.mbcbp))
-          : Math.max(0, annualPay * yrBcRate - (cCoTrad + cCoRoth));
+          : stressSpill.mbcbp;
+        cRHA = hasNumericOverride(contribOv, 'rha')
+          ? Math.max(0, Number(contribOv.rha))
+          : (stressSpill.rha + stressRhaHourly);
 
-        if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0)) {
+        if (milActive && year >= milReturnYear && (pendingMilPrap > 0 || pendingMilMbcbp > 0 || pendingMilRha > 0)) {
           const mkPrap = pendingMilPrap;
           const mkMbc = pendingMilMbcbp;
+          const mkRha = pendingMilRha;
           pendingMilPrap = 0;
           pendingMilMbcbp = 0;
+          pendingMilRha = 0;
           if (coRothMode === 'always' || (coRothMode === 'under_cap' && (incomeForBracket + mkPrap) < indexedRothCap)) {
             milMakeupRoth = mkPrap;
           } else {
@@ -2427,6 +2617,7 @@
           if (!hasNumericOverride(contribOv, 'coTrad')) cCoTrad += milMakeupTrad;
           if (!hasNumericOverride(contribOv, 'coRoth')) cCoRoth += milMakeupRoth;
           if (!hasNumericOverride(contribOv, 'mbcbp')) cMBCBP += mkMbc;
+          if (!hasNumericOverride(contribOv, 'rha')) cRHA += mkRha;
         }
       }
 
@@ -2468,7 +2659,7 @@
         paused: zeroIncomeYr || isMedicalLtdYr || isBankruptcyCutYr,
         contribOv
       });
-      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k + cHYSA;
+      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cRHA + cBrokerage + cSpouse401k + cHYSA;
 
       const rowObj = {
         idx: i,
@@ -2492,9 +2683,11 @@
         },
         mktRet: yearInvRet,
         mbcRet: yearMbcRet,
+        rhaRet: yearRhaRet,
         cpi: yearInfl,
         contribTotal: cTotalSaved,
         contribMbc: cMBCBP,
+        contribRha: cRHA,
         contribSpouse: cSpouse401k,
         contribHysa: cHYSA,
         re: {
@@ -2510,6 +2703,7 @@
           realNW,
           portfolioNW,
           portfolioRealNW,
+          rha,
           hysa,
           realEstate: reSnap.equity,
           ira,
@@ -2526,6 +2720,7 @@
       // 5. Advance balances & cumulative inflation factors
       const gInv = Math.pow(Math.max(0.01, 1 + yearInvRet), prorate);
       const gMbc = Math.pow(Math.max(0.01, 1 + yearMbcRet), prorate);
+      const gRha = Math.pow(Math.max(0.01, 1 + yearRhaRet), prorate);
       const gHysa = Math.pow(Math.max(0.01, 1 + baseHysaRet), prorate);
 
       ira = Math.max(0, ira * gInv + cIRA);
@@ -2543,6 +2738,7 @@
       }
       brokerage = Math.max(0, brokerage * gInv + cBrokerage);
       mbcbp = Math.max(0, mbcbp * gMbc + cMBCBP);
+      rha = Math.max(0, rha * gRha + cRHA);
       hysa = Math.max(0, hysa * gHysa + cHYSA);
       cumSaved += cTotalSaved;
 
@@ -3078,7 +3274,7 @@
         emp401k: r.contrib.emp401k,
         ira: r.contrib.ira,
         brokerage: Math.max(0, r.contrib.brokerage - (r.contrib.reBrokerage || 0) - (r.contrib.pensionBrokerage || 0) - (r.agr ? r.agr.agrPenReinvest : 0)),
-        coDcTotal: r.contrib.coTrad + r.contrib.coRoth + r.contrib.mbcbp
+        coDcTotal: r.contrib.coTrad + r.contrib.coRoth + r.contrib.mbcbp + (r.contrib.rha || 0)
       };
     }
 

@@ -13,11 +13,13 @@
     { key: 'mbcbp',     label: 'MBCBP',              color: '#64748B' }
   ];
 
+  const RHA_SERIES_ITEM = { key: 'rha', label: 'HRA / RHA', color: '#EC4899' };
   const HYSA_SERIES_ITEM = { key: 'hysa', label: 'HYSA / Cash', color: '#06B6D4' };
   const RE_SERIES_ITEM = { key: 'realEstate', label: 'Real Estate Equity', color: '#0D9488' };
 
   function getActiveSeries(model) {
     const out = SERIES.slice();
+    if (model && model.meta && model.meta.hasRHA) out.push(RHA_SERIES_ITEM);
     if (model && model.meta && model.meta.hasHYSA) out.push(HYSA_SERIES_ITEM);
     if (model && model.meta && model.meta.hasRealEstate) out.push(RE_SERIES_ITEM);
     return out;
@@ -340,6 +342,7 @@
       amber: '#FBBF24', amberBg: 'rgba(245,158,11,0.16)',
       iraCol: '#93C5FD', iraBg: 'rgba(59,130,246,0.18)',
       capCol: '#60A5FA', capBg: 'rgba(76,139,245,0.18)',
+      rhaCol: '#F472B6', rhaBg: 'rgba(236,72,153,0.18)',
       row60: 'rgba(16,185,129,0.14)', row65: 'rgba(245,158,11,0.16)', row67: 'rgba(239,68,68,0.14)',
       chartLine: '#E2E8F0'
     } : {
@@ -350,6 +353,7 @@
       amber: '#D97706', amberBg: '#FFFBEB',
       iraCol: '#2563EB', iraBg: 'rgba(59,130,246,0.14)',
       capCol: '#1D63DC', capBg: 'rgba(29,99,220,0.10)',
+      rhaCol: '#DB2777', rhaBg: 'rgba(236,72,153,0.12)',
       row60: 'rgba(16,185,129,0.11)', row65: 'rgba(245,158,11,0.14)', row67: 'rgba(239,68,68,0.11)',
       chartLine: '#0B2545'
     };
@@ -461,6 +465,7 @@
     const bRoth = activeBuckets.find(b => b.key === 'roth401k');
     const bIRA = activeBuckets.find(b => b.key === 'ira');
     const bMBC = activeBuckets.find(b => b.key === 'mbcbp');
+    const bRHA = activeBuckets.find(b => b.key === 'rha');
     const hasRothTarget = bRoth && bRoth.pct !== null;
 
     const earnTarget = (model.meta.lifetimeEarningsByAge && model.meta.lifetimeEarningsByAge[heroAge])
@@ -480,8 +485,9 @@
     })();
     const nwSubTxt = (() => {
       if (!targetMs || targetMs.passed) return `Currently: ${fmtCompactCard(model.currently.nw)}`;
-      if (model.meta.hasHYSA || model.meta.hasRealEstate) {
+      if (model.meta.hasRHA || model.meta.hasHYSA || model.meta.hasRealEstate) {
         const parts = [`Port: ${fmtCompactCard(targetMs.portfolioRealNW)}`];
+        if (model.meta.hasRHA) parts.push(`RHA: ${fmtCompactCard(targetMs.rhaReal || 0)}`);
         if (model.meta.hasHYSA) parts.push(`HYSA: ${fmtCompactCard(targetMs.hysaReal || 0)}`);
         if (model.meta.hasRealEstate) parts.push(`RE: ${fmtCompactCard(targetMs.reEquityReal || 0)}`);
         return parts.join(' · ');
@@ -511,7 +517,11 @@
         accent: pal.navy2,
         label: `AGE ${heroAge} TAX-FREE SHARE`,
         val: hasRothTarget ? `${((bRoth.pct + (bIRA ? bIRA.pct : 0)) * 100).toFixed(1)}%` : '—',
-        sub: hasRothTarget ? `Roth 401(k): ${(bRoth.pct * 100).toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%` : `Age ${heroAge} already passed`
+        sub: hasRothTarget
+          ? (bRHA && bRHA.pct > 0.0005
+            ? `Roth: ${(bRoth.pct * 100).toFixed(1)}% · CBP: ${(bMBC.pct * 100).toFixed(1)}% · RHA: ${(bRHA.pct * 100).toFixed(1)}%`
+            : `Roth 401(k): ${(bRoth.pct * 100).toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%`)
+          : `Age ${heroAge} already passed`
       }
     ];
 
@@ -934,7 +944,7 @@
     ctx.fillText(`Age ${heroAge} Tax-Bucket Breakdown (Base Return)`, padX + 18, y + 21);
     ctx.fillStyle = pal.muted;
     ctx.font = `500 12px ${FONT}`;
-    ctx.fillText('Exact 5-account split matching Balances (Current) — IRA shown separately without assuming Roth vs. Pre-Tax', padX + 18, y + 40);
+    ctx.fillText('Exact account split matching Balances (Current) — IRA shown separately; HRA/RHA & HYSA excluded from SWR', padX + 18, y + 40);
 
     // Stacked bucket progress bar
     const barX = padX + 18;
@@ -1010,12 +1020,14 @@
       ctx.fillText(fmtDollarDash(b.realMo), bCols[4].hx, by + 17);
 
       // Tax treatment pill
-      const pillBg = b.tax === 'Tax-Free' ? pal.emeraldBg
+      const pillBg = b.isRHA ? pal.rhaBg
+        : (b.tax === 'Tax-Free' ? pal.emeraldBg
         : (b.tax === 'Capital Gains' ? pal.capBg
-        : (b.tax.includes('Roth') ? pal.iraBg : pal.amberBg));
-      const pillCol = b.tax === 'Tax-Free' ? pal.emerald
+        : (b.tax.includes('Roth') ? pal.iraBg : pal.amberBg)));
+      const pillCol = b.isRHA ? pal.rhaCol
+        : (b.tax === 'Tax-Free' ? pal.emerald
         : (b.tax === 'Capital Gains' ? pal.capCol
-        : (b.tax.includes('Roth') ? pal.iraCol : pal.amber));
+        : (b.tax.includes('Roth') ? pal.iraCol : pal.amber)));
       ctx.font = `600 11px ${FONT}`;
       const pw = ctx.measureText(b.tax).width + 18;
       const px = bCols[5].hx - pw / 2;
@@ -1745,105 +1757,51 @@
       padX + 18, y + 38
     );
 
+    function buildSpreadCols(defs, xStart, xEnd) {
+      const totW = defs.reduce((a, d) => a + (d.w || 1), 0);
+      let cur = xStart;
+      return defs.map(d => {
+        const span = ((d.w || 1) / totW) * (xEnd - xStart);
+        const hx = Math.round(cur + span / 2);
+        cur += span;
+        return Object.assign({}, d, { hx });
+      });
+    }
+
+    const balDefs = [
+      { label: 'AGE', w: 0.48 },
+      { label: 'YEAR', w: 0.58 },
+      { label: (m.hasRHA || m.hasHYSA || m.hasRealEstate) ? 'TOTAL NW' : 'TOTAL NET WORTH', w: 1.15, bold: true },
+      { label: "TODAY'S $", w: 1.05 },
+      { label: 'TRAD 401(K)', w: 1.05, ovKey: 'trad401k' },
+      { label: 'ROTH 401(K)', w: 1.05, ovKey: 'roth401k' },
+      { label: 'IRA', w: 0.95, ovKey: 'ira' },
+      { label: 'BROKERAGE', w: 1.0, ovKey: 'brokerage' },
+      { label: 'MBCBP', w: 0.95, ovKey: 'mbcbp' },
+      ...(m.hasRHA ? [{ label: 'HRA/RHA', w: 0.95, ovKey: 'rha' }] : []),
+      ...(m.hasHYSA ? [{ label: (m.hasRHA || m.hasRealEstate) ? 'HYSA' : 'HYSA / CASH', w: 0.95, ovKey: 'hysa' }] : []),
+      ...(m.hasRealEstate ? [{ label: (m.hasRHA || m.hasHYSA) ? 'REAL EST.' : 'REAL ESTATE', w: 1.05 }] : []),
+      { label: 'CUM. SAVED', w: 1.05 }
+    ];
+    const contribDefs = [
+      { label: 'AGE', w: 0.48 },
+      { label: 'YEAR', w: 0.58 },
+      { label: (m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'CO. TRAD' : 'COMPANY TRAD', w: 1.02, ovKey: 'coTrad' },
+      { label: (m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'CO. ROTH' : 'COMPANY ROTH', w: 1.02, ovKey: 'coRoth' },
+      { label: (m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'EMP 401(K)' : 'EMPLOYEE 401(K)', w: 1.02, ovKey: 'emp401k' },
+      ...(m.spouse401kEnabled ? [{ label: (m.hasRHA || m.hasHYSA) ? 'SPOUSE' : 'SPOUSE 401(K)', w: 0.95, ovKey: 'spouse401k' }] : []),
+      { label: 'IRA', w: 0.85, ovKey: 'ira' },
+      { label: 'BROKERAGE', w: 1.0, ovKey: 'brokerage' },
+      { label: (m.hasRHA || m.hasHYSA || m.spouse401kEnabled) ? 'MBCBP' : 'MBCBP SPILL', w: 0.95, ovKey: 'mbcbp' },
+      ...(m.hasRHA ? [{ label: 'HRA/RHA', w: 0.95, ovKey: 'rha' }] : []),
+      ...(m.hasHYSA ? [{ label: (m.hasRHA || m.spouse401kEnabled) ? 'HYSA' : 'HYSA / CASH', w: 0.95, ovKey: 'hysa' }] : []),
+      { label: 'TOTAL SAVED', w: 1.08, bold: true },
+      { label: 'EMP %', w: 0.72 }
+    ];
+
     const colSpecs = {
-      balances: (m.hasHYSA && m.hasRealEstate) ? [
-        { label: 'AGE', hx: 50 },
-        { label: 'YEAR', hx: 92 },
-        { label: 'TOTAL NW', hx: 174, bold: true },
-        { label: "TODAY'S $", hx: 268 },
-        { label: 'TRAD 401(K)', hx: 368, ovKey: 'trad401k' },
-        { label: 'ROTH 401(K)', hx: 468, ovKey: 'roth401k' },
-        { label: 'IRA', hx: 564, ovKey: 'ira' },
-        { label: 'BROKERAGE', hx: 662, ovKey: 'brokerage' },
-        { label: 'MBCBP', hx: 760, ovKey: 'mbcbp' },
-        { label: 'HYSA', hx: 856, ovKey: 'hysa' },
-        { label: 'REAL EST.', hx: 966 },
-        { label: 'CUM. SAVED', hx: 1110 }
-      ] : (m.hasHYSA ? [
-        { label: 'AGE', hx: 54 },
-        { label: 'YEAR', hx: 100 },
-        { label: 'TOTAL NW', hx: 192, bold: true },
-        { label: "TODAY'S $", hx: 298 },
-        { label: 'TRAD 401(K)', hx: 410, ovKey: 'trad401k' },
-        { label: 'ROTH 401(K)', hx: 522, ovKey: 'roth401k' },
-        { label: 'IRA', hx: 630, ovKey: 'ira' },
-        { label: 'BROKERAGE', hx: 738, ovKey: 'brokerage' },
-        { label: 'MBCBP', hx: 848, ovKey: 'mbcbp' },
-        { label: 'HYSA / CASH', hx: 970, ovKey: 'hysa' },
-        { label: 'CUM. SAVED', hx: 1110 }
-      ] : (m.hasRealEstate ? [
-        { label: 'AGE', hx: 54 },
-        { label: 'YEAR', hx: 100 },
-        { label: 'TOTAL NW', hx: 192, bold: true },
-        { label: "TODAY'S $", hx: 298 },
-        { label: 'TRAD 401(K)', hx: 410, ovKey: 'trad401k' },
-        { label: 'ROTH 401(K)', hx: 522, ovKey: 'roth401k' },
-        { label: 'IRA', hx: 630, ovKey: 'ira' },
-        { label: 'BROKERAGE', hx: 738, ovKey: 'brokerage' },
-        { label: 'MBCBP', hx: 848, ovKey: 'mbcbp' },
-        { label: 'REAL ESTATE', hx: 970 },
-        { label: 'CUM. SAVED', hx: 1110 }
-      ] : [
-        { label: 'AGE', hx: 58 },
-        { label: 'YEAR', hx: 108 },
-        { label: 'TOTAL NET WORTH', hx: 210, bold: true },
-        { label: "TODAY'S $", hx: 334 },
-        { label: 'TRAD 401(K)', hx: 460, ovKey: 'trad401k' },
-        { label: 'ROTH 401(K)', hx: 586, ovKey: 'roth401k' },
-        { label: 'IRA', hx: 710, ovKey: 'ira' },
-        { label: 'BROKERAGE', hx: 834, ovKey: 'brokerage' },
-        { label: 'MBCBP', hx: 960, ovKey: 'mbcbp' },
-        { label: 'CUM. SAVED', hx: 1110 }
-      ])),
-      contributions: (m.spouse401kEnabled && m.hasHYSA) ? [
-        { label: 'AGE', hx: 50 },
-        { label: 'YEAR', hx: 92 },
-        { label: 'IRA', hx: 158, ovKey: 'ira' },
-        { label: 'EMP 401(K)', hx: 248, ovKey: 'emp401k' },
-        { label: 'CO. TRAD', hx: 348, ovKey: 'coTrad' },
-        { label: 'CO. ROTH', hx: 448, ovKey: 'coRoth' },
-        { label: 'MBCBP', hx: 546, ovKey: 'mbcbp' },
-        { label: 'BROKERAGE', hx: 648, ovKey: 'brokerage' },
-        { label: 'HYSA', hx: 748, ovKey: 'hysa' },
-        { label: 'SPOUSE', hx: 854, ovKey: 'spouse401k' },
-        { label: 'TOTAL SAVED', hx: 984, bold: true },
-        { label: 'EMP %', hx: 1126 }
-      ] : (m.spouse401kEnabled ? [
-        { label: 'AGE', hx: 56 },
-        { label: 'YEAR', hx: 102 },
-        { label: 'IRA', hx: 174, ovKey: 'ira' },
-        { label: 'EMP 401(K)', hx: 274, ovKey: 'emp401k' },
-        { label: 'CO. TRAD', hx: 386, ovKey: 'coTrad' },
-        { label: 'CO. ROTH', hx: 498, ovKey: 'coRoth' },
-        { label: 'MBCBP', hx: 608, ovKey: 'mbcbp' },
-        { label: 'BROKERAGE', hx: 722, ovKey: 'brokerage' },
-        { label: 'SPOUSE 401(K)', hx: 848, ovKey: 'spouse401k' },
-        { label: 'TOTAL SAVED', hx: 984, bold: true },
-        { label: 'EMP %', hx: 1126 }
-      ] : (m.hasHYSA ? [
-        { label: 'AGE', hx: 56 },
-        { label: 'YEAR', hx: 102 },
-        { label: 'IRA', hx: 174, ovKey: 'ira' },
-        { label: 'EMP 401(K)', hx: 274, ovKey: 'emp401k' },
-        { label: 'CO. TRAD', hx: 386, ovKey: 'coTrad' },
-        { label: 'CO. ROTH', hx: 498, ovKey: 'coRoth' },
-        { label: 'MBCBP', hx: 608, ovKey: 'mbcbp' },
-        { label: 'BROKERAGE', hx: 722, ovKey: 'brokerage' },
-        { label: 'HYSA / CASH', hx: 848, ovKey: 'hysa' },
-        { label: 'TOTAL SAVED', hx: 984, bold: true },
-        { label: 'EMP %', hx: 1126 }
-      ] : [
-        { label: 'AGE', hx: 58 },
-        { label: 'YEAR', hx: 108 },
-        { label: 'IRA', hx: 188, ovKey: 'ira' },
-        { label: 'EMPLOYEE 401(K)', hx: 304, ovKey: 'emp401k' },
-        { label: 'COMPANY TRAD', hx: 444, ovKey: 'coTrad' },
-        { label: 'COMPANY ROTH', hx: 582, ovKey: 'coRoth' },
-        { label: 'MBCBP SPILL', hx: 716, ovKey: 'mbcbp' },
-        { label: 'BROKERAGE', hx: 848, ovKey: 'brokerage' },
-        { label: 'TOTAL SAVED', hx: 988, bold: true },
-        { label: 'EMP %', hx: 1126 }
-      ])),
+      balances: buildSpreadCols(balDefs, padX + 8, padX + CW - 8),
+      contributions: buildSpreadCols(contribDefs, padX + 8, padX + CW - 8),
       income: (m.hasInvestmentProperty && m.hasPensions) ? [
         { label: 'AGE', hx: 52 },
         { label: 'YEAR', hx: 96 },
@@ -1947,6 +1905,7 @@
             fmtDollarDash(r.bal.trad401k), fmtDollarDash(r.bal.roth401k),
             fmtDollarDash(r.bal.ira), fmtDollarDash(r.bal.brokerage),
             fmtDollarDash(r.bal.mbcbp),
+            ...(m.hasRHA ? [fmtDollarDash(r.bal.rha || 0)] : []),
             ...(m.hasHYSA ? [fmtDollarDash(r.bal.hysa || 0)] : []),
             ...(m.hasRealEstate ? [fmtDollarDash(r.bal.realEstate || 0)] : []),
             fmtDollarDash(r.bal.cumSaved)
@@ -1954,11 +1913,13 @@
         } else if (mode === 'contributions') {
           vals = [
             String(r.age), String(r.year),
-            fmtDollarDash(r.contrib.ira), fmtDollarDash(r.contrib.emp401k),
             fmtDollarDash(r.contrib.coTrad), fmtDollarDash(r.contrib.coRoth),
-            fmtDollarDash(r.contrib.mbcbp), fmtDollarDash(r.contrib.brokerage),
-            ...(m.hasHYSA ? [fmtDollarDash(r.contrib.hysa || 0)] : []),
+            fmtDollarDash(r.contrib.emp401k),
             ...(m.spouse401kEnabled ? [fmtDollarDash(r.contrib.spouse401k || 0)] : []),
+            fmtDollarDash(r.contrib.ira), fmtDollarDash(r.contrib.brokerage),
+            fmtDollarDash(r.contrib.mbcbp),
+            ...(m.hasRHA ? [fmtDollarDash(r.contrib.rha || 0)] : []),
+            ...(m.hasHYSA ? [fmtDollarDash(r.contrib.hysa || 0)] : []),
             fmtDollarDash(r.contrib.total), `${(r.contrib.empPct * 100).toFixed(1)}%`
           ];
         } else if (mode === 'income') {
@@ -3002,6 +2963,380 @@
     hit.addEventListener('touchend', handleLeave);
   }
 
+  /* ---- High-Resolution PNG Export: AGR / Mil-Leave Timing (3-Way) ---- */
+  function renderAgrCanvas(canvas, agrSuite, opts) {
+    if (!canvas || !agrSuite || !agrSuite.pathA || !agrSuite.pathB || !agrSuite.pathC) return null;
+    const isDark = !!(opts && opts.isDark);
+    const useReal = !opts || opts.useReal !== false;
+    const m = agrSuite.meta;
+    const paths = agrSuite.paths || [agrSuite.pathA, agrSuite.pathB, agrSuite.pathC];
+
+    const pal = isDark ? {
+      bg: '#081221', card: '#0F1E34', subtle: '#142742', border: '#1E3454',
+      navy: '#071426', navy2: '#0F2747', accent: '#4C8BF5',
+      text1: '#F1F5F9', text2: '#B8C7DC', muted: '#8298B8',
+      emerald: '#34D399', emeraldBg: 'rgba(16,185,129,0.16)',
+      amber: '#FBBF24', amberBg: 'rgba(245,158,11,0.16)',
+      blue: '#60A5FA', blueBg: 'rgba(59,130,246,0.16)',
+      red: '#F87171', redBg: 'rgba(239,68,68,0.16)'
+    } : {
+      bg: '#F3F6FA', card: '#FFFFFF', subtle: '#F8FAFC', border: '#E2E8F0',
+      navy: '#0B2545', navy2: '#133C6D', accent: '#1D63DC',
+      text1: '#0F172A', text2: '#475569', muted: '#64748B',
+      emerald: '#059669', emeraldBg: '#ECFDF5',
+      amber: '#D97706', amberBg: '#FFFBEB',
+      blue: '#2563EB', blueBg: 'rgba(59,130,246,0.12)',
+      red: '#DC2626', redBg: 'rgba(220,38,38,0.10)'
+    };
+
+    const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+    const W = 1240;
+    const padX = 32;
+    const CW = W - padX * 2;
+    const gap = 18;
+    const hHeader = 96;
+    const hCards = 408;
+    const hChart = 382;
+    const hFooter = 42;
+    const totalH = hHeader + gap + hCards + gap + hChart + hFooter;
+
+    const DPR = 2;
+    canvas.width = W * DPR;
+    canvas.height = totalH * DPR;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(DPR, DPR);
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, totalH);
+
+    function drawCardShell(x, y, w, h, strokeCol) {
+      rrPath(ctx, x, y, w, h, 12);
+      ctx.fillStyle = pal.card;
+      ctx.fill();
+      ctx.strokeStyle = strokeCol || pal.border;
+      ctx.lineWidth = strokeCol ? 1.6 : 1;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+
+    function truncText(txt, maxW) {
+      const s = String(txt == null ? '' : txt);
+      if (ctx.measureText(s).width <= maxW) return s;
+      let lo = 0, hi = s.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (ctx.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid;
+        else hi = mid - 1;
+      }
+      return s.slice(0, Math.max(1, lo)) + '…';
+    }
+
+    // 1. Header Banner
+    const hdrGrad = ctx.createLinearGradient(0, 0, W, hHeader);
+    hdrGrad.addColorStop(0, pal.navy);
+    hdrGrad.addColorStop(1, pal.navy2);
+    ctx.fillStyle = hdrGrad;
+    ctx.fillRect(0, 0, W, hHeader);
+
+    const rankLbl = m.promoted ? `${m.rank} → ${m.retireRank}` : m.rank;
+    const sysLbl = m.milSystem === 'brs' ? 'BRS (2.0%/yr + 5% TSP)' : 'Legacy High-3 (2.5%/yr)';
+    const unitLbl = useReal ? "Today's $" : 'Future $';
+    const rraStr = m.reserveRetireAge % 1 === 0 ? String(m.reserveRetireAge) : m.reserveRetireAge.toFixed(2).replace(/0$/, '');
+    const payYosStr = m.retirePayYOS % 1 === 0 ? String(m.retirePayYOS) : m.retirePayYOS.toFixed(1);
+    const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 20px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('Military Transition Planner — 3-Way Career Path Comparison', padX, 34);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = `500 12.5px ${FONT}`;
+    ctx.fillText(
+      `${m.currentTAFMS.toFixed(1)} TAFMS (${m.agrYears.toFixed(1)} yrs to 20) · ${rankLbl} · ${sysLbl} · Cap: ${m.highestSeat} · Target Age ${m.targetAge} (${unitLbl})`,
+      padX, 64
+    );
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,0.70)';
+    ctx.font = `600 11.5px ${FONT}`;
+    ctx.fillText(`Generated ${todayStr}`, W - padX, 34);
+    ctx.fillText(`Base Return ${fmtPctLabel(m.invRet)} · Infl ${fmtPctLabel(m.infl)} · SWR ${fmtPctLabel(m.swr)}`, W - padX, 64);
+
+    // 2. Three Side-by-Side Path Comparison Cards
+    let y = hHeader + gap;
+    const cardGap = 16;
+    const cardW = (CW - cardGap * 2) / 3;
+    const maxComb = Math.max(...paths.map(p => useReal ? p.combinedWealthReal : p.combinedWealthNom));
+
+    paths.forEach((p, idx) => {
+      const cx = padX + idx * (cardW + cardGap);
+      const isA = p.id === 'pathA';
+      const isB = p.id === 'pathB';
+      const accentCol = isA ? '#10B981' : (isB ? '#F59E0B' : '#3B82F6');
+      const cash = useReal ? p.cashReal : p.cashNom;
+      const inv = useReal ? p.investableReal : p.investableNom;
+      const penAnn = useReal ? p.agrPenAnnualReal : p.agrPenAnnualNom;
+      const penEquiv = useReal ? p.penEquivReal : p.penEquivNom;
+      const comb = useReal ? p.combinedWealthReal : p.combinedWealthNom;
+      const combMo = useReal ? p.combinedMoReal : p.combinedMoNom;
+      const delta = useReal ? p.deltaVsBReal : p.deltaVsBNom;
+      const isWinner = comb >= maxComb - 1;
+      const isPendingC = !!(m.pathCPointsPending && !isA && !isB);
+
+      ctx.save();
+      drawCardShell(cx, y, cardW, hCards, isWinner ? accentCol : null);
+      rrPath(ctx, cx, y, cardW, hCards, 12);
+      ctx.clip();
+      ctx.fillStyle = accentCol;
+      ctx.fillRect(cx, y, cardW, 4);
+      ctx.restore();
+
+      const innerX = cx + 18;
+      const innerW = cardW - 36;
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.text1;
+      ctx.font = `800 15px ${FONT}`;
+      ctx.fillText(truncText(p.shortLabel, innerW - (isWinner ? 78 : 0)), innerX, y + 26);
+
+      if (isWinner) {
+        rrPath(ctx, cx + cardW - 86, y + 16, 68, 20, 10);
+        ctx.fillStyle = pal.emeraldBg;
+        ctx.fill();
+        ctx.fillStyle = pal.emerald;
+        ctx.font = `700 10px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('TOP PATH', cx + cardW - 52, y + 26);
+      }
+
+      const pathSub = isA
+        ? `Hire now → ${m.agrYears.toFixed(1)}-yr USERRA leave → 20 AGR → banked seniority`
+        : (isB
+          ? `Finish ${m.agrYears.toFixed(1)} yrs AGR first → start airline Yr 1 @ Age ${m.agrRetireAge}`
+          : (p.isReservePension
+            ? (m.pathCAlready20Yos
+              ? `Retired Reserve → full-time airline Day 1 + Res. Pen @ Age ${rraStr}`
+              : `Drop to DSG (${m.dsgYearsNeeded.toFixed(0)} yrs) → airline Day 1 + Res. Pen @ Age ${rraStr}`)
+            : `Separate now → full-time airline from Day 1 ($0 mil pension)`));
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.muted;
+      ctx.font = `500 11px ${FONT}`;
+      ctx.fillText(truncText(pathSub, innerW), innerX, y + 46);
+
+      ctx.strokeStyle = pal.border;
+      ctx.beginPath();
+      ctx.moveTo(cx + 1, y + 62);
+      ctx.lineTo(cx + cardW - 1, y + 62);
+      ctx.stroke();
+
+      const cashSub = p.hasAgrPension
+        ? (p.isReservePension
+          ? `Airline ${fmtCompactCard(cash.airline)}${cash.pensionPreTarget > 0 ? ` · Pre-${m.targetAge} Res. ${fmtCompactCard(cash.pensionPreTarget)}` : ''}`
+          : `Airline ${fmtCompactCard(cash.airline)} · Mil ${fmtCompactCard(cash.military)} · Pen ${fmtCompactCard(cash.pensionPreTarget)}`)
+        : `Airline ${fmtCompactCard(cash.airline)} (uninterrupted career)`;
+
+      const invSub = isA
+        ? `USERRA DC: ${fmtCompactCard(p.userraMakeupTotal)}${p.dodTspMatchTotal > 0 ? ` · BRS: ${fmtCompactCard(p.dodTspMatchTotal)}` : ''}`
+        : (isB
+          ? `${p.dodTspMatchTotal > 0 ? `BRS: ${fmtCompactCard(p.dodTspMatchTotal)} · ` : ''}$0 USERRA (${fmtCompactCard(p.airlineDcMissedTotal)} DC forgone)`
+          : `Uninterrupted ${fmtPctLabel(m.bcRate)} airline DC from Day 1`);
+
+      const penVal = p.hasAgrPension
+        ? (p.pensionActiveAtTarget ? `${fmtDollarDash(penAnn)}/yr` : `$0/yr @ Age ${m.targetAge}`)
+        : (isPendingC ? 'Enter pts' : '$0/yr');
+      const defPen = useReal ? p.deferredPenAnnualReal : p.deferredPenAnnualNom;
+      const penSub = p.hasAgrPension
+        ? (p.isReservePension
+          ? (p.pensionActiveAtTarget
+            ? `${(m.pathCMultiplier * 100).toFixed(1)}% Res. (${Math.round(m.pathCPoints).toLocaleString()} pts) · Equiv: ${fmtCompactCard(penEquiv)}`
+            : `Starts Age ${rraStr}: ${fmtDollarDash(defPen)}/yr (${(m.pathCMultiplier * 100).toFixed(1)}% Res.)`)
+          : `${(m.finalMultiplier * 100).toFixed(1)}% (${m.retireRank} @ ${payYosStr} YOS) · Equiv: ${fmtCompactCard(penEquiv)}`)
+        : (isPendingC ? '20+ YOS eligible — points not entered' : 'Equiv. Portfolio: $0 (<20 good yrs)');
+
+      const metrics = [
+        { lbl: `CUMULATIVE CAREER CASH (${unitLbl.toUpperCase()})`, val: fmtCompactCard(cash.total), sub: cashSub },
+        { lbl: `INVESTABLE NET WORTH @ AGE ${m.targetAge}`, val: fmtCompactCard(inv), sub: invSub },
+        { lbl: `${isA || isB ? 'ANNUAL AGR PENSION' : (m.pathCReserveEligible ? 'ANNUAL RESERVE PENSION' : 'ANNUAL MIL PENSION')} & EQUIV.`, val: penVal, sub: penSub },
+        { lbl: 'COMBINED TOTAL WEALTH & MONTHLY SPEND', val: fmtCompactCard(comb), sub: `Combined Monthly Spend: ${fmtDollarDash(combMo)}/mo (${unitLbl})`, accent: true }
+      ];
+
+      let my = y + 80;
+      metrics.forEach((mt, mi) => {
+        if (mi > 0) {
+          ctx.strokeStyle = pal.border;
+          ctx.beginPath();
+          ctx.moveTo(innerX, my - 10);
+          ctx.lineTo(cx + cardW - 18, my - 10);
+          ctx.stroke();
+        }
+        ctx.textAlign = 'left';
+        ctx.fillStyle = pal.muted;
+        ctx.font = `700 10px ${FONT}`;
+        ctx.fillText(mt.lbl, innerX, my);
+
+        ctx.fillStyle = mt.accent ? accentCol : pal.text1;
+        ctx.font = `800 ${mt.accent ? 22 : 19}px ${FONT}`;
+        ctx.fillText(mt.val, innerX, my + 22);
+
+        ctx.fillStyle = pal.text2;
+        ctx.font = `500 11px ${FONT}`;
+        ctx.fillText(truncText(mt.sub, innerW), innerX, my + 43);
+        my += 69;
+      });
+
+      // Delta footer band
+      const footY = y + hCards - 44;
+      rrPath(ctx, innerX, footY, innerW, 30, 8);
+      ctx.fillStyle = (isB || isPendingC) ? pal.subtle : (delta >= 0 ? pal.emeraldBg : pal.redBg);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.text2;
+      ctx.font = `600 11px ${FONT}`;
+      ctx.fillText('Delta vs. Path B (20 AGR First)', innerX + 10, footY + 15);
+
+      const deltaTxt = isB ? 'Baseline' : (isPendingC ? '???' : `${delta >= 0 ? '+' : '−'}${fmtCompactCard(Math.abs(delta))}`);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = (isB || isPendingC) ? pal.text2 : (delta >= 0 ? pal.emerald : pal.red);
+      ctx.font = `800 12.5px ${FONT}`;
+      ctx.fillText(deltaTxt, innerX + innerW - 10, footY + 15);
+    });
+
+    y += hCards + gap;
+
+    // 3. Combined Wealth Trajectory Chart Card
+    drawCardShell(padX, y, CW, hChart);
+    ctx.strokeStyle = pal.border;
+    ctx.beginPath();
+    ctx.moveTo(padX, y + 54);
+    ctx.lineTo(padX + CW, y + 54);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.text1;
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText(`Combined Wealth Trajectory (${unitLbl}) — Investable NW + Pension Equivalent`, padX + 18, y + 21);
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillText(`Overlays Paths A, B, and C from Age ${m.startAge} to Age ${m.targetAge} · Pension valued at 1 / ${fmtPctLabel(m.swr)} SWR`, padX + 18, y + 39);
+
+    // Legend row
+    const legItems = [
+      { col: '#10B981', lbl: 'Path A: Hire First + USERRA', dash: false },
+      { col: '#F59E0B', lbl: 'Path B: Finish 20 AGR First', dash: true },
+      { col: '#3B82F6', lbl: m.pathCHasReservePension ? 'Path C: Reserve Pension + Airline' : 'Path C: Separate Now (Airline Only)', dash: false }
+    ];
+    let lx = padX + 18;
+    const ly = y + 72;
+    ctx.font = `600 11.5px ${FONT}`;
+    legItems.forEach(item => {
+      ctx.save();
+      ctx.strokeStyle = item.col;
+      ctx.lineWidth = 2.6;
+      if (item.dash) ctx.setLineDash([6, 3]);
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx + 18, ly);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = pal.text2;
+      ctx.textAlign = 'left';
+      ctx.fillText(item.lbl, lx + 24, ly);
+      lx += 24 + ctx.measureText(item.lbl).width + 22;
+    });
+
+    const sA = agrSuite.pathA.series || [];
+    const sB = agrSuite.pathB.series || [];
+    const sC = agrSuite.pathC.series || [];
+    const len = Math.min(sA.length, sB.length, sC.length);
+    if (len >= 2) {
+      const cData = [];
+      for (let i = 0; i < len; i++) {
+        cData.push({
+          age: sA[i].age,
+          aComb: useReal ? sA[i].combinedReal : sA[i].combinedNom,
+          bComb: useReal ? sB[i].combinedReal : sB[i].combinedNom,
+          cComb: useReal ? sC[i].combinedReal : sC[i].combinedNom
+        });
+      }
+      const maxYRaw = Math.max(250000, ...cData.map(d => Math.max(d.aComb, d.bComb, d.cComb)));
+      const mag = Math.pow(10, Math.floor(Math.log10(maxYRaw)));
+      const maxY = Math.ceil((maxYRaw * 1.08) / (mag / 2)) * (mag / 2);
+
+      const plotL = padX + 74;
+      const plotR = padX + CW - 26;
+      const plotT = y + 96;
+      const plotB = y + hChart - 32;
+      const plotW = plotR - plotL;
+      const plotH = plotB - plotT;
+      const xAt = idx => plotL + (idx / (cData.length - 1)) * plotW;
+      const yAt = val => plotT + plotH - (Math.max(0, val) / maxY) * plotH;
+
+      for (let t = 0; t <= 5; t++) {
+        const val = (maxY / 5) * t;
+        const gy = yAt(val);
+        ctx.strokeStyle = pal.border;
+        ctx.beginPath();
+        ctx.moveTo(plotL, gy);
+        ctx.lineTo(plotR, gy);
+        ctx.stroke();
+        ctx.fillStyle = pal.muted;
+        ctx.font = `600 11px ${FONT}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(fmtCompact(val), plotL - 10, gy);
+      }
+      cData.forEach((d, idx) => {
+        if (idx === 0 || idx === cData.length - 1 || d.age % 5 === 0) {
+          ctx.fillStyle = pal.muted;
+          ctx.font = `600 11px ${FONT}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(String(d.age), xAt(idx), plotB + 16);
+        }
+      });
+
+      const drawCurve = (getter, color, width, dash) => {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        if (dash) ctx.setLineDash(dash);
+        ctx.beginPath();
+        cData.forEach((d, i) => {
+          const px = xAt(i);
+          const py = yAt(getter(d));
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawCurve(d => d.bComb, '#F59E0B', 2.4, [6, 3]);
+      drawCurve(d => d.cComb, '#3B82F6', 2.6, null);
+      drawCurve(d => d.aComb, '#10B981', 3.0, null);
+    }
+
+    y += hChart;
+
+    // 4. Footer
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 11px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('Airline Pilot Earnings & Retirement Model v27.2 · 100% Private · Generated Locally', padX, y + 22);
+    ctx.textAlign = 'right';
+    ctx.fillText('For planning & illustration only — not financial advice', W - padX, y + 22);
+
+    return { width: W, height: totalH };
+  }
+
+  function exportAgrPNG(agrSuite, opts, onDone) {
+    if (typeof document === 'undefined' || !agrSuite) return;
+    const canvas = document.createElement('canvas');
+    const info = renderAgrCanvas(canvas, agrSuite, opts);
+    if (!info) return;
+    downloadCanvasPNG(canvas, 'Airline_Pilot_Military_Transition_Planner', onDone);
+  }
+
   root.PilotCharts = {
     SERIES,
     getActiveSeries,
@@ -3017,6 +3352,8 @@
     exportLedgerPNG,
     renderStressCanvas,
     exportStressPNG,
+    renderAgrCanvas,
+    exportAgrPNG,
     fmtCompact,
     fmtDollar
   };

@@ -203,8 +203,10 @@
       else if (cap >= 5e8) { merged.coRothMode = 'always'; merged.coRothCap = 999999999; }
       else { merged.coRothMode = 'under_cap'; merged.coRothCap = cap; }
     }
-    if (parsedInputs && parsedInputs.brokerageMode === undefined && Number(parsedInputs.brokeragePct) > 0) {
-      merged.brokerageMode = 'pct';
+    if (parsedInputs && parsedInputs.brokerageMode === undefined) {
+      if (Number(parsedInputs.brokeragePct) > 0) merged.brokerageMode = 'pct';
+      else if (Number(parsedInputs.brokerageFixedAmount) > 0) merged.brokerageMode = 'fixed';
+      else merged.brokerageMode = 'none';
     }
     if (Array.isArray(merged.seatMilestones)) {
       merged.seatMilestones = merged.seatMilestones.map(m =>
@@ -542,9 +544,11 @@
     ['in-inflationRate', 'inflationRate', 'sl-inflationRate'],
     ['in-investmentReturn', 'investmentReturn', 'sl-investmentReturn'],
     ['in-mbcbpReturn', 'mbcbpReturn', 'sl-mbcbpReturn'],
+    ['in-rhaReturn', 'rhaReturn', 'sl-rhaReturn'],
     ['in-hysaReturn', 'hysaReturn', 'sl-hysaReturn'],
     ['in-withdrawalRate', 'withdrawalRate', 'sl-withdrawalRate'],
     ['in-cola', 'cola'],
+    ['in-spillCbpPct', 'spillCbpPct', 'sl-spillCbpPct'],
     ['in-pct764', 'pct764', 'sl-pct764'],
     ['in-brokeragePct', 'brokeragePct'],
     ['in-brokerageAnnualIncrease', 'brokerageAnnualIncrease'],
@@ -561,6 +565,7 @@
     ['in-balTrad401k', 'balTrad401k'],
     ['in-balBrokerage', 'balBrokerage'],
     ['in-balMBCBP', 'balMBCBP'],
+    ['in-balRHA', 'balRHA'],
     ['in-balHYSA', 'balHYSA'],
     ['in-hoursPerMonth', 'hoursPerMonth', 'sl-hoursPerMonth'],
     ['in-coRothCap', 'coRothCap'],
@@ -574,13 +579,13 @@
   ];
 
   const CURRENCY_INPUT_IDS = new Set([
-    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balHYSA',
+    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balRHA', 'in-balHYSA',
     'in-coRothCap', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount',
     'in-goalMonthly'
   ]);
 
   const EMPTY_ZERO_CURRENCY_IDS = new Set([
-    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balHYSA',
+    'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balRHA', 'in-balHYSA',
     'in-coRothCap', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount'
   ]);
 
@@ -986,6 +991,10 @@
       }
       btn.classList.toggle('active', Number(btn.dataset.rothCap) === Number(state.inputs.coRothCap));
     });
+    const cbpPct = Math.round(Math.min(1, Math.max(0, Number(state.inputs.spillCbpPct !== undefined ? state.inputs.spillCbpPct : 0.50))) * 100);
+    document.querySelectorAll('[data-spill-cbp]').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.spillCbp) === cbpPct);
+    });
   }
 
   function syncDomFromState() {
@@ -1015,7 +1024,7 @@
     }
     $('in-coRothMode').value = inp.coRothMode || 'under_cap';
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
-    const bMode = inp.brokerageMode === 'pct' ? 'pct' : 'fixed';
+    const bMode = inp.brokerageMode === 'pct' ? 'pct' : (inp.brokerageMode === 'fixed' ? 'fixed' : 'none');
     $('in-brokerageMode').value = bMode;
     $('wrap-brokeragePct').style.display = bMode === 'pct' ? '' : 'none';
     $('wrap-brokerageFixed').style.display = bMode === 'fixed' ? '' : 'none';
@@ -1461,7 +1470,9 @@
   function renderSidebarSummaries(m) {
     const inp = state.inputs;
     $('meta-age-summary').textContent = `Age ${m.meta.startAge}`;
-    const balTot = (m.currently.portfolioNW !== undefined ? m.currently.portfolioNW : m.currently.nw) + (m.currently.hysa || 0);
+    const balTot = (m.currently.portfolioNW !== undefined ? m.currently.portfolioNW : m.currently.nw)
+      + (m.currently.rha || 0)
+      + (m.currently.hysa || 0);
     $('meta-bal-total').textContent = fmtCompact(balTot);
     const reMetaEl = $('meta-re-summary');
     if (reMetaEl) {
@@ -1507,7 +1518,7 @@
     }
 
     $('wrap-coRothCap').style.display = (inp.coRothMode || 'under_cap') === 'under_cap' ? '' : 'none';
-    const bMode = inp.brokerageMode === 'pct' ? 'pct' : 'fixed';
+    const bMode = inp.brokerageMode === 'pct' ? 'pct' : (inp.brokerageMode === 'fixed' ? 'fixed' : 'none');
     $('wrap-brokeragePct').style.display = bMode === 'pct' ? '' : 'none';
     $('wrap-brokerageFixed').style.display = bMode === 'fixed' ? '' : 'none';
     $('wrap-spouse401k').style.display = inp.spouse401kEnabled ? '' : 'none';
@@ -1530,7 +1541,8 @@
         const yrs = m.meta.milLeaveYears || (meYr - msYr + 1);
         const yrSpan = msYr === meYr ? String(msYr) : `${msYr}–${meYr}`;
         const mbcPart = m.meta.milMakeupMbcbp > 0 ? ` + ${fmtDollar(m.meta.milMakeupMbcbp)} MBCBP` : '';
-        milHint.textContent = `On leave ${yrSpan} (${yrs} ${yrs === 1 ? 'yr' : 'yrs'}) · Returns ${m.meta.milReturnYear} with ${fmtDollar(m.meta.milMakeupPrap)} PRAP${mbcPart} lump sum.`;
+        const rhaPart = m.meta.milMakeupRha > 0 ? ` + ${fmtDollar(m.meta.milMakeupRha)} RHA` : '';
+        milHint.textContent = `On leave ${yrSpan} (${yrs} ${yrs === 1 ? 'yr' : 'yrs'}) · Returns ${m.meta.milReturnYear} with ${fmtDollar(m.meta.milMakeupPrap)} PRAP${mbcPart}${rhaPart} lump sum.`;
         milHint.style.color = '';
       }
     }
@@ -1558,8 +1570,9 @@
 
     if (targetMs && !targetMs.passed) {
       $('kpi-nw-val').textContent = fmtCompact(targetMs.realNW);
-      if (m.meta.hasHYSA || m.meta.hasRealEstate) {
+      if (m.meta.hasRHA || m.meta.hasHYSA || m.meta.hasRealEstate) {
         const nwParts = [`Portfolio: ${fmtCompact(targetMs.portfolioRealNW)}`];
+        if (m.meta.hasRHA) nwParts.push(`RHA: ${fmtCompact(targetMs.rhaReal || 0)}`);
         if (m.meta.hasHYSA) nwParts.push(`HYSA: ${fmtCompact(targetMs.hysaReal || 0)}`);
         if (m.meta.hasRealEstate) nwParts.push(`RE Eq: ${fmtCompact(targetMs.reEquityReal || 0)}`);
         $('kpi-nw-sub').textContent = nwParts.join(' · ');
@@ -1602,11 +1615,14 @@
     const bRoth = activeBuckets.find(b => b.key === 'roth401k');
     const bIRA = activeBuckets.find(b => b.key === 'ira');
     const bMBC = activeBuckets.find(b => b.key === 'mbcbp');
+    const bRHA = activeBuckets.find(b => b.key === 'rha');
     if (bRoth && bRoth.pct !== null) {
       const rothOnly = bRoth.pct * 100;
       const withIRA = (bRoth.pct + (bIRA ? bIRA.pct : 0)) * 100;
       $('kpi-roth-val').textContent = `${withIRA.toFixed(1)}%`;
-      $('kpi-roth-sub').textContent = `Roth 401(k): ${rothOnly.toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%`;
+      $('kpi-roth-sub').textContent = (bRHA && bRHA.pct > 0.0005)
+        ? `Roth 401(k): ${rothOnly.toFixed(1)}% · CBP: ${(bMBC.pct * 100).toFixed(1)}% · RHA: ${(bRHA.pct * 100).toFixed(1)}%`
+        : `Roth 401(k): ${rothOnly.toFixed(1)}% · MBCBP: ${(bMBC.pct * 100).toFixed(1)}%`;
     } else {
       $('kpi-roth-val').textContent = '—';
       $('kpi-roth-sub').textContent = `Age ${state.heroAge} already passed`;
@@ -1669,9 +1685,11 @@
     }
     $('tbody-milestones').innerHTML = msRows.join('');
 
-    // 4. Return Sensitivity Tables (shifts 401(k), IRA, Brokerage, and MBCBP)
-    $('sens-low-sub').textContent = `${fmtPctLabel(m.meta.realReturnLow)} Real Return (${fmtPctLabel(m.meta.nomReturnLow)} Nom · ${fmtPctLabel(m.meta.mbcbpReturnLow)} MBCBP · ${fmtPctLabel(m.meta.infl)} Infl · ${fmtPctLabel(m.meta.cola)} COLA)`;
-    $('sens-high-sub').textContent = `${fmtPctLabel(m.meta.realReturnHigh)} Real Return (${fmtPctLabel(m.meta.nomReturnHigh)} Nom · ${fmtPctLabel(m.meta.mbcbpReturnHigh)} MBCBP · ${fmtPctLabel(m.meta.infl)} Infl · ${fmtPctLabel(m.meta.cola)} COLA)`;
+    // 4. Return Sensitivity Tables (shifts 401(k), IRA, Brokerage, MBCBP, and HRA/RHA)
+    const rhaLowPart = m.meta.hasRHA ? ` · ${fmtPctLabel(m.meta.rhaReturnLow)} RHA` : '';
+    const rhaHighPart = m.meta.hasRHA ? ` · ${fmtPctLabel(m.meta.rhaReturnHigh)} RHA` : '';
+    $('sens-low-sub').textContent = `${fmtPctLabel(m.meta.realReturnLow)} Real Return (${fmtPctLabel(m.meta.nomReturnLow)} Nom · ${fmtPctLabel(m.meta.mbcbpReturnLow)} MBCBP${rhaLowPart} · ${fmtPctLabel(m.meta.infl)} Infl · ${fmtPctLabel(m.meta.cola)} COLA)`;
+    $('sens-high-sub').textContent = `${fmtPctLabel(m.meta.realReturnHigh)} Real Return (${fmtPctLabel(m.meta.nomReturnHigh)} Nom · ${fmtPctLabel(m.meta.mbcbpReturnHigh)} MBCBP${rhaHighPart} · ${fmtPctLabel(m.meta.infl)} Infl · ${fmtPctLabel(m.meta.cola)} COLA)`;
 
     function renderSensRows(list) {
       const future = list.filter(ms => !ms.passed);
@@ -1697,9 +1715,10 @@
     $('bucket-th-real').innerHTML = `Age ${state.heroAge} <span class="th-sub">(Today's $)</span>`;
     window.PilotCharts.renderBucketBar($('bucket-bar'), activeBuckets);
     $('tbody-buckets').innerHTML = activeBuckets.map(b => {
-      const pillCls = b.tax === 'Tax-Free' ? 'tax-free'
+      const pillCls = b.isRHA ? 'tax-rha'
+        : (b.tax === 'Tax-Free' ? 'tax-free'
         : (b.tax === 'Capital Gains' ? 'tax-cap'
-        : (b.tax.includes('Roth') ? 'tax-ira' : 'tax-ord'));
+        : (b.tax.includes('Roth') ? 'tax-ira' : 'tax-ord')));
       return `<tr>
         <td><span class="legend-swatch" style="background:${b.color};margin-right:7px;vertical-align:middle"></span><strong>${b.name}</strong></td>
         <td>${fmtDollar(b.bal)}</td>
@@ -2024,6 +2043,7 @@
       state.inputs.brokerageMode = 'pct';
       state.inputs.brokeragePct = solvedBrokPct;
     } else {
+      state.inputs.brokerageMode = 'none';
       state.inputs.brokeragePct = 0;
       state.inputs.brokerageFixedAmount = 0;
     }
@@ -2044,6 +2064,7 @@
     ira: 'balIRA',
     brokerage: 'balBrokerage',
     mbcbp: 'balMBCBP',
+    rha: 'balRHA',
     hysa: 'balHYSA'
   };
 
@@ -2059,7 +2080,7 @@
     return n;
   }
 
-  function renderEditableCell(kind, yr, idx, field, numVal, ovMap, extraCls) {
+  function renderEditableCell(kind, yr, idx, field, numVal, ovMap, extraCls, customTip) {
     const ovRow = ovMap && ovMap[String(yr)];
     const hasOv = idx > 0 && ovRow && ovRow[field] !== undefined && ovRow[field] !== '';
     const ovRaw = hasOv ? ovRow[field] : null;
@@ -2071,11 +2092,13 @@
       ? `Manual adjustment (${deltaSign}${fmtDollar(Math.abs(Number(ovRaw)))}). Click to edit or clear to restore auto.`
       : (hasOv
         ? 'Manual override. Click to edit or clear cell to restore auto-calculation.'
-        : (kind === 'bal'
-          ? 'Click to override balance, or prefix with + or - to add/subtract a one-time adjustment (e.g., windfall or expense).'
-          : 'Click to override this year\'s contribution.'));
+        : (customTip
+          ? customTip
+          : (kind === 'bal'
+            ? 'Click to override balance, or prefix with + or - to add/subtract a one-time adjustment (e.g., windfall or expense).'
+            : 'Click to override this year\'s contribution.')));
     const cls = `ledger-num-input${extraCls ? ' ' + extraCls : ''}${hasOv ? ' is-overridden' : ''}`;
-    return `<td><input type="text" inputmode="numeric" class="${cls}" data-kind="${kind}" data-yr="${yr}" data-idx="${idx}" data-field="${field}" data-disp="${dispVal}" data-edit="${editVal}" value="${dispVal}" title="${tipTxt}" aria-label="${field} ${yr}" /></td>`;
+    return `<td><input type="text" inputmode="numeric" class="${cls}" data-kind="${kind}" data-yr="${yr}" data-idx="${idx}" data-field="${field}" data-disp="${dispVal}" data-edit="${editVal}" value="${dispVal}" title="${escapeHtmlAttr(tipTxt)}" aria-label="${field} ${yr}" /></td>`;
   }
 
   function commitLedgerInput(inp) {
@@ -2254,6 +2277,7 @@
     }
 
     if (mode === 'balances') {
+      const showRHA = !!m.meta.hasRHA;
       const showHYSA = !!m.meta.hasHYSA;
       const showRE = !!m.meta.hasRealEstate;
       const maxCol = key => displayRows.reduce((mx, r) => Math.max(mx, Number(r.bal[key]) || 0), 0);
@@ -2263,11 +2287,12 @@
         ira: colSizeClass(maxCol('ira'), false),
         brokerage: colSizeClass(maxCol('brokerage'), false),
         mbcbp: colSizeClass(maxCol('mbcbp'), false),
+        rha: colSizeClass(maxCol('rha'), false),
         hysa: colSizeClass(maxCol('hysa'), false)
       };
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>Total<br>Net Worth</th><th>Today's $</th>
-        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th>${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}${showRE ? '<th>Real Estate<br>Equity</th>' : ''}<th>Cum.<br>Saved</th>
+        <th>Traditional<br>401(k)</th><th>Roth<br>401(k)</th><th>IRA</th><th>Brokerage</th><th>MBCBP</th>${showRHA ? '<th>HRA /<br>RHA</th>' : ''}${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}${showRE ? '<th>Real Estate<br>Equity</th>' : ''}<th>Cum.<br>Saved</th>
       </tr>`;
       const ovMap = state.inputs.balanceOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
@@ -2284,6 +2309,7 @@
           ${renderEditableCell('bal', r.year, r.idx, 'ira', r.bal.ira, ovMap, clsMap.ira)}
           ${renderEditableCell('bal', r.year, r.idx, 'brokerage', r.bal.brokerage, ovMap, clsMap.brokerage)}
           ${renderEditableCell('bal', r.year, r.idx, 'mbcbp', r.bal.mbcbp, ovMap, clsMap.mbcbp)}
+          ${showRHA ? renderEditableCell('bal', r.year, r.idx, 'rha', r.bal.rha || 0, ovMap, clsMap.rha) : ''}
           ${showHYSA ? renderEditableCell('bal', r.year, r.idx, 'hysa', r.bal.hysa || 0, ovMap, clsMap.hysa) : ''}
           ${showRE ? `<td title="${escapeHtmlAttr(reTip)}">${fmtDollar(r.bal.realEstate || 0)}</td>` : ''}
           <td>${fmtDollar(r.bal.cumSaved)}</td>
@@ -2292,6 +2318,7 @@
       wireLedgerInputs(tbody);
     } else if (mode === 'contributions') {
       const showSpouse = !!m.meta.spouse401kEnabled;
+      const showRHA = !!m.meta.hasRHA;
       const showHYSA = !!m.meta.hasHYSA;
       const maxCol = key => displayRows.reduce((mx, r) => Math.max(mx, Number(r.contrib[key]) || 0), 0);
       const clsMap = {
@@ -2300,37 +2327,47 @@
         coTrad: colSizeClass(maxCol('coTrad'), true),
         coRoth: colSizeClass(maxCol('coRoth'), true),
         mbcbp: colSizeClass(maxCol('mbcbp'), true),
+        rha: colSizeClass(maxCol('rha'), true),
         brokerage: colSizeClass(maxCol('brokerage'), true),
         hysa: colSizeClass(maxCol('hysa'), true),
         spouse401k: colSizeClass(maxCol('spouse401k'), true)
       };
       thead.innerHTML = `<tr>
-        <th>Age</th><th>Year</th><th>IRA</th><th>Employee<br>401(k)</th>
-        <th>Company<br>Trad</th><th>Company<br>Roth</th><th>MBCBP<br>Spill</th><th>Brokerage</th>${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}${showSpouse ? '<th>Spouse<br>401(k)</th>' : ''}<th>Total<br>Saved</th><th>Emp %</th>
+        <th>Age</th><th>Year</th><th>Company<br>Trad</th><th>Company<br>Roth</th>
+        <th>Employee<br>401(k)</th>${showSpouse ? '<th>Spouse<br>401(k)</th>' : ''}<th>IRA</th><th>Brokerage</th><th>MBCBP<br>Spill</th>${showRHA ? '<th>HRA /<br>RHA</th>' : ''}${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}<th>Total<br>Saved</th><th>Emp %</th>
       </tr>`;
       const ovMap = state.inputs.contribOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
         const cls = r.age === 60 ? 'row-age-60' : (r.age === 65 ? 'row-age-65' : (r.age === 67 ? 'row-age-67' : ''));
         let yrBadge = '';
         if (r.milLeave) {
-          const accTot = (r.milAccruedPrap || 0) + (r.milAccruedMbcbp || 0);
-          const milTip = `Military Leave (USERRA): Airline pay & Employee 401(k) deferrals paused (IRA & Brokerage continue). Accrued ${fmtDollar(accTot)} in Company PRAP/MBCBP (0% lost earnings) for lump-sum deposit in ${m.meta.milReturnYear}.`;
+          const accTot = (r.milAccruedPrap || 0) + (r.milAccruedMbcbp || 0) + (r.milAccruedRha || 0);
+          const milTip = `Military Leave (USERRA): Airline pay & Employee 401(k) deferrals paused (IRA & Brokerage continue). Accrued ${fmtDollar(accTot)} in Company PRAP/Spill (0% lost earnings) for lump-sum deposit in ${m.meta.milReturnYear}.`;
           yrBadge = `<span class="mil-badge" title="${escapeHtmlAttr(milTip)}">Mil</span>`;
         } else if (r.milMakeupTotal > 0) {
           const mbcTxt = r.milMakeupMbcbp > 0 ? ` + ${fmtDollar(r.milMakeupMbcbp)} MBCBP` : '';
-          const retTip = `USERRA Return Make-Up (IRC § 414(u)): Includes ${fmtDollar(r.milMakeupPrap)} PRAP${mbcTxt} lump sum from ${m.meta.milLeaveStart}–${m.meta.milLeaveEnd} military leave.`;
+          const rhaTxt = r.milMakeupRha > 0 ? ` + ${fmtDollar(r.milMakeupRha)} RHA` : '';
+          const retTip = `USERRA Return Make-Up (IRC § 414(u)): Includes ${fmtDollar(r.milMakeupPrap)} PRAP${mbcTxt}${rhaTxt} lump sum from ${m.meta.milLeaveStart}–${m.meta.milLeaveEnd} military leave.`;
           yrBadge = `<span class="userra-badge" title="${escapeHtmlAttr(retTip)}">USERRA</span>`;
         }
+        const rhaParts = [];
+        if ((r.contrib.rhaHourly || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.rhaHourly)} ($1/hr)`);
+        if ((r.contrib.spill415c || 0) > 0.5) rhaParts.push(`${fmtDollar(r.contrib.spill415c)} 415(c) spill`);
+        const rha401 = Math.max(0, (r.contrib.rha || 0) - (r.contrib.rhaHourly || 0) - (r.contrib.spill415c || 0) - (r.milMakeupRha || 0));
+        if (rha401 > 0.5) rhaParts.push(`${fmtDollar(rha401)} 401(a)(17) spill`);
+        if ((r.milMakeupRha || 0) > 0.5) rhaParts.push(`${fmtDollar(r.milMakeupRha)} USERRA`);
+        const rhaTip = rhaParts.length ? `HRA / RHA: ${rhaParts.join(' + ')}. Click to override.` : '';
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}${yrBadge}</td>
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'ira', r.contrib.ira, ovMap, clsMap.ira)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'emp401k', r.contrib.emp401k, ovMap, clsMap.emp401k)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'coTrad', r.contrib.coTrad, ovMap, clsMap.coTrad)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'coRoth', r.contrib.coRoth, ovMap, clsMap.coRoth)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap, clsMap.mbcbp)}
-          ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap, clsMap.brokerage)}
-          ${showHYSA ? renderEditableCell('contrib', r.year, r.idx + 1, 'hysa', r.contrib.hysa || 0, ovMap, clsMap.hysa) : ''}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'emp401k', r.contrib.emp401k, ovMap, clsMap.emp401k)}
           ${showSpouse ? renderEditableCell('contrib', r.year, r.idx + 1, 'spouse401k', r.contrib.spouse401k, ovMap, clsMap.spouse401k) : ''}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'ira', r.contrib.ira, ovMap, clsMap.ira)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap, clsMap.brokerage)}
+          ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap, clsMap.mbcbp)}
+          ${showRHA ? renderEditableCell('contrib', r.year, r.idx + 1, 'rha', r.contrib.rha || 0, ovMap, clsMap.rha, rhaTip) : ''}
+          ${showHYSA ? renderEditableCell('contrib', r.year, r.idx + 1, 'hysa', r.contrib.hysa || 0, ovMap, clsMap.hysa) : ''}
           <td><strong>${fmtDollar(r.contrib.total)}</strong></td>
           <td>${fmtPct1(r.contrib.empPct)}</td>
         </tr>`;
@@ -2952,7 +2989,7 @@
       const gapLegacy = dcPct;
       const gapBrs = fmtPctLabel(Math.max(0, m.bcRate - 0.05));
       footerEl.innerHTML = `
-        <h3>AGR / Mil-Leave Timing — Rules &amp; Modeling Assumptions</h3>
+        <h3>Military Transition Planner — Rules &amp; Modeling Assumptions</h3>
         <ul>
           <li><strong>Three Separate Guard Military Clocks (Paths A &amp; B Identical at Retirement):</strong> <em>TAFMS at Airline Hire</em> (${m.currentTAFMS.toFixed(1)} yrs → <strong>${m.agrYears.toFixed(1)} yrs remaining</strong>) assumes Day 1 at the airline starts today; both Path A and Path B serve the exact same remaining AGR years and retire at identical <strong>20.0 TAFMS</strong> and <strong>${payYosStr} Pay YOS</strong>. <em>Rank &amp; YOS (PEBD)</em> (${m.currentPayYOS} → ${payYosStr}, ${rankLabel}) drives DFAS 2026 taxable basic pay (+ ${fmtPctLabel(m.infl)} annual COLA, excluding non-taxable BAH/BAS) and 36-month High-3 base pay${m.promoted ? ` (applying promotion to ${m.retireRank} for the final 36-month High-3 window under 10 U.S.C. § 1370)` : ''}. <em>10 U.S.C. § 1405 Multiplier YOS</em> = <code>20.0 + (Inactive Reserve Points ÷ 360)</code> = <strong>${m.multiplierYOS.toFixed(2)} yrs</strong> (crediting ${Math.round(m.inactivePoints).toLocaleString()} prior inactive points above TAFMS × 365).</li>
           <li><strong>Employer DC Gap (Legacy vs. BRS) &amp; USERRA Make-Up:</strong> Legacy / High-3 pays <code>2.5% × Multiplier YOS</code> (${(0.025 * m.multiplierYOS * 100).toFixed(1)}%) with <strong>0% DoD TSP match</strong> (full <strong>${gapLegacy}</strong> employer DC gap vs. airline); BRS pays <code>2.0% × Multiplier YOS</code> (${(0.020 * m.multiplierYOS * 100).toFixed(1)}%) with <strong>5% DoD TSP auto/match</strong> (<strong>~${gapBrs}</strong> employer DC gap). In <strong>Path A</strong>, the remaining ${m.agrYears.toFixed(1)} AGR years feed directly into the existing USERRA IRC § 414(u) make-up engine (0% lost earnings, deposited upon return into PRAP/MBCBP). In <strong>Path B</strong>, those pre-hire airline DC years are permanently forgone.</li>
@@ -3249,16 +3286,20 @@
     if (!lastModel) return;
     const bandTag = fmtPctLabel(lastModel.meta.sensBand).replace('%', 'Pct');
     const includeSpouse = !!lastModel.meta.spouse401kEnabled;
+    const includeRHA = !!lastModel.meta.hasRHA;
     const includeHYSA = !!lastModel.meta.hasHYSA;
     const includeRE = !!lastModel.meta.hasRealEstate;
     const includePen = !!lastModel.meta.hasPensions;
     const headers = [
       'Age', 'Year', 'Longevity', 'Seat', 'PayRate', 'AnnualPay', 'AnnualPay_Todays$',
-      'IRA_Contrib', 'Emp401k_Contrib', 'CoTrad_Contrib', 'CoRoth_Contrib', 'MBCBP_Spill', 'Brok_Contrib',
-      ...(includeHYSA ? ['HYSA_Contrib'] : []),
+      'CoTrad_Contrib', 'CoRoth_Contrib', 'Emp401k_Contrib',
       ...(includeSpouse ? ['Spouse401k_Contrib'] : []),
+      'IRA_Contrib', 'Brok_Contrib', 'MBCBP_Spill',
+      ...(includeRHA ? ['RHA_Contrib'] : []),
+      ...(includeHYSA ? ['HYSA_Contrib'] : []),
       'TotalSaved',
       'TotalNW', 'TotalNW_Todays$', 'Trad401k_Bal', 'Roth401k_Bal', 'IRA_Bal', 'Brokerage_Bal', 'MBCBP_Bal',
+      ...(includeRHA ? ['RHA_Bal'] : []),
       ...(includeHYSA ? ['HYSA_Bal'] : []),
       ...(includeRE ? ['RealEstate_Equity', 'RealEstate_Value', 'RealEstate_Debt', 'Rental_CashFlow_Annual'] : []),
       ...(includePen ? ['Pension_Annual'] : []),
@@ -3270,13 +3311,15 @@
     for (const r of list) {
       lines.push([
         r.age, r.year, r.longevity, `"${r.seat}"`, r.payRate.toFixed(2), r.annualPay.toFixed(2), r.annualPayReal.toFixed(2),
-        r.contrib.ira.toFixed(2), r.contrib.emp401k.toFixed(2), r.contrib.coTrad.toFixed(2), r.contrib.coRoth.toFixed(2),
-        r.contrib.mbcbp.toFixed(2), r.contrib.brokerage.toFixed(2),
-        ...(includeHYSA ? [(r.contrib.hysa || 0).toFixed(2)] : []),
+        r.contrib.coTrad.toFixed(2), r.contrib.coRoth.toFixed(2), r.contrib.emp401k.toFixed(2),
         ...(includeSpouse ? [(r.contrib.spouse401k || 0).toFixed(2)] : []),
+        r.contrib.ira.toFixed(2), r.contrib.brokerage.toFixed(2), r.contrib.mbcbp.toFixed(2),
+        ...(includeRHA ? [(r.contrib.rha || 0).toFixed(2)] : []),
+        ...(includeHYSA ? [(r.contrib.hysa || 0).toFixed(2)] : []),
         r.contrib.total.toFixed(2),
         r.bal.totalNW.toFixed(2), r.bal.realNW.toFixed(2), r.bal.trad401k.toFixed(2), r.bal.roth401k.toFixed(2),
         r.bal.ira.toFixed(2), r.bal.brokerage.toFixed(2), r.bal.mbcbp.toFixed(2),
+        ...(includeRHA ? [(r.bal.rha || 0).toFixed(2)] : []),
         ...(includeHYSA ? [(r.bal.hysa || 0).toFixed(2)] : []),
         ...(includeRE ? [
           (r.re ? r.re.equity : 0).toFixed(2),
@@ -3366,13 +3409,31 @@
     });
   }
 
+  function exportAgrScreenshot(btnEl) {
+    if (!window.PilotCharts || !window.PilotCharts.exportAgrPNG) return;
+    const suite = lastAgrSuite || window.PilotEngine.runAgrTimingSuite(state.inputs, state.payscales, buildAgrOpts());
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    window.PilotCharts.exportAgrPNG(suite, {
+      inputs: state.inputs,
+      useReal: state.agrDisplayMode === 'real',
+      isDark
+    }, () => {
+      if (btnEl) {
+        const orig = btnEl.dataset.origLabel || btnEl.textContent;
+        btnEl.dataset.origLabel = orig;
+        btnEl.textContent = 'Saved PNG ✓';
+        setTimeout(() => { btnEl.textContent = orig; }, 1800);
+      }
+    });
+  }
+
   function updateScreenshotBtnVisibility() {
     const topBtn = $('btn-export-png');
     if (!topBtn) return;
     const allowed = state.activeTab === 'overview'
       || state.activeTab === 'ledger'
       || state.activeTab === 'goal'
-      || (state.activeTab === 'stress' && state.stressMode !== 'agr');
+      || state.activeTab === 'stress';
     topBtn.style.display = allowed ? '' : 'none';
   }
 
@@ -3406,7 +3467,7 @@
       $(id).addEventListener('input', e => {
         let v = parseFloat(e.target.value);
         if (Number.isFinite(v)) {
-          if (key === 'pct764') v = Math.min(100, Math.max(0, v));
+          if (key === 'pct764' || key === 'spillCbpPct') v = Math.min(100, Math.max(0, v));
           state.inputs[key] = v / 100;
           if (slId && $(slId)) $(slId).value = v;
           if (key === 'cola' && $('in-new-ps-raise')) $('in-new-ps-raise').value = v;
@@ -3420,7 +3481,7 @@
       if (slId && $(slId)) {
         $(slId).addEventListener('input', e => {
           let v = parseFloat(e.target.value);
-          if (key === 'pct764') v = Math.min(100, Math.max(0, v));
+          if (key === 'pct764' || key === 'spillCbpPct') v = Math.min(100, Math.max(0, v));
           state.inputs[key] = v / 100;
           $(id).value = v;
           if (key === 'pct764') {
@@ -3587,7 +3648,7 @@
       recalculate();
     });
     $('in-brokerageMode').addEventListener('change', e => {
-      state.inputs.brokerageMode = e.target.value === 'pct' ? 'pct' : 'fixed';
+      state.inputs.brokerageMode = e.target.value === 'pct' ? 'pct' : (e.target.value === 'fixed' ? 'fixed' : 'none');
       $('wrap-brokeragePct').style.display = state.inputs.brokerageMode === 'pct' ? '' : 'none';
       $('wrap-brokerageFixed').style.display = state.inputs.brokerageMode === 'fixed' ? '' : 'none';
       recalculate();
@@ -3630,6 +3691,15 @@
       state.inputs.spouse401kMode = e.target.value;
       $('wrap-spouseFixed').style.display = (state.inputs.spouse401kEnabled && state.inputs.spouse401kMode === 'fixed') ? 'flex' : 'none';
       recalculate();
+    });
+    document.querySelectorAll('[data-spill-cbp]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pct = Math.min(100, Math.max(0, Number(btn.dataset.spillCbp)));
+        state.inputs.spillCbpPct = pct / 100;
+        if ($('in-spillCbpPct')) $('in-spillCbpPct').value = pct;
+        if ($('sl-spillCbpPct')) $('sl-spillCbpPct').value = pct;
+        recalculate();
+      });
     });
     document.querySelectorAll('[data-roth-cap]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -4243,14 +4313,17 @@
     // Header actions
     $('btn-export-png').addEventListener('click', () => {
       if (state.activeTab === 'goal') exportGoalSolverScreenshot($('btn-export-png'));
-      else if (state.activeTab === 'stress') exportStressScreenshot($('btn-export-png'));
-      else if (state.activeTab === 'ledger') exportLedgerScreenshot($('btn-export-png'));
+      else if (state.activeTab === 'stress') {
+        if (state.stressMode === 'agr') exportAgrScreenshot($('btn-export-png'));
+        else exportStressScreenshot($('btn-export-png'));
+      } else if (state.activeTab === 'ledger') exportLedgerScreenshot($('btn-export-png'));
       else if (state.activeTab === 'overview') exportOverviewScreenshot($('btn-export-png'));
     });
     $('btn-overview-png').addEventListener('click', () => exportOverviewScreenshot($('btn-overview-png')));
     $('btn-ledger-png').addEventListener('click', () => exportLedgerScreenshot($('btn-ledger-png')));
     $('btn-goal-png').addEventListener('click', () => exportGoalSolverScreenshot($('btn-goal-png')));
     $('btn-stress-png').addEventListener('click', () => exportStressScreenshot($('btn-stress-png')));
+    if ($('btn-agr-png')) $('btn-agr-png').addEventListener('click', () => exportAgrScreenshot($('btn-agr-png')));
     $('btn-ledger-csv').addEventListener('click', exportCSV);
     $('btn-download-json').addEventListener('click', downloadJSON);
     $('btn-backup').addEventListener('click', () => {
@@ -4450,8 +4523,8 @@
   function syncUrlHash() {
     try {
       if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return;
-      const targetHash = (state.activeTab === 'stress' && state.stressMode === 'agr')
-        ? '#agr'
+      const targetHash = state.activeTab === 'stress'
+        ? (state.stressMode === 'agr' ? '#mtp' : '#scenarios')
         : (state.activeTab === 'overview' ? '' : `#${state.activeTab}`);
       const base = `${window.location.pathname}${window.location.search}`;
       if (window.location.hash !== targetHash) {
@@ -4465,10 +4538,10 @@
       const raw = (window.location.hash || '').replace(/^#/, '').trim().toLowerCase();
       if (!raw) return;
       let tab = null;
-      if (raw === 'agr' || raw === 'mil-leave' || raw === 'agr-timing' || raw === 'stress-agr') {
+      if (raw === 'mtp' || raw === 'agr' || raw === 'mil-leave' || raw === 'agr-timing' || raw === 'stress-agr' || raw === 'military-transition') {
         tab = 'stress';
         state.stressMode = 'agr';
-      } else if (raw === 'stress' || raw === 'stress-test' || raw === 'historical') {
+      } else if (raw === 'scenarios' || raw === 'stress' || raw === 'stress-test' || raw === 'historical') {
         tab = 'stress';
         state.stressMode = 'historical';
       } else if (['overview', 'payscale', 'ledger', 'goal', 'rules'].includes(raw)) {
@@ -4512,7 +4585,7 @@
     };
 
     const initHash = (window.location.hash || '').replace(/^#/, '').trim().toLowerCase();
-    const isAgrDeepLink = (initHash === 'agr' || initHash === 'mil-leave' || initHash === 'agr-timing' || initHash === 'stress-agr');
+    const isAgrDeepLink = (initHash === 'mtp' || initHash === 'agr' || initHash === 'mil-leave' || initHash === 'agr-timing' || initHash === 'stress-agr' || initHash === 'military-transition');
 
     if (isAgrDeepLink) {
       sidebarCards.forEach(card => card.removeAttribute('open'));
