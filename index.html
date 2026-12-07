@@ -262,18 +262,6 @@
             <select id="in-emp401kMode"></select>
           </div>
           <div class="field">
-            <label for="in-iraScope">Contribute to an IRA? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose whether you fund one IRA (Just Me), two IRAs (Me + Spouse), or none. Uses official 2023–2027 IRS IRA limits ($7,500 single / $15,000 married in 2026–27) plus age 50+ catch-up when enabled, indexed by inflation from 2028+.">?</span></label>
-            <select id="in-iraScope">
-              <option value="married" id="opt-ira-married">Yes — Me + Spouse ($15,000)</option>
-              <option value="single" id="opt-ira-single">Yes — Just Me ($7,500)</option>
-              <option value="none">No</option>
-            </select>
-          </div>
-          <div class="field sub-field" id="wrap-iraMode">
-            <label for="in-iraMode">IRA Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual IRA contribution target (capped at your selected IRS IRA limit above, plus age 50+ IRA catch-up if enabled).">?</span></label>
-            <select id="in-iraMode"></select>
-          </div>
-          <div class="field">
             <label for="in-coRothMode">Company 401(k) Roth Conversion <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Controls In-Plan Roth Conversion of your employer's direct 401(k) contributions. Choose Never (all pre-tax), Convert Under Income Cap (converts when modeled annual pay is below your inflation-indexed threshold), or Always (100% Roth).">?</span></label>
             <select id="in-coRothMode"></select>
           </div>
@@ -290,56 +278,6 @@
               <button type="button" class="mini-pill" data-roth-key="mfj12" data-roth-cap="100800" title="2026 Married Filing Jointly (MFJ) 12% taxable cap ($100,800)">MFJ 12%</button>
               <button type="button" class="mini-pill" data-roth-key="mfj22" data-roth-cap="211400" title="2026 Married Filing Jointly (MFJ) 22% taxable cap ($211,400)">MFJ 22%</button>
               <button type="button" class="mini-pill" data-roth-key="mfj24" data-roth-cap="403550" title="2026 Married Filing Jointly (MFJ) 24% taxable cap ($403,550)">MFJ 24%</button>
-            </div>
-          </div>
-          <div class="field">
-            <label for="in-brokerageMode">Brokerage Contribution <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Enter a fixed annual dollar amount with an optional yearly % increase, or choose a percentage of your gross modeled annual airline pay.">?</span></label>
-            <select id="in-brokerageMode">
-              <option value="fixed">Fixed Annual Amount</option>
-              <option value="pct">% of Income</option>
-            </select>
-          </div>
-          <div class="field" id="wrap-brokeragePct" style="display:none">
-            <div class="slider-header">
-              <label for="in-brokeragePct">Brokerage Contribution % <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of gross modeled annual airline pay invested into your taxable brokerage account each year.">?</span></label>
-              <div class="input-wrap has-suffix">
-                <input type="number" id="in-brokeragePct" class="slider-num" min="0" max="100" step="0.5" />
-                <span class="input-suffix">%</span>
-              </div>
-            </div>
-          </div>
-          <div class="field sub-field" id="wrap-brokerageFixed">
-            <div class="field-grid-2">
-              <div class="field">
-                <label for="in-brokerageFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual dollar amount invested into your taxable brokerage account (prorated for remaining months in Year 1).">?</span></label>
-                <div class="input-wrap has-prefix">
-                  <span class="input-prefix">$</span>
-                  <input type="text" inputmode="numeric" autocomplete="off" id="in-brokerageFixedAmount" data-min="0" data-step="500" />
-                </div>
-              </div>
-              <div class="field">
-                <label for="in-brokerageAnnualIncrease">Annual Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to your fixed brokerage contribution (e.g., 3% for inflation or raises).">?</span></label>
-                <div class="input-wrap has-suffix">
-                  <input type="number" id="in-brokerageAnnualIncrease" min="0" max="20" step="0.5" />
-                  <span class="input-suffix">%</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="field-grid-2">
-            <div class="field">
-              <label for="in-hysaFixedAmount">HYSA Annual Contrib <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual dollar amount added to your High-Yield Savings Account or money market fund each year (prorated for remaining months in Year 1). Compounds at your fixed HYSA Return Rate and stays excluded from Monthly Spend (SWR).">?</span></label>
-              <div class="input-wrap has-prefix">
-                <span class="input-prefix">$</span>
-                <input type="text" inputmode="numeric" autocomplete="off" id="in-hysaFixedAmount" data-min="0" data-step="500" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="in-hysaAnnualIncrease">HYSA Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to your yearly HYSA / money market contribution (e.g., 3% to keep pace with inflation).">?</span></label>
-              <div class="input-wrap has-suffix">
-                <input type="number" id="in-hysaAnnualIncrease" min="0" max="20" step="0.5" />
-                <span class="input-suffix">%</span>
-              </div>
             </div>
           </div>
           <div class="field">
@@ -404,6 +342,68 @@
                 </div>
               </div>
               <p class="hint-text" id="spouse-cap-hint"></p>
+            </div>
+          </div>
+          <div class="field">
+            <label for="in-iraScope">Contribute to an IRA? <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Choose whether you fund one IRA (Just Me), two IRAs (Me + Spouse), or none. Uses official 2023–2027 IRS IRA limits ($7,500 single / $15,000 married in 2026–27) plus age 50+ catch-up when enabled, indexed by inflation from 2028+.">?</span></label>
+            <select id="in-iraScope">
+              <option value="married" id="opt-ira-married">Yes — Me + Spouse ($15,000)</option>
+              <option value="single" id="opt-ira-single">Yes — Just Me ($7,500)</option>
+              <option value="none">No</option>
+            </select>
+          </div>
+          <div class="field sub-field" id="wrap-iraMode">
+            <label for="in-iraMode">IRA Contribution Mode <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Annual IRA contribution target (capped at your selected IRS IRA limit above, plus age 50+ IRA catch-up if enabled).">?</span></label>
+            <select id="in-iraMode"></select>
+          </div>
+          <div class="field">
+            <label for="in-brokerageMode">Brokerage Contribution <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Enter a fixed annual dollar amount with an optional yearly % increase, or choose a percentage of your gross modeled annual airline pay.">?</span></label>
+            <select id="in-brokerageMode">
+              <option value="fixed">Fixed Annual Amount</option>
+              <option value="pct">% of Income</option>
+            </select>
+          </div>
+          <div class="field" id="wrap-brokeragePct" style="display:none">
+            <div class="slider-header">
+              <label for="in-brokeragePct">Brokerage Contribution % <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of gross modeled annual airline pay invested into your taxable brokerage account each year.">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="in-brokeragePct" class="slider-num" min="0" max="100" step="0.5" />
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+          </div>
+          <div class="field sub-field" id="wrap-brokerageFixed">
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="in-brokerageFixedAmount">Annual Amount <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Starting annual dollar amount invested into your taxable brokerage account (prorated for remaining months in Year 1).">?</span></label>
+                <div class="input-wrap has-prefix">
+                  <span class="input-prefix">$</span>
+                  <input type="text" inputmode="numeric" autocomplete="off" id="in-brokerageFixedAmount" data-min="0" data-step="500" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="in-brokerageAnnualIncrease">Annual Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to your fixed brokerage contribution (e.g., 3% for inflation or raises).">?</span></label>
+                <div class="input-wrap has-suffix">
+                  <input type="number" id="in-brokerageAnnualIncrease" min="0" max="20" step="0.5" />
+                  <span class="input-suffix">%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="in-hysaFixedAmount">HYSA Annual Contrib <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual dollar amount added to your High-Yield Savings Account or money market fund each year (prorated for remaining months in Year 1). Compounds at your fixed HYSA Return Rate and stays excluded from Monthly Spend (SWR).">?</span></label>
+              <div class="input-wrap has-prefix">
+                <span class="input-prefix">$</span>
+                <input type="text" inputmode="numeric" autocomplete="off" id="in-hysaFixedAmount" data-min="0" data-step="500" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="in-hysaAnnualIncrease">HYSA Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to your yearly HYSA / money market contribution (e.g., 3% to keep pace with inflation).">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="in-hysaAnnualIncrease" min="0" max="20" step="0.5" />
+                <span class="input-suffix">%</span>
+              </div>
             </div>
           </div>
         </div>
