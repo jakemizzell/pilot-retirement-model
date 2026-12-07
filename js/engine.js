@@ -546,7 +546,7 @@
     return { contrib: Math.min(rawAnnual, effectiveCap) * spProrate, cap415c: full415cCap, maxCap: effectiveCap, prorate: spProrate };
   }
 
-  function runModel(rawInputs, rawPayscales, prebuiltPsIdx) {
+  function runModel(rawInputs, rawPayscales, prebuiltPsIdx, agrPathSpec) {
     const inputs = Object.assign({}, root.PilotData ? root.PilotData.DEFAULT_INPUTS : {}, rawInputs);
     const payscales = (rawPayscales && rawPayscales.length)
       ? rawPayscales
@@ -731,14 +731,32 @@
     const YEARS = 50; // Rows 2..51 on Sheets
     const rows = [];
     const byAge = {};
+    const agrSpec = agrPathSpec || null;
+    let agrElap = 0;
+    let agrCumMilPay = 0;
+    let agrCumMilPayReal = 0;
+    let agrCumPensionCash = 0;
+    let agrCumPensionCashReal = 0;
+    let agrCumDodMatch = 0;
+    let agrCumAirlineDcMissed = 0;
+    let agrReturnDeposited = false;
 
     for (let i = 0; i < YEARS; i++) {
       const age = startAge + i;
       const year = startYear + i;
-      const longevity = year - yearHired + 1;
+      const longevity = Math.max(1, year - yearHired + 1);
       const seat = resolveSeatForYear(year, inputs.seatMilestones, inputs.seatOverrides);
       const prorate = i === 0 ? (13 - currentMonth) / 12 : 1;
-      const isMilLeaveYr = milActive && year >= milStart && year <= milEnd && year >= yearHired;
+      const agrElap0 = agrElap;
+      const agrElap1 = agrElap + prorate;
+      const agrTimeRaw = agrSpec ? Math.max(0, Math.min(agrElap1, agrSpec.agrYears) - agrElap0) : 0;
+      const agrTime = agrTimeRaw < 1e-9 ? 0 : (Math.abs(agrTimeRaw - prorate) < 1e-9 ? prorate : agrTimeRaw);
+      const agrFrac = (agrSpec && prorate > 0) ? Math.min(1, agrTime / prorate) : 0;
+      const airFracRaw = agrSpec ? Math.max(0, 1 - agrFrac) : 1;
+      const airFrac = airFracRaw < 1e-9 ? 0 : airFracRaw;
+      const postAgrTimeRaw = agrSpec ? Math.max(0, prorate - agrTime) : 0;
+      const postAgrTime = postAgrTimeRaw < 1e-9 ? 0 : postAgrTimeRaw;
+      const isMilLeaveYr = agrSpec ? false : (milActive && year >= milStart && year <= milEnd && year >= yearHired);
 
       // 1. Income (Pay Scale lookup + 767-400 % blend + Hire Month blending + COLA + Profit Sharing)
       const prevRate = lookupEffectiveRate(psIdx, year, seat, longevity - 1, pct764);
@@ -757,8 +775,10 @@
         : (isColaActiveYear(year, latestContractYear, colaCycle) ? 'active' : 'pause');
       const payRate = blendedBase * Math.pow(1 + cola, colaYears);
       const activeMonthlyPay = payRate * hours;
-      const monthlyPay = isMilLeaveYr ? 0 : activeMonthlyPay;
-      const annualPay = isMilLeaveYr ? 0 : (i === 0 ? activeMonthlyPay * (13 - currentMonth) : activeMonthlyPay * 12) * (1 + profitSharing);
+      const monthlyPay = isMilLeaveYr ? 0 : (agrSpec ? (activeMonthlyPay * airFrac) : activeMonthlyPay);
+      const annualPay = isMilLeaveYr
+        ? 0
+        : (i === 0 ? activeMonthlyPay * (13 - currentMonth) : activeMonthlyPay * 12) * (1 + profitSharing) * airFrac;
       const annualPayReal = i === 0 ? annualPay : annualPay / Math.pow(1 + infl, year - startYear);
       const monthlyPayReal = i === 0 ? annualPayReal / (13 - currentMonth) : annualPayReal / 12;
       cumEarnings += annualPay;
@@ -850,6 +870,12 @@
       let cCoRoth = 0;
       let cMBCBP = 0;
       let cBrokerage = 0;
+      let cDodMatch = 0;
+      let cAgrPenReinvest = 0;
+      let milPayYr = 0;
+      let milPayYrReal = 0;
+      let agrPenYrNom = 0;
+      let agrPenYrReal = 0;
       let milAccruedPrap = 0;
       let milAccruedMbcbp = 0;
       let milMakeupPrap = 0;
@@ -857,7 +883,160 @@
       let milMakeupTrad = 0;
       let milMakeupRoth = 0;
 
-      if (isMilLeaveYr) {
+      if (agrSpec) {
+        // AGR / Mil-Leave 3-Way Comparison Mode (Path A = Hire First + USERRA; Path B = Finish 20 AGR First)
+        const lookupDfas = (root.PilotData && root.PilotData.lookupDfasMonthlyPay)
+          ? root.PilotData.lookupDfasMonthlyPay
+          : (() => 10000);
+        let cTspEmp = 0;
+        let cAgrIra = 0;
+        let cAgrBrok = 0;
+
+        if (agrTime > 0) {
+          const rowPayYos = agrSpec.payYOS + agrElap0;
+          const midAgrT = agrElap0 + agrTime * 0.5;
+          const rowRank = (agrSpec.retireRank && agrSpec.promoT !== undefined && midAgrT >= agrSpec.promoT - 1e-9)
+            ? agrSpec.retireRank
+            : agrSpec.rank;
+          const milMoBase = lookupDfas(rowRank, rowPayYos, year, infl);
+          milPayYr = milMoBase * 12 * agrTime;
+          milPayYrReal = i === 0 ? milPayYr : milPayYr / Math.pow(1 + infl, year - startYear);
+          agrCumMilPay += milPayYr;
+          agrCumMilPayReal += milPayYrReal;
+
+          // Step 4: Exact equal-dollar employee savings parity pulled from scheduled Path C (full-time airline) year
+          const sched = (agrSpec.schedEmpByYear && agrSpec.schedEmpByYear[year]) || { emp401k: 0, ira: 0, brokerage: 0, coDcTotal: 0 };
+          const targetEmp401k = sched.emp401k * agrFrac;
+          cAgrIra = sched.ira * agrFrac;
+          const targetBrok = sched.brokerage * agrFrac;
+          const tspCap = (lim402g + (catchup50 ? (lim50 + lim6063) : 0)) * agrTime;
+          cTspEmp = Math.min(targetEmp401k, tspCap, milPayYr);
+          const excessToBrok = Math.max(0, targetEmp401k - cTspEmp);
+          cAgrBrok = targetBrok + excessToBrok;
+
+          if (agrSpec.milSystem === 'brs' && milPayYr > 0) {
+            const deferRate = cTspEmp / milPayYr;
+            const matchRate = deferRate >= 0.05
+              ? 0.05
+              : (deferRate >= 0.03 ? 0.04 + 0.5 * (deferRate - 0.03) : 0.01 + deferRate);
+            cDodMatch = milPayYr * matchRate;
+          }
+          agrCumDodMatch += cDodMatch;
+          agrCumAirlineDcMissed += sched.coDcTotal * agrFrac;
+
+          // Path A reuses the exact existing USERRA DC make-up accrual (0% lost earnings, tested against leave-year IRS caps)
+          if (agrSpec.mode === 'pathA') {
+            const deemedBasePay = payRate * hours * 12 * agrTime;
+            const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * agrTime, lim415c * agrTime);
+            milAccruedPrap = acc.prap;
+            milAccruedMbcbp = acc.mbcbp;
+            pendingMilPrap += acc.prap;
+            pendingMilMbcbp += acc.mbcbp;
+            milLeaveYearsCount += agrTime;
+          }
+        }
+
+        // Post-AGR immediate pension (Paths A & B at 20.0 TAFMS) or Guard/Reserve Gray-Area pension (Path C at RRA 50..60)
+        let penDrawTime = 0;
+        if (agrSpec.agrPensionMoReal > 0) {
+          if (agrSpec.agrPensionStartAge !== undefined && agrSpec.agrPensionStartAge !== null) {
+            const ageStart = i === 0 ? (startAge + (currentMonth - 1) / 12) : age;
+            const ageEnd = age + 1;
+            const overlap = Math.max(0, ageEnd - Math.max(ageStart, agrSpec.agrPensionStartAge));
+            penDrawTime = overlap < 1e-9 ? 0 : Math.min(prorate, overlap);
+          } else {
+            penDrawTime = postAgrTime;
+          }
+        }
+        if (penDrawTime > 0 && agrSpec.agrPensionMoReal > 0) {
+          const agrPenMoNom = agrSpec.agrPensionMoReal * discFactor;
+          agrPenYrNom = agrPenMoNom * 12 * penDrawTime;
+          agrPenYrReal = agrSpec.agrPensionMoReal * 12 * penDrawTime;
+          agrCumPensionCash += agrPenYrNom;
+          agrCumPensionCashReal += agrPenYrReal;
+          if (agrSpec.reinvestPct > 0 && age <= agrSpec.targetAge) {
+            cAgrPenReinvest = agrPenYrNom * (agrSpec.reinvestPct / 100);
+          }
+        }
+
+        let cAirIRA = 0;
+        let cAirEmp401k = 0;
+        let cAirCoTrad = 0;
+        let cAirCoRoth = 0;
+        let cAirMBCBP = 0;
+        let cAirBrok = 0;
+        if (airFrac > 0) {
+          const airProrate = prorate * airFrac;
+          const airEffIRAMax = Math.max(0, effIRAMax - cAgrIra);
+          if (iraMode === 'Max') cAirIRA = airEffIRAMax;
+          else cAirIRA = Math.min(annualPay * (Number(iraMode) || 0), airEffIRAMax);
+
+          const remEmpCap = Math.max(0, eff402g + effCU - cTspEmp);
+          const empMax = Math.min(remEmpCap, annualPay);
+          const eligPay = Math.min(annualPay, lim401a17 * airProrate);
+          const eff415cCap = Math.min(lim415c * airProrate, eligPay);
+          if (emp401kMode === 'Max First') {
+            cAirEmp401k = empMax;
+          } else if (emp401kMode === 'Max') {
+            const airEffCU = catchup50 ? (lim50 + lim6063) * airProrate : 0;
+            const target = Math.max(Math.min(airEffCU, annualPay), eff415cCap + airEffCU - eligPay * yrBcRate);
+            cAirEmp401k = Math.min(target, empMax);
+          } else {
+            cAirEmp401k = Math.min(annualPay * (Number(emp401kMode) || 0), empMax);
+          }
+
+          const airEffCU = catchup50 ? (lim50 + lim6063) * airProrate : 0;
+          const empNonCU = Math.max(0, cAirEmp401k - airEffCU);
+          const rem415c = Math.max(0, eff415cCap - empNonCU);
+          const co401kTotal = Math.min(eligPay * yrBcRate, rem415c);
+
+          const incomeForBracket = i === 0 ? (monthlyPay * 12 * (1 + profitSharing)) : annualPay;
+          if (coRothMode === 'always' || (coRothMode === 'under_cap' && incomeForBracket < indexedRothCap)) {
+            cAirCoRoth = co401kTotal;
+          } else {
+            cAirCoTrad = co401kTotal;
+          }
+          cAirMBCBP = Math.max(0, annualPay * yrBcRate - (cAirCoTrad + cAirCoRoth));
+
+          // Path A USERRA Return-Year Lump-Sum Deposit (IRC § 414(u): tested against leave-year caps)
+          if (agrSpec.mode === 'pathA' && !agrReturnDeposited && (pendingMilPrap > 0 || pendingMilMbcbp > 0)) {
+            milMakeupPrap = pendingMilPrap;
+            milMakeupMbcbp = pendingMilMbcbp;
+            pendingMilPrap = 0;
+            pendingMilMbcbp = 0;
+            agrReturnDeposited = true;
+            totalMilMakeupPrap += milMakeupPrap;
+            totalMilMakeupMbcbp += milMakeupMbcbp;
+            if (coRothMode === 'always' || (coRothMode === 'under_cap' && (incomeForBracket + milMakeupPrap) < indexedRothCap)) {
+              milMakeupRoth = milMakeupPrap;
+            } else {
+              milMakeupTrad = milMakeupPrap;
+            }
+            cAirCoTrad += milMakeupTrad;
+            cAirCoRoth += milMakeupRoth;
+            cAirMBCBP += milMakeupMbcbp;
+          }
+
+          cAirBrok = computeBrokerageContrib({
+            mode: brokMode,
+            pct: brokPct,
+            fixedAmount: brokFixedAmount,
+            annualIncrease: brokAnnualIncrease,
+            annualPay,
+            year,
+            startYear,
+            prorate: airProrate,
+            contribOv: null
+          });
+        }
+
+        cIRA = cAgrIra + cAirIRA;
+        cEmp401k = cTspEmp + cAirEmp401k;
+        cCoTrad = cDodMatch + cAirCoTrad;
+        cCoRoth = cAirCoRoth;
+        cMBCBP = cAirMBCBP;
+        cBrokerage = cAgrBrok + cAirBrok + cAgrPenReinvest;
+      } else if (isMilLeaveYr) {
         // USERRA Military Leave (AGR / Orders): Airline pay & Employee 401(k) PRAP deferrals pause while on orders
         // (IRA, Brokerage & Spouse 401(k) continue); Company PRAP / MBCBP make-up accrues against deemed base pay
         // & that leave year's IRS caps (0% lost earnings) and deposits as a lump sum upon return in milReturnYear.
@@ -1012,7 +1191,7 @@
         contribOv
       });
       const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k + cHYSA;
-      const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage - cPensionBrokerage)) / annualPay;
+      const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage - cPensionBrokerage - cAgrPenReinvest)) / annualPay;
 
       const rowObj = {
         idx: i,
@@ -1030,12 +1209,34 @@
         annualPayReal,
         monthlyPayReal,
         cumEarnings,
-        milLeave: isMilLeaveYr,
+        milLeave: isMilLeaveYr || (!!agrSpec && agrFrac > 0),
         milAccruedPrap,
         milAccruedMbcbp,
         milMakeupPrap,
         milMakeupMbcbp,
         milMakeupTotal: milMakeupPrap + milMakeupMbcbp,
+        agr: agrSpec ? {
+          agrFrac,
+          milPayYr,
+          milPayYrReal,
+          agrPenYrNom,
+          agrPenYrReal,
+          dodMatch: cDodMatch,
+          agrPenReinvest: cAgrPenReinvest,
+          agrPenActive: (agrSpec.agrPensionStartAge !== undefined && agrSpec.agrPensionStartAge !== null)
+            ? (age >= agrSpec.agrPensionStartAge - 1e-6)
+            : (agrElap0 >= agrSpec.agrYears - 1e-6),
+          agrPenMoNom: ((agrSpec.agrPensionStartAge !== undefined && agrSpec.agrPensionStartAge !== null)
+            ? (age >= agrSpec.agrPensionStartAge - 1e-6)
+            : (agrElap0 >= agrSpec.agrYears - 1e-6)) ? (agrSpec.agrPensionMoReal * discFactor) : 0,
+          agrPenMoReal: ((agrSpec.agrPensionStartAge !== undefined && agrSpec.agrPensionStartAge !== null)
+            ? (age >= agrSpec.agrPensionStartAge - 1e-6)
+            : (agrElap0 >= agrSpec.agrYears - 1e-6)) ? agrSpec.agrPensionMoReal : 0,
+          cumMilPay: agrCumMilPay,
+          cumMilPayReal: agrCumMilPayReal,
+          cumAgrPensionCash: agrCumPensionCash,
+          cumAgrPensionCashReal: agrCumPensionCashReal
+        } : null,
         re: hasRealEstate ? {
           value: reSnap.value,
           debt: reSnap.debt,
@@ -1122,8 +1323,8 @@
         trad401k = trad401k * gInv + cCoTrad + spToTrad;
       } else {
         // SECURE 2.0 Roth catch-up routing for high-earner Traditional elections
-        // (Exclude IRC § 414(u) USERRA make-up lump sums from current-year 415(c) overflow test)
-        const regCoTrad = Math.max(0, cCoTrad - (hasNumericOverride(contribOv, 'coTrad') ? 0 : milMakeupTrad));
+        // (Exclude IRC § 414(u) USERRA make-up lump sums & DoD BRS TSP match from current-year 415(c) overflow test)
+        const regCoTrad = Math.max(0, cCoTrad - (hasNumericOverride(contribOv, 'coTrad') ? 0 : (milMakeupTrad + cDodMatch)));
         const regCoRoth = Math.max(0, cCoRoth - (hasNumericOverride(contribOv, 'coRoth') ? 0 : milMakeupRoth));
         const rothCU = Math.max(0, cEmp401k - eff402g, cEmp401k + regCoTrad + regCoRoth - eff415c);
         roth401k = roth401k * gInv + cCoRoth + rothCU + spToRoth;
@@ -1139,6 +1340,7 @@
       investedLow = investedLow * gLow + nonMbcContrib;
       investedHigh = investedHigh * gHigh + nonMbcContrib;
       cumSaved += cTotalSaved;
+      agrElap = agrElap1;
     }
 
     // Helper: exact Birth Month milestone interpolation matching Overview formulas
@@ -1341,6 +1543,15 @@
         milMakeupMbcbp: totalMilMakeupMbcbp,
         milMakeupTotal: totalMilMakeupPrap + totalMilMakeupMbcbp,
         milPendingUnreturned: pendingMilPrap + pendingMilMbcbp,
+        agrSummary: agrSpec ? {
+          mode: agrSpec.mode,
+          cumMilPay: agrCumMilPay,
+          cumMilPayReal: agrCumMilPayReal,
+          cumAgrPensionCash: agrCumPensionCash,
+          cumAgrPensionCashReal: agrCumPensionCashReal,
+          cumDodMatch: agrCumDodMatch,
+          cumAirlineDcMissed: agrCumAirlineDcMissed
+        } : null,
         hasRealEstate,
         hasInvestmentProperty,
         rePropertyCount: reState.length,
@@ -2662,6 +2873,470 @@
     };
   }
 
+  /* ---- AGR / Mil-Leave Timing 3-Way Comparison Engine ---- */
+  function buildAgrSeatMilestones(rawMilestones, startYear, highestSeat, shiftYears) {
+    const SEAT_RANK = {
+      'Narrowbody FO': 1, '757/767 FO': 2, 'Widebody FO': 3,
+      'Narrowbody CA': 4, '757/767 CA': 5, 'Widebody CA': 6
+    };
+    const normSeat = (root.PilotData && root.PilotData.normalizeSeatName)
+      ? root.PilotData.normalizeSeatName
+      : (s => s);
+    const targetRank = SEAT_RANK[highestSeat] || 6;
+    const baseList = (Array.isArray(rawMilestones) && rawMilestones.length)
+      ? rawMilestones.filter(m => m && m.seat).map(m => ({ year: Math.round(Number(m.year) || startYear), seat: normSeat(m.seat) }))
+      : [
+          { year: startYear, seat: 'Narrowbody FO' },
+          { year: startYear + 6, seat: 'Widebody FO' },
+          { year: startYear + 12, seat: 'Narrowbody CA' },
+          { year: startYear + 25, seat: 'Widebody CA' }
+        ];
+    baseList.sort((a, b) => a.year - b.year);
+
+    // Cap any seat above highestSeat down to highestSeat
+    const mapped = baseList.map(m => {
+      const r = SEAT_RANK[m.seat] || 1;
+      return { year: m.year, seat: r > targetRank ? highestSeat : m.seat };
+    });
+
+    // Ensure the career actually reaches highestSeat if sidebar topped out lower
+    const maxFoundRank = mapped.reduce((mx, m) => Math.max(mx, SEAT_RANK[m.seat] || 1), 0);
+    if (maxFoundRank < targetRank) {
+      if (highestSeat === 'Widebody CA') {
+        const lastCaIdx = mapped.findIndex(m => (SEAT_RANK[m.seat] || 1) >= 4);
+        if (lastCaIdx >= 0) mapped[lastCaIdx].seat = 'Widebody CA';
+        else mapped.push({ year: startYear + 25, seat: 'Widebody CA' });
+      } else if (highestSeat === 'Narrowbody CA') {
+        mapped.push({ year: startYear + 10, seat: 'Narrowbody CA' });
+      } else if (highestSeat === 'Widebody FO') {
+        mapped.push({ year: startYear + 5, seat: 'Widebody FO' });
+      }
+    }
+
+    // Deduplicate consecutive identical seats
+    const dedup = [];
+    for (const m of mapped) {
+      if (!dedup.length || dedup[dedup.length - 1].seat !== m.seat) {
+        dedup.push({ year: m.year, seat: m.seat });
+      }
+    }
+
+    // Shift future milestones for Path B (delayed airline hire by +X years)
+    const shift = Math.max(0, Number(shiftYears) || 0);
+    const finalList = shift > 0
+      ? dedup.map((m, idx) => ({
+          year: (idx === 0 || m.year <= startYear)
+            ? (startYear + Math.floor(shift))
+            : Math.round(m.year + shift),
+          seat: m.seat
+        }))
+      : dedup;
+
+    const topMs = finalList.find(m => m.seat === highestSeat) || finalList[finalList.length - 1];
+    return {
+      milestones: finalList,
+      topUpgradeYear: topMs ? topMs.year : null
+    };
+  }
+
+  function runAgrTimingSuite(rawInputs, rawPayscales, agrOpts) {
+    const inputs = Object.assign({}, root.PilotData ? root.PilotData.DEFAULT_INPUTS : {}, rawInputs);
+    const payscales = (rawPayscales && rawPayscales.length)
+      ? rawPayscales
+      : (root.PilotData ? root.PilotData.DEFAULT_PAYSCALES : []);
+    const psIdx = buildPayScaleIndex(payscales);
+    const defaults = (root.PilotData && root.PilotData.AGR_TIMING_DEFAULTS) || {};
+    const o = Object.assign({}, defaults, agrOpts || {});
+
+    const startYear = Math.round(Number(inputs.currentYear) || 2027);
+    const currentMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.currentMonth) || 1)));
+    const birthYear = Math.round(Number(inputs.birthYear) || 1996);
+    const birthMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.birthMonth) || 5)));
+    const startAge = startYear - birthYear;
+    const infl = Math.max(-0.5, Number(inputs.inflationRate) || 0);
+    const swr = Math.max(0.005, Number(inputs.withdrawalRate) || 0.04);
+    const targetAge = Math.max(startAge + 1, Math.min(67, Math.round(Number(o.targetAge) || 65)));
+
+    // Step 2: Three Guard military clocks (TAFMS, Pay YOS [PEBD], 10 U.S.C. § 1405 Multiplier YOS)
+    const currentTAFMS = Math.min(20, Math.max(0, Number.isFinite(Number(o.currentTAFMS)) ? Number(o.currentTAFMS) : 13.0));
+    const agrYears = Math.max(0, +(20.0 - currentTAFMS).toFixed(4));
+    const rankOrder = { 'O-3': 3, 'O-4': 4, 'O-5': 5, 'O-6': 6 };
+    const rank = (o.rank === 'O-3' || o.rank === 'O-5') ? o.rank : 'O-4';
+    const rawRetRank = (o.retireRank === 'O-3' || o.retireRank === 'O-4' || o.retireRank === 'O-5' || o.retireRank === 'O-6')
+      ? o.retireRank
+      : rank;
+    const retireRank = (rankOrder[rawRetRank] || 4) >= (rankOrder[rank] || 4) ? rawRetRank : rank;
+    const promoted = retireRank !== rank;
+    const promoT = promoted ? (agrYears >= 3 ? (agrYears - 3) : (agrYears * 0.4)) : agrYears + 1;
+    const currentPayYOS = Math.min(40, Math.max(0, Number.isFinite(Number(o.payYOS)) ? Number(o.payYOS) : 15));
+    const retirePayYOS = +(currentPayYOS + agrYears).toFixed(2);
+    const activePoints = currentTAFMS * 365;
+    const rawPts = Number(o.totalPoints);
+    const currentTotalPoints = Number.isFinite(rawPts) && rawPts >= 0 ? rawPts : Math.round(activePoints);
+    const inactivePoints = Math.max(0, currentTotalPoints - activePoints);
+    const multiplierYOS = 20.0 + (inactivePoints / 360);
+    const milSystem = o.milSystem === 'brs' ? 'brs' : 'legacy';
+    const multRate = milSystem === 'brs' ? 0.020 : 0.025;
+    const finalMultiplier = multRate * multiplierYOS;
+    const dodMatchRate = milSystem === 'brs' ? 0.05 : 0;
+    const reinvestPct = Math.min(100, Math.max(0, Number.isFinite(Number(o.reinvestPct)) ? Number(o.reinvestPct) : 0));
+    const highestSeat = (o.highestSeat === 'Widebody FO' || o.highestSeat === 'Narrowbody CA') ? o.highestSeat : 'Widebody CA';
+    const pathCMode = o.pathCMode === 'dsg' ? 'dsg' : 'separate';
+    const rawRra = Number(o.reserveRetireAge);
+    const reserveRetireAge = Number.isFinite(rawRra) ? Math.min(60, Math.max(50, Math.round(rawRra * 4) / 4)) : 60;
+    const pathCAlready20Yos = currentPayYOS >= 20;
+    const pathCHasReservePension = pathCAlready20Yos || pathCMode === 'dsg';
+    const dsgYearsNeeded = pathCAlready20Yos ? 0 : Math.max(0, 20 - currentPayYOS);
+    const pointsManual = !!o.pointsManual;
+    const dsgPointsAdded = (!pathCAlready20Yos && pathCMode === 'dsg' && !pointsManual) ? Math.round(dsgYearsNeeded * 75) : 0;
+    const pathCPoints = pathCHasReservePension ? (currentTotalPoints + dsgPointsAdded) : 0;
+    const pathCEquivYOS = pathCPoints / 360;
+    const pathCMultiplier = multRate * pathCEquivYOS;
+
+    // High-3 Average Monthly Basic Pay (36-month average ending at 20.0 TAFMS retirement; accounts for promotion to retireRank)
+    const lookupDfas = (root.PilotData && root.PilotData.lookupDfasMonthlyPay)
+      ? root.PilotData.lookupDfasMonthlyPay
+      : (() => 10000);
+    let sum36 = 0;
+    for (let m = 0; m < 36; m++) {
+      const t = agrYears - (m + 0.5) / 12;
+      const yosM = Math.max(0, currentPayYOS + t);
+      const yrM = startYear + (currentMonth - 1) / 12 + t;
+      const rankM = (promoted && t >= promoT - 1e-9) ? retireRank : rank;
+      sum36 += lookupDfas(rankM, yosM, yrM, infl);
+    }
+    const high3MonthlyAtRetireNom = sum36 / 36;
+    const agrPensionMoAtRetireNom = high3MonthlyAtRetireNom * finalMultiplier;
+    const agrPensionMoReal = agrPensionMoAtRetireNom / Math.pow(1 + infl, agrYears);
+    const agrPensionAnnualReal = agrPensionMoReal * 12;
+
+    // Path C Guard/Reserve Gray-Area Pension (10 U.S.C. § 12733 / § 12731(f)):
+    // Retired Reserve High-3 uses pay scale in effect at draw age (longevity accrues in Gray Area through draw age)
+    const pathCPayYosAtDraw = currentPayYOS + Math.max(0, reserveRetireAge - startAge);
+    const pathCHigh3MoReal = pathCHasReservePension ? lookupDfas(retireRank, pathCPayYosAtDraw, startYear, infl) : 0;
+    const pathCPensionMoReal = pathCHigh3MoReal * pathCMultiplier;
+    const pathCPensionAnnualReal = pathCPensionMoReal * 12;
+
+    // Seat milestones: read Section 5 Seat Progression (preserving company-tenure offsets relative to Day-1 hire at startYear),
+    // then cap/promote to highestSeat for Paths A/C and shift +X years for Path B.
+    const rawHireYear = Math.round(Number(inputs.yearHired) || startYear);
+    const hireAlignDelta = startYear - rawHireYear;
+    const defBuilder = root.PilotData && root.PilotData.buildDefaultSeatMilestones;
+    const isUsingDefaultSchedule = defBuilder && Array.isArray(inputs.seatMilestones) && (() => {
+      const defMs = defBuilder(rawHireYear, startYear);
+      if (defMs.length !== inputs.seatMilestones.length) return false;
+      return defMs.every((m, idx) => Math.round(Number(inputs.seatMilestones[idx].year)) === m.year && inputs.seatMilestones[idx].seat === m.seat);
+    })();
+    let alignedMilestones = null;
+    if (isUsingDefaultSchedule) {
+      alignedMilestones = defBuilder(startYear, startYear);
+    } else if (Array.isArray(inputs.seatMilestones) && inputs.seatMilestones.length) {
+      alignedMilestones = inputs.seatMilestones.map(m => ({
+        year: Math.max(startYear, Math.round((Number(m.year) || startYear) + hireAlignDelta)),
+        seat: m.seat
+      }));
+      alignedMilestones.sort((a, b) => a.year - b.year);
+      if (alignedMilestones[0].year > startYear) {
+        alignedMilestones.unshift({ year: startYear, seat: 'Narrowbody FO' });
+      }
+    }
+    const acSeats = buildAgrSeatMilestones(alignedMilestones, startYear, highestSeat, 0);
+    const bSeats = buildAgrSeatMilestones(alignedMilestones, startYear, highestSeat, agrYears);
+    const baseHireYearAC = startYear;
+
+    // Path C: Separate Now OR Drop to DSG/Retired Reserve -> Full-Time Airline Immediately
+    const pathCInputs = Object.assign({}, inputs, {
+      yearHired: baseHireYearAC,
+      hireMonth: currentMonth,
+      milLeaveEnabled: false,
+      seatMilestones: acSeats.milestones,
+      seatOverrides: {}
+    });
+    const modelC = runModel(pathCInputs, payscales, psIdx, pathCHasReservePension ? {
+      mode: 'pathC',
+      agrYears: 0,
+      rank,
+      retireRank,
+      promoT: 99,
+      payYOS: currentPayYOS,
+      milSystem,
+      agrPensionMoReal: pathCPensionMoReal,
+      agrPensionStartAge: reserveRetireAge,
+      reinvestPct,
+      schedEmpByYear: null,
+      targetAge
+    } : null);
+
+    // Step 4: Extract scheduled annual United employee personal savings by calendar year for Paths A & B parity
+    const schedEmpByYear = {};
+    for (const r of modelC.rows) {
+      schedEmpByYear[r.year] = {
+        emp401k: r.contrib.emp401k,
+        ira: r.contrib.ira,
+        brokerage: Math.max(0, r.contrib.brokerage - (r.contrib.reBrokerage || 0) - (r.contrib.pensionBrokerage || 0) - (r.agr ? r.agr.agrPenReinvest : 0)),
+        coDcTotal: r.contrib.coTrad + r.contrib.coRoth + r.contrib.mbcbp
+      };
+    }
+
+    // Path A: Airline Hire First (hireOffset=0) -> USERRA Mil Leave X yrs -> Finish 20 AGR -> Return w/ Banked Seniority
+    const pathAInputs = Object.assign({}, inputs, {
+      yearHired: baseHireYearAC,
+      hireMonth: currentMonth,
+      milLeaveEnabled: false,
+      seatMilestones: acSeats.milestones,
+      seatOverrides: {}
+    });
+    const modelA = runModel(pathAInputs, payscales, psIdx, {
+      mode: 'pathA',
+      agrYears,
+      rank,
+      retireRank,
+      promoT,
+      payYOS: currentPayYOS,
+      milSystem,
+      agrPensionMoReal,
+      reinvestPct,
+      schedEmpByYear,
+      targetAge
+    });
+
+    // Path B: Finish 20 AGR First -> Airline Hire Later (hireOffset=X, Year 1 longevity & shifted upgrades)
+    const totalMonthsShift = (currentMonth - 1) + Math.round(agrYears * 12);
+    const pathBHireYear = startYear + Math.floor(totalMonthsShift / 12);
+    const pathBHireMonth = (totalMonthsShift % 12) + 1;
+    const pathBInputs = Object.assign({}, inputs, {
+      yearHired: pathBHireYear,
+      hireMonth: pathBHireMonth,
+      milLeaveEnabled: false,
+      seatMilestones: bSeats.milestones,
+      seatOverrides: {}
+    });
+    const modelB = runModel(pathBInputs, payscales, psIdx, {
+      mode: 'pathB',
+      agrYears,
+      rank,
+      retireRank,
+      promoT,
+      payYOS: currentPayYOS,
+      milSystem,
+      agrPensionMoReal,
+      reinvestPct,
+      schedEmpByYear,
+      targetAge
+    });
+
+    // Helper: compute exact target-age metrics & Combined Wealth series for each path
+    function summarizePath(id, label, shortLabel, color, model, penAnnualReal, penStartAge, isReservePath, topUpgradeYear) {
+      const m = model.meta;
+      const atTarget = getMetricsAtAge(model, targetAge, 'base');
+      const r0 = model.byAge[targetAge];
+      const r1 = model.byAge[targetAge + 1];
+      const frac = (r0 && r1)
+        ? (targetAge === startAge ? (birthMonth - currentMonth) / (13 - currentMonth) : (birthMonth - 1) / 12)
+        : 0;
+      const targetDisc = (r0 && r1 && r0.discFactor > 0)
+        ? r0.discFactor * Math.pow(r1.discFactor / r0.discFactor, frac)
+        : Math.pow(1 + infl, Math.max(0, (birthYear + targetAge - startYear) + (birthMonth - currentMonth) / 12));
+
+      // Cumulative career cash earnings through Target Age (Airline + Active Military + Pre-Target Military Pension)
+      let airNom = 0, airReal = 0, milNom = 0, milReal = 0, penCashNom = 0, penCashReal = 0;
+      for (const r of model.rows) {
+        let w = 0;
+        if (r.age < targetAge) w = 1;
+        else if (r.age === targetAge) w = frac;
+        else break;
+        airNom += r.annualPay * w;
+        airReal += r.annualPayReal * w;
+        if (r.agr) {
+          milNom += r.agr.milPayYr * w;
+          milReal += r.agr.milPayYrReal * w;
+          penCashNom += r.agr.agrPenYrNom * w;
+          penCashReal += r.agr.agrPenYrReal * w;
+        }
+      }
+
+      const hasPension = penAnnualReal > 0;
+      const investableNom = atTarget ? atTarget.portfolioNW : 0;
+      const investableReal = atTarget ? atTarget.portfolioRealNW : 0;
+      const pensionActiveAtTarget = hasPension && (isReservePath
+        ? (penStartAge <= targetAge + 1e-6)
+        : (penStartAge <= targetAge + (birthMonth - currentMonth) / 12 + 1e-6));
+      const agrPenAnnualRealAtTarget = pensionActiveAtTarget ? penAnnualReal : 0;
+      const agrPenAnnualNomAtTarget = pensionActiveAtTarget ? (penAnnualReal * targetDisc) : 0;
+      const deferredPenAnnualReal = (hasPension && !pensionActiveAtTarget) ? penAnnualReal : 0;
+      const deferredPenAnnualNom = (hasPension && !pensionActiveAtTarget) ? (penAnnualReal * targetDisc) : 0;
+      const penEquivReal = swr > 0 ? (agrPenAnnualRealAtTarget / swr) : 0;
+      const penEquivNom = swr > 0 ? (agrPenAnnualNomAtTarget / swr) : 0;
+      const combinedWealthReal = investableReal + penEquivReal;
+      const combinedWealthNom = investableNom + penEquivNom;
+
+      // Active monthly spend at Target Age (Investable SWR + Active Military Pension + any sidebar Rental/Other Pensions)
+      const baseMoReal = atTarget ? atTarget.realMo : 0;
+      const baseMoNom = atTarget ? atTarget.mo : 0;
+      const combinedMoReal = baseMoReal + agrPenAnnualRealAtTarget / 12;
+      const combinedMoNom = baseMoNom + agrPenAnnualNomAtTarget / 12;
+
+      // Per-age Combined Wealth trajectory through Target Age (final point aligned to exact Target Age Birth Month)
+      const series = model.rows
+        .filter(r => r.age <= targetAge)
+        .map(r => {
+          if (r.age === targetAge && atTarget) {
+            return {
+              age: targetAge,
+              year: r.year,
+              seat: r.seat,
+              investableReal,
+              investableNom,
+              penEquivReal,
+              penEquivNom,
+              combinedReal: combinedWealthReal,
+              combinedNom: combinedWealthNom,
+              onAgr: !!(r.agr && r.agr.agrFrac > 0),
+              vested: !!pensionActiveAtTarget
+            };
+          }
+          const vested = hasPension && r.agr && r.agr.agrPenActive;
+          const pAnnReal = vested ? penAnnualReal : 0;
+          const pAnnNom = vested ? (penAnnualReal * (r.discFactor || 1)) : 0;
+          const pEqReal = swr > 0 ? (pAnnReal / swr) : 0;
+          const pEqNom = swr > 0 ? (pAnnNom / swr) : 0;
+          return {
+            age: r.age,
+            year: r.year,
+            seat: r.seat,
+            investableReal: r.bal.portfolioRealNW,
+            investableNom: r.bal.portfolioNW,
+            penEquivReal: pEqReal,
+            penEquivNom: pEqNom,
+            combinedReal: r.bal.portfolioRealNW + pEqReal,
+            combinedNom: r.bal.portfolioNW + pEqNom,
+            onAgr: !!(r.agr && r.agr.agrFrac > 0),
+            vested: !!vested
+          };
+        });
+
+      return {
+        id,
+        label,
+        shortLabel,
+        color,
+        hasAgrPension: hasPension,
+        isReservePension: !!(hasPension && isReservePath),
+        pensionActiveAtTarget,
+        pensionStartAge: hasPension ? penStartAge : null,
+        topUpgradeYear,
+        topUpgradeAge: topUpgradeYear ? (topUpgradeYear - birthYear) : null,
+        userraMakeupTotal: m.milMakeupTotal || 0,
+        dodTspMatchTotal: m.agrSummary ? m.agrSummary.cumDodMatch : 0,
+        airlineDcMissedTotal: m.agrSummary ? m.agrSummary.cumAirlineDcMissed : 0,
+        cashReal: {
+          airline: airReal,
+          military: milReal,
+          pensionPreTarget: penCashReal,
+          total: airReal + milReal + penCashReal
+        },
+        cashNom: {
+          airline: airNom,
+          military: milNom,
+          pensionPreTarget: penCashNom,
+          total: airNom + milNom + penCashNom
+        },
+        investableReal,
+        investableNom,
+        agrPenAnnualReal: agrPenAnnualRealAtTarget,
+        agrPenAnnualNom: agrPenAnnualNomAtTarget,
+        deferredPenAnnualReal,
+        deferredPenAnnualNom,
+        penEquivReal,
+        penEquivNom,
+        combinedWealthReal,
+        combinedWealthNom,
+        combinedMoReal,
+        combinedMoNom,
+        series,
+        model
+      };
+    }
+
+    const rraLbl = reserveRetireAge % 1 === 0 ? String(reserveRetireAge) : reserveRetireAge.toFixed(2).replace(/0$/, '');
+    const pathCShort = pathCHasReservePension
+      ? (pathCAlready20Yos ? `Path C: Retired Res. (Age ${rraLbl})` : `Path C: DSG → Res. (Age ${rraLbl})`)
+      : 'Path C: Separate Now';
+    const pathA = summarizePath('pathA', 'Path A — Airline Hire First → USERRA Mil Leave → 20 AGR → Return', 'Path A: Hire First + USERRA', '#10B981', modelA, agrPensionAnnualReal, startAge + agrYears, false, acSeats.topUpgradeYear);
+    const pathB = summarizePath('pathB', 'Path B — Finish 20 AGR First → Airline Hire Later', 'Path B: Finish 20 AGR First', '#F59E0B', modelB, agrPensionAnnualReal, startAge + agrYears, false, bSeats.topUpgradeYear);
+    const pathC = summarizePath('pathC', 'Path C — Leave AGR Now → Full-Time Airline Immediately', pathCShort, '#3B82F6', modelC, pathCPensionAnnualReal, reserveRetireAge, true, acSeats.topUpgradeYear);
+
+    // Dollar deltas vs. Path B ("Finish 20 AGR First")
+    for (const p of [pathA, pathB, pathC]) {
+      p.deltaVsBReal = p.combinedWealthReal - pathB.combinedWealthReal;
+      p.deltaVsBNom = p.combinedWealthNom - pathB.combinedWealthNom;
+    }
+
+    const agrRetireAgeExact = startAge + (currentMonth - 1) / 12 + agrYears;
+    const agrRetireAge = Math.round(startAge + agrYears);
+    const agrRetireYear = Math.round(startYear + agrYears);
+
+    return {
+      meta: {
+        startYear,
+        currentMonth,
+        startAge,
+        birthYear,
+        birthMonth,
+        targetAge,
+        infl,
+        swr,
+        bcRate: modelC.meta.bcSteppedTo18 ? 0.18 : modelC.meta.bcRate,
+        currentTAFMS,
+        agrYears,
+        exceedsUserra5Yr: agrYears > 5.0 + 1e-6,
+        rank,
+        retireRank,
+        promoted,
+        promoT,
+        currentPayYOS,
+        retirePayYOS,
+        currentTotalPoints,
+        activePoints,
+        inactivePoints,
+        multiplierYOS,
+        milSystem,
+        multRate,
+        finalMultiplier,
+        dodMatchRate,
+        employerDcGapRate: Math.max(0, (modelC.meta.bcSteppedTo18 ? 0.18 : modelC.meta.bcRate) - dodMatchRate),
+        reinvestPct,
+        highestSeat,
+        high3MonthlyAtRetireNom,
+        agrPensionMoAtRetireNom,
+        agrPensionMoReal,
+        agrPensionAnnualReal,
+        pathCMode,
+        pathCAlready20Yos,
+        pathCHasReservePension,
+        reserveRetireAge,
+        dsgYearsNeeded,
+        dsgPointsAdded,
+        pathCPoints,
+        pathCEquivYOS,
+        pathCMultiplier,
+        pathCPensionMoReal,
+        pathCPensionAnnualReal,
+        agrRetireAge,
+        agrRetireAgeExact,
+        agrRetireYear,
+        acUpgradeAge: acSeats.topUpgradeYear ? (acSeats.topUpgradeYear - birthYear) : null,
+        bUpgradeAge: bSeats.topUpgradeYear ? (bSeats.topUpgradeYear - birthYear) : null,
+        acSeatPath: acSeats.milestones.map(m => `${m.year}: ${m.seat}`).join(' → '),
+        bSeatPath: bSeats.milestones.map(m => `${m.year}: ${m.seat}`).join(' → ')
+      },
+      paths: [pathA, pathB, pathC],
+      pathA,
+      pathB,
+      pathC
+    };
+  }
+
   root.PilotEngine = {
     runModel,
     computeMonthlyPI,
@@ -2677,6 +3352,7 @@
     solveRetirementGoal,
     runStressScenario,
     runHistoricalBacktest,
-    runStressSuite
+    runStressSuite,
+    runAgrTimingSuite
   };
 })(typeof window !== 'undefined' ? window : globalThis);

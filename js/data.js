@@ -690,6 +690,18 @@
     return JSON.parse(JSON.stringify(DEFAULT_INPUTS));
   }
 
+  // Default seat progression anchored directly to Year Hired:
+  // Yr 0 (Hire): Narrowbody FO -> Yr +6: Widebody FO -> Yr +12: Narrowbody CA -> Yr +25: Widebody CA
+  function buildDefaultSeatMilestones(yearHired) {
+    const yh = Math.round(Number(yearHired) || new Date().getFullYear());
+    return [
+      { year: yh, seat: 'Narrowbody FO' },
+      { year: yh + 6, seat: 'Widebody FO' },
+      { year: yh + 12, seat: 'Narrowbody CA' },
+      { year: yh + 25, seat: 'Widebody CA' }
+    ];
+  }
+
   function getLiveDefaults(nowDate) {
     const d = cloneDefaults();
     const now = nowDate instanceof Date ? nowDate : new Date();
@@ -702,11 +714,7 @@
     d.milLeaveEnabled = false;
     d.milLeaveStart = yr + 1;
     d.milLeaveEnd = yr + 3;
-    d.seatMilestones = [
-      { year: yr, seat: 'Narrowbody FO' },
-      { year: yr + 5, seat: 'Widebody FO' },
-      { year: yr + 25, seat: 'Widebody CA' }
-    ];
+    d.seatMilestones = buildDefaultSeatMilestones(d.yearHired, yr);
     const irs = getIrsForYear(yr);
     if (irs) {
       d.bcRate = irs.bcRate !== undefined ? irs.bcRate : d.bcRate;
@@ -721,6 +729,45 @@
     }
     return d;
   }
+
+  // Official 2026 DFAS Active-Duty Monthly Basic Pay Table (Effective Jan 1, 2026; +3.8% pay raise)
+  // Taxable basic pay only (excludes BAH/BAS allowances); indexed forward by inflation/COLA for future years
+  const DFAS_YOS_STEPS = [0, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26];
+  const DFAS_BASIC_PAY_2026 = {
+    'O-3': [5534.10, 6273.90, 6770.40, 7382.70, 7737.00, 8125.50, 8375.70, 8788.20, 9004.20, 9004.20, 9004.20, 9004.20, 9004.20, 9004.20, 9004.20],
+    'O-4': [6294.60, 7286.40, 7773.60, 7881.00, 8332.20, 8816.40, 9420.00, 9888.30, 10214.40, 10401.60, 10509.90, 10509.90, 10509.90, 10509.90, 10509.90],
+    'O-5': [7295.40, 8218.20, 8787.00, 8894.10, 9249.60, 9461.40, 9928.50, 10271.70, 10715.10, 11391.30, 11713.80, 12032.70, 12394.80, 12394.80, 12394.80],
+    'O-6': [7295.40, 8218.20, 8787.00, 8894.10, 9249.60, 9461.40, 9928.50, 10271.70, 11396.40, 12479.70, 13115.40, 13751.10, 14112.90, 14112.90, 14112.90]
+  };
+
+  function lookupDfasMonthlyPay(rank, payYos, year, inflRate) {
+    const table = DFAS_BASIC_PAY_2026[rank] || DFAS_BASIC_PAY_2026['O-4'];
+    const yos = Math.max(0, Number(payYos) || 0);
+    let idx = 0;
+    for (let k = 0; k < DFAS_YOS_STEPS.length; k++) {
+      if (yos >= DFAS_YOS_STEPS[k]) idx = k;
+      else break;
+    }
+    const base2026 = table[idx];
+    const yr = Number.isFinite(Number(year)) ? Number(year) : 2026;
+    const rate = Number.isFinite(Number(inflRate)) ? Math.max(-0.5, Number(inflRate)) : 0.03;
+    return base2026 * Math.pow(1 + rate, yr - 2026);
+  }
+
+  const AGR_TIMING_DEFAULTS = {
+    currentTAFMS: 15.0,
+    rank: 'O-4',
+    retireRank: 'O-5',
+    payYOS: 15,
+    totalPoints: 5475,      // Defaults to Math.round(currentTAFMS * 365)
+    pointsManual: false,
+    milSystem: 'legacy',    // 'legacy' (High-3: 2.5% × YOS, 0% match) | 'brs' (2.0% × YOS, 5% match)
+    reinvestPct: 0,         // 0..100 (% of AGR/Reserve pension reinvested into Brokerage pre-Target Age)
+    highestSeat: 'Widebody CA', // 'Widebody FO' | 'Narrowbody CA' | 'Widebody CA'
+    pathCMode: 'separate',  // 'separate' ($0 if <20 YOS) | 'dsg' (finish 20 good yrs part-time -> Reserve pension)
+    reserveRetireAge: 60,   // 50..60 (Reduced Retirement Age under 10 U.S.C. § 12731(f))
+    displayMode: 'real'     // 'real' (Today's $) | 'nominal' (Future $)
+  };
 
   function clonePayScales() {
     return JSON.parse(JSON.stringify(DEFAULT_PAYSCALES));
@@ -764,7 +811,12 @@
     getColaYears,
     AVIATION_SHOCKS,
     SPOUSE_401K_MODES,
+    DFAS_YOS_STEPS,
+    DFAS_BASIC_PAY_2026,
+    lookupDfasMonthlyPay,
+    AGR_TIMING_DEFAULTS,
     DEFAULT_INPUTS,
+    buildDefaultSeatMilestones,
     cloneDefaults,
     getLiveDefaults,
     clonePayScales

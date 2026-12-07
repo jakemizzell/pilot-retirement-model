@@ -36,13 +36,28 @@
     stressMedEndAge: '',
     stressTargetAge: 65,
     stressHistYear: 1985,
-    stressShowBand: true
+    stressShowBand: true,
+    stressMode: 'historical', // 'historical' | 'agr'
+    agrTAFMS: 15.0,
+    agrRank: 'O-4',
+    agrRetireRank: 'O-5',
+    agrPayYOS: 15,
+    agrPoints: 5475,
+    agrPointsManual: false,
+    agrMilSystem: 'legacy',
+    agrReinvestPct: 0,
+    agrHighestSeat: 'Widebody CA',
+    agrPathCMode: 'separate',
+    agrReserveAge: 60,
+    agrDisplayMode: 'real'
   };
 
   let lastModel = null;
   let lastGoalResult = null;
   let lastStressSuite = null;
+  let lastAgrSuite = null;
   let lastValidCurrentYear = state.inputs.currentYear;
+  let lastValidYearHired = state.inputs.yearHired;
 
   /* ---- Formatting Helpers ---- */
   const $ = id => document.getElementById(id);
@@ -305,7 +320,20 @@
       stressMedEndAge: state.stressMedEndAge,
       stressTargetAge: state.stressTargetAge,
       stressHistYear: state.stressHistYear,
-      stressShowBand: state.stressShowBand
+      stressShowBand: state.stressShowBand,
+      stressMode: state.stressMode,
+      agrTAFMS: state.agrTAFMS,
+      agrRank: state.agrRank,
+      agrRetireRank: state.agrRetireRank,
+      agrPayYOS: state.agrPayYOS,
+      agrPoints: state.agrPoints,
+      agrPointsManual: state.agrPointsManual,
+      agrMilSystem: state.agrMilSystem,
+      agrReinvestPct: state.agrReinvestPct,
+      agrHighestSeat: state.agrHighestSeat,
+      agrPathCMode: state.agrPathCMode,
+      agrReserveAge: state.agrReserveAge,
+      agrDisplayMode: state.agrDisplayMode
     };
   }
 
@@ -327,6 +355,19 @@
     if (Number.isFinite(Number(st.stressTargetAge))) state.stressTargetAge = Number(st.stressTargetAge);
     if (Number.isFinite(Number(st.stressHistYear))) state.stressHistYear = Number(st.stressHistYear);
     if (typeof st.stressShowBand === 'boolean') state.stressShowBand = st.stressShowBand;
+    if (st.stressMode === 'agr' || st.stressMode === 'historical') state.stressMode = st.stressMode;
+    if (st.agrTAFMS !== undefined && Number.isFinite(Number(st.agrTAFMS))) state.agrTAFMS = Math.min(20, Math.max(0, Number(st.agrTAFMS)));
+    if (st.agrRank === 'O-3' || st.agrRank === 'O-4' || st.agrRank === 'O-5') state.agrRank = st.agrRank;
+    if (st.agrRetireRank === 'O-3' || st.agrRetireRank === 'O-4' || st.agrRetireRank === 'O-5' || st.agrRetireRank === 'O-6') state.agrRetireRank = st.agrRetireRank;
+    if (st.agrPayYOS !== undefined && Number.isFinite(Number(st.agrPayYOS))) state.agrPayYOS = Math.min(40, Math.max(0, Number(st.agrPayYOS)));
+    if (st.agrPoints !== undefined && Number.isFinite(Number(st.agrPoints))) state.agrPoints = Math.max(0, Math.round(Number(st.agrPoints)));
+    if (typeof st.agrPointsManual === 'boolean') state.agrPointsManual = st.agrPointsManual;
+    if (st.agrMilSystem === 'brs' || st.agrMilSystem === 'legacy') state.agrMilSystem = st.agrMilSystem;
+    if (st.agrReinvestPct !== undefined && Number.isFinite(Number(st.agrReinvestPct))) state.agrReinvestPct = Math.min(100, Math.max(0, Number(st.agrReinvestPct)));
+    if (st.agrHighestSeat === 'Widebody FO' || st.agrHighestSeat === 'Narrowbody CA' || st.agrHighestSeat === 'Widebody CA') state.agrHighestSeat = st.agrHighestSeat;
+    if (st.agrPathCMode === 'separate' || st.agrPathCMode === 'dsg') state.agrPathCMode = st.agrPathCMode;
+    if (st.agrReserveAge !== undefined && Number.isFinite(Number(st.agrReserveAge))) state.agrReserveAge = Math.min(60, Math.max(50, Math.round(Number(st.agrReserveAge) * 4) / 4));
+    if (st.agrDisplayMode === 'real' || st.agrDisplayMode === 'nominal') state.agrDisplayMode = st.agrDisplayMode;
   }
 
   function resetStressDefaults() {
@@ -346,6 +387,19 @@
     state.stressTargetAge = 65;
     state.stressHistYear = 1985;
     state.stressShowBand = true;
+    state.stressMode = 'historical';
+    state.agrTAFMS = 15.0;
+    state.agrRank = 'O-4';
+    state.agrRetireRank = 'O-5';
+    state.agrPayYOS = 15;
+    state.agrPoints = 5475;
+    state.agrPointsManual = false;
+    state.agrMilSystem = 'legacy';
+    state.agrReinvestPct = 0;
+    state.agrHighestSeat = 'Widebody CA';
+    state.agrPathCMode = 'separate';
+    state.agrReserveAge = 60;
+    state.agrDisplayMode = 'real';
   }
 
   function loadState() {
@@ -394,6 +448,7 @@
 
     const curYrStr = String(state.inputs.currentYear);
     lastValidCurrentYear = Math.round(Number(state.inputs.currentYear) || 2027);
+    lastValidYearHired = Math.round(Number(state.inputs.yearHired) || lastValidCurrentYear);
     if (!Number.isFinite(Number(state.stressBankruptcyYear)) || state.stressBankruptcyYear < lastValidCurrentYear) {
       state.stressBankruptcyYear = lastValidCurrentYear + 5;
     }
@@ -1011,6 +1066,7 @@
     $('in-stressBankruptcyEmpPct').value = state.stressBankruptcyEmpPct;
     $('in-stressShockStart').value = state.stressShockStartAge;
     lastValidCurrentYear = Math.round(Number(inp.currentYear) || lastValidCurrentYear);
+    lastValidYearHired = Math.round(Number(inp.yearHired) || lastValidYearHired);
     $('in-stressMedStart').value = state.stressMedStartAge;
     $('in-stressMedEnd').value = state.stressMedEndAge;
     $('in-stressHistYear').value = state.stressHistYear;
@@ -1018,6 +1074,30 @@
     $('chk-stress-band').checked = state.stressShowBand;
     document.querySelectorAll('[data-stress-age]').forEach(b => {
       b.classList.toggle('active', Number(b.dataset.stressAge) === state.stressTargetAge);
+    });
+    document.querySelectorAll('[data-stress-mode]').forEach(b => {
+      b.classList.toggle('active', b.dataset.stressMode === state.stressMode);
+    });
+    if ($('in-agrTAFMS')) $('in-agrTAFMS').value = state.agrTAFMS;
+    if ($('in-agrRank')) $('in-agrRank').value = state.agrRank;
+    if ($('in-agrRetireRank')) $('in-agrRetireRank').value = state.agrRetireRank;
+    if ($('in-agrPayYOS')) $('in-agrPayYOS').value = state.agrPayYOS;
+    if ($('in-agrPoints')) $('in-agrPoints').value = state.agrPoints;
+    if ($('in-agrReinvest')) $('in-agrReinvest').value = state.agrReinvestPct;
+    if ($('sl-agrReinvest')) $('sl-agrReinvest').value = state.agrReinvestPct;
+    if ($('in-agrBirthYear')) $('in-agrBirthYear').value = state.inputs.birthYear;
+    if ($('in-agrReserveAge')) $('in-agrReserveAge').value = state.agrReserveAge;
+    document.querySelectorAll('[data-agr-pathc]').forEach(b => {
+      b.classList.toggle('active', b.dataset.agrPathc === state.agrPathCMode);
+    });
+    document.querySelectorAll('[data-agr-sys]').forEach(b => {
+      b.classList.toggle('active', b.dataset.agrSys === state.agrMilSystem);
+    });
+    document.querySelectorAll('[data-agr-seat]').forEach(b => {
+      b.classList.toggle('active', b.dataset.agrSeat === state.agrHighestSeat);
+    });
+    document.querySelectorAll('[data-agr-display]').forEach(b => {
+      b.classList.toggle('active', b.dataset.agrDisplay === state.agrDisplayMode);
     });
 
     renderSeatMilestones();
@@ -1336,6 +1416,16 @@
   }
 
   function renderStressChartOnly() {
+    if (state.stressMode === 'agr') {
+      if (!lastAgrSuite || !window.PilotCharts.renderAgrTimingChart) return;
+      window.PilotCharts.renderAgrTimingChart(
+        $('agr-svg'),
+        $('agr-tooltip'),
+        lastAgrSuite,
+        { useReal: state.agrDisplayMode === 'real' }
+      );
+      return;
+    }
     if (!lastStressSuite) return;
     window.PilotCharts.renderStressChart(
       $('stress-svg'),
@@ -2592,7 +2682,265 @@
     sel.value = state.stressAvShock;
   }
 
+  function renderAgrTimingMode() {
+    const suite = window.PilotEngine.runAgrTimingSuite(state.inputs, state.payscales, {
+      currentTAFMS: state.agrTAFMS,
+      rank: state.agrRank,
+      retireRank: state.agrRetireRank,
+      payYOS: state.agrPayYOS,
+      totalPoints: state.agrPoints,
+      pointsManual: state.agrPointsManual,
+      milSystem: state.agrMilSystem,
+      reinvestPct: state.agrReinvestPct,
+      highestSeat: state.agrHighestSeat,
+      pathCMode: state.agrPathCMode,
+      reserveRetireAge: state.agrReserveAge,
+      targetAge: state.stressTargetAge
+    });
+    lastAgrSuite = suite;
+
+    const m = suite.meta;
+    const useReal = state.agrDisplayMode === 'real';
+    const unitLbl = useReal ? "Today's $" : 'Future $';
+
+    // Sync controls & derived indicators
+    if ($('in-agrTAFMS') && document.activeElement !== $('in-agrTAFMS')) $('in-agrTAFMS').value = m.currentTAFMS;
+    if ($('in-agrRank')) $('in-agrRank').value = m.rank;
+    if ($('in-agrRetireRank')) $('in-agrRetireRank').value = m.retireRank;
+    if ($('in-agrPayYOS') && document.activeElement !== $('in-agrPayYOS')) $('in-agrPayYOS').value = m.currentPayYOS;
+    if ($('in-agrPoints') && document.activeElement !== $('in-agrPoints')) $('in-agrPoints').value = Math.round(m.currentTotalPoints);
+    if ($('in-agrReinvest') && document.activeElement !== $('in-agrReinvest')) $('in-agrReinvest').value = m.reinvestPct;
+    if ($('sl-agrReinvest')) $('sl-agrReinvest').value = m.reinvestPct;
+    if ($('in-agrBirthYear') && document.activeElement !== $('in-agrBirthYear')) $('in-agrBirthYear').value = m.birthYear;
+    if ($('agr-birth-age')) $('agr-birth-age').textContent = `Age ${m.startAge}`;
+    if ($('in-agrReserveAge') && document.activeElement !== $('in-agrReserveAge')) $('in-agrReserveAge').value = m.reserveRetireAge;
+    document.querySelectorAll('[data-agr-sys]').forEach(b => {
+      b.classList.toggle('active', b.dataset.agrSys === m.milSystem);
+    });
+    document.querySelectorAll('[data-agr-seat]').forEach(b => {
+      b.classList.toggle('active', b.dataset.agrSeat === m.highestSeat);
+    });
+    document.querySelectorAll('[data-agr-pathc]').forEach(b => {
+      b.classList.toggle('active', b.dataset.agrPathc === m.pathCMode);
+    });
+    document.querySelectorAll('[data-agr-display]').forEach(b => {
+      b.classList.toggle('active', b.dataset.agrDisplay === state.agrDisplayMode);
+    });
+    document.querySelectorAll('[data-stress-age]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.stressAge) === m.targetAge);
+    });
+
+    const rraStr = m.reserveRetireAge % 1 === 0 ? String(m.reserveRetireAge) : m.reserveRetireAge.toFixed(2).replace(/0$/, '');
+    const wrapPathCToggle = $('wrap-agrPathCMode');
+    const auto20El = $('agr-pathc-auto-20');
+    const wrapRraEl = $('wrap-agrReserveAge');
+    if (wrapPathCToggle) wrapPathCToggle.style.display = m.pathCAlready20Yos ? 'none' : '';
+    if (auto20El) auto20El.style.display = m.pathCAlready20Yos ? '' : 'none';
+    if (wrapRraEl) wrapRraEl.style.display = m.pathCHasReservePension ? '' : 'none';
+    const pathCMetaEl = $('agr-pathc-meta');
+    if (pathCMetaEl) {
+      if (m.pathCAlready20Yos) {
+        pathCMetaEl.textContent = `${Math.round(m.pathCPoints).toLocaleString()} pts (${m.pathCEquivYOS.toFixed(2)} yrs) → ${(m.pathCMultiplier * 100).toFixed(1)}% ${m.retireRank} pension`;
+      } else if (m.pathCHasReservePension) {
+        pathCMetaEl.textContent = m.dsgPointsAdded > 0
+          ? `+${m.dsgYearsNeeded.toFixed(0)} DSG yrs (+${m.dsgPointsAdded.toLocaleString()} pts) → ${Math.round(m.pathCPoints).toLocaleString()} pts (${(m.pathCMultiplier * 100).toFixed(1)}% ${m.retireRank})`
+          : `Using ${Math.round(m.pathCPoints).toLocaleString()} entered pts (${m.pathCEquivYOS.toFixed(2)} yrs) → ${(m.pathCMultiplier * 100).toFixed(1)}% ${m.retireRank} pension`;
+      } else {
+        pathCMetaEl.textContent = `Leaving with <20 good years ($0 Reserve pension)`;
+      }
+    }
+    const rraMetaEl = $('agr-rra-meta');
+    if (rraMetaEl && m.pathCHasReservePension) {
+      rraMetaEl.textContent = `Pays ${fmtDollar(m.pathCPensionAnnualReal)}/yr (Today's $) starting Age ${rraStr}`;
+    }
+
+    const syncEl = $('agr-sync-age');
+    if (syncEl) {
+      syncEl.style.display = '';
+      syncEl.textContent = `Synced to Overview Age ${m.startAge} (${m.startYear})`;
+    }
+    const yRemEl = $('agr-years-rem');
+    if (yRemEl) {
+      yRemEl.textContent = m.agrYears > 0
+        ? `Years to 20-Yr AGR = ${m.agrYears.toFixed(1)} yrs (Retires Age ${m.agrRetireAge} / ${m.agrRetireYear})`
+        : `Already at 20.0 TAFMS (Immediate AGR Pension)`;
+    }
+    const warnEl = $('agr-userra-warn');
+    if (warnEl) warnEl.style.display = m.exceedsUserra5Yr ? '' : 'none';
+
+    const payYosStr = m.retirePayYOS % 1 === 0 ? String(m.retirePayYOS) : m.retirePayYOS.toFixed(1);
+    const rankLabel = m.promoted ? `${m.rank} → ${m.retireRank}` : m.rank;
+    const payMetaEl = $('agr-payyos-meta');
+    if (payMetaEl) {
+      payMetaEl.textContent = `Retires as ${rankLabel} @ ${payYosStr} Pay YOS · High-3: ${fmtDollar(m.high3MonthlyAtRetireNom)}/mo (${m.agrRetireYear})`;
+    }
+    const multMetaEl = $('agr-mult-meta');
+    if (multMetaEl) {
+      multMetaEl.textContent = `Multiplier YOS: ${m.multiplierYOS.toFixed(2)} (${Math.round(m.inactivePoints).toLocaleString()} inactive pts) · Final Pension: ${(m.finalMultiplier * 100).toFixed(1)}%`;
+    }
+    const reinvAgeEl = $('lbl-agrReinvestAge');
+    if (reinvAgeEl) reinvAgeEl.textContent = String(m.targetAge);
+    const reinvMetaEl = $('agr-reinv-meta');
+    if (reinvMetaEl) {
+      reinvMetaEl.textContent = m.reinvestPct > 0
+        ? `${m.reinvestPct}% of AGR pension compounded in Brokerage (Age ${m.agrRetireAge}–${m.targetAge})`
+        : `0% reinvested pre-Age ${m.targetAge} (spent as current income)`;
+    }
+    const seatMetaEl = $('agr-seat-meta');
+    if (seatMetaEl) {
+      const sShort = m.highestSeat === 'Widebody CA' ? 'WB CA' : (m.highestSeat === 'Narrowbody CA' ? 'NB CA' : 'WB FO');
+      const acUpg = m.acUpgradeAge ? `Age ${m.acUpgradeAge}` : '—';
+      const bUpg = m.bUpgradeAge ? `Age ${m.bUpgradeAge}` : '—';
+      seatMetaEl.textContent = `Top seat (${sShort}): Paths A/C @ ${acUpg} · Path B @ ${bUpg}`;
+    }
+
+    // 1. 3-Column Comparison Cards
+    const paths = suite.paths;
+    const maxComb = Math.max(...paths.map(p => useReal ? p.combinedWealthReal : p.combinedWealthNom));
+    const cardsEl = $('agr-cards-grid');
+    if (cardsEl) {
+      cardsEl.innerHTML = paths.map(p => {
+        const isA = p.id === 'pathA';
+        const isB = p.id === 'pathB';
+        const cls = isA ? 'is-path-a' : (isB ? 'is-path-b' : 'is-path-c');
+        const cash = useReal ? p.cashReal : p.cashNom;
+        const inv = useReal ? p.investableReal : p.investableNom;
+        const penAnn = useReal ? p.agrPenAnnualReal : p.agrPenAnnualNom;
+        const penEquiv = useReal ? p.penEquivReal : p.penEquivNom;
+        const comb = useReal ? p.combinedWealthReal : p.combinedWealthNom;
+        const combMo = useReal ? p.combinedMoReal : p.combinedMoNom;
+        const delta = useReal ? p.deltaVsBReal : p.deltaVsBNom;
+        const isWinner = comb >= maxComb - 1;
+
+        const pathSub = isA
+          ? `Hire now → ${m.agrYears.toFixed(1)}-yr USERRA leave → 20 AGR → return w/ banked seniority`
+          : (isB
+            ? `Finish ${m.agrYears.toFixed(1)} yrs AGR first → start airline Yr 1 at Age ${m.agrRetireAge} (shifted upgrades)`
+            : (p.isReservePension
+              ? (m.pathCAlready20Yos
+                ? `Leave AGR into Retired Reserve → full-time airline Day 1 + Reserve pension @ Age ${rraStr}`
+                : `Drop to DSG (${m.dsgYearsNeeded.toFixed(0)} yrs) → full-time airline Day 1 + Reserve pension @ Age ${rraStr}`)
+              : `Separate now → full-time airline from Day 1 ($0 military pension)`));
+
+        const invSub = isA
+          ? `USERRA DC make-up: ${fmtCompact(p.userraMakeupTotal)}${p.dodTspMatchTotal > 0 ? ` · BRS match: ${fmtCompact(p.dodTspMatchTotal)}` : ''}`
+          : (isB
+            ? `${p.dodTspMatchTotal > 0 ? `BRS match: ${fmtCompact(p.dodTspMatchTotal)} · ` : ''}$0 USERRA (${fmtCompact(p.airlineDcMissedTotal)} airline DC forgone)`
+            : `Uninterrupted ${fmtPctLabel(m.bcRate)} airline DC + compounding from Day 1`);
+
+        const penValTxt = p.hasAgrPension
+          ? (p.pensionActiveAtTarget ? `${fmtDollar(penAnn)}/yr` : `$0/yr @ Age ${m.targetAge}`)
+          : '$0/yr';
+        const defPen = useReal ? p.deferredPenAnnualReal : p.deferredPenAnnualNom;
+        const penSubTxt = p.hasAgrPension
+          ? (p.isReservePension
+            ? (p.pensionActiveAtTarget
+              ? `${(m.pathCMultiplier * 100).toFixed(1)}% Reserve (${Math.round(m.pathCPoints).toLocaleString()} pts, ${m.retireRank}) · Equiv.: <strong>${fmtCompact(penEquiv)}</strong> @ ${fmtPctLabel(m.swr)}`
+              : `Starts Age ${rraStr}: <strong>${fmtDollar(defPen)}/yr</strong> (${(m.pathCMultiplier * 100).toFixed(1)}% Reserve · ${Math.round(m.pathCPoints).toLocaleString()} pts)`)
+            : `${(m.finalMultiplier * 100).toFixed(1)}% (${m.retireRank} @ ${payYosStr} Pay YOS) · Equiv. Portfolio: <strong>${fmtCompact(penEquiv)}</strong> @ ${fmtPctLabel(m.swr)} SWR`)
+          : `Equivalent Portfolio Value: $0 (separates before 20 good yrs)`;
+
+        const cashSubTxt = p.hasAgrPension
+          ? (p.isReservePension
+            ? `Airline ${fmtCompact(cash.airline)}${cash.pensionPreTarget > 0 ? ` · Pre-${m.targetAge} Res. Pen ${fmtCompact(cash.pensionPreTarget)}` : ' (100% uninterrupted airline career)'}`
+            : `Airline ${fmtCompact(cash.airline)} · Active Mil ${fmtCompact(cash.military)} · Pre-${m.targetAge} Pen ${fmtCompact(cash.pensionPreTarget)}`)
+          : `Airline ${fmtCompact(cash.airline)} (100% uninterrupted airline career)`;
+
+        const deltaTxt = isB
+          ? 'Baseline'
+          : `${delta >= 0 ? '+' : '−'}${fmtCompact(Math.abs(delta))}`;
+        const deltaCls = isB ? 'is-base' : (delta >= 0 ? 'is-pos' : 'is-neg');
+
+        return `
+          <div class="agr-path-card ${cls}${isWinner ? ' is-winner' : ''}">
+            <div class="agr-card-head">
+              <div class="agr-card-head-top">
+                <span class="agr-card-title">${p.shortLabel}</span>
+                ${isWinner ? '<span class="agr-winner-pill">Top Path</span>' : ''}
+              </div>
+              <div class="agr-card-sub">${pathSub}</div>
+            </div>
+            <div class="agr-card-body">
+              <div class="agr-metric">
+                <span class="agr-metric-lbl">Cumulative Career Cash (${unitLbl})</span>
+                <span class="agr-metric-val tnum">${fmtCompact(cash.total)}</span>
+                <span class="agr-metric-sub tnum">${cashSubTxt}</span>
+              </div>
+              <div class="agr-metric">
+                <span class="agr-metric-lbl">Investable Net Worth @ Age ${m.targetAge}</span>
+                <span class="agr-metric-val tnum">${fmtCompact(inv)}</span>
+                <span class="agr-metric-sub tnum">${invSub}</span>
+              </div>
+              <div class="agr-metric">
+                <span class="agr-metric-lbl">Annual AGR Pension &amp; Equiv. Value</span>
+                <span class="agr-metric-val tnum">${penValTxt}</span>
+                <span class="agr-metric-sub tnum">${penSubTxt}</span>
+              </div>
+              <div class="agr-metric">
+                <span class="agr-metric-lbl">Combined Total Wealth &amp; Monthly Spend</span>
+                <span class="agr-metric-val is-hero tnum">${fmtCompact(comb)}</span>
+                <span class="agr-metric-sub tnum">Combined Monthly Spend: <strong>${fmtDollar(combMo)}/mo</strong> (${unitLbl})</span>
+              </div>
+              <div class="agr-delta-bar">
+                <span style="color:var(--text-secondary);font-weight:600">Delta vs. Path B (20 AGR First)</span>
+                <span class="agr-delta-val ${deltaCls} tnum">${deltaTxt}</span>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // 2. Combined Wealth Trajectory Chart & Legend
+    $('agr-chart-title').textContent = `Combined Wealth Trajectory (${unitLbl} · Age ${m.startAge}–${m.targetAge})`;
+    $('agr-chart-sub').textContent = `Investable Net Worth + Active AGR Pension Equivalent (÷ ${fmtPctLabel(m.swr)} SWR) — hover or tap any year to inspect all 3 paths`;
+    const legendEl = $('agr-legend');
+    if (legendEl) {
+      legendEl.innerHTML = [
+        `<span class="legend-item"><span class="legend-line" style="border-color:#10B981"></span>Path A: Hire First + USERRA</span>`,
+        `<span class="legend-item"><span class="legend-line" style="border-color:#F59E0B;border-top-style:dashed"></span>Path B: Finish 20 AGR First</span>`,
+        `<span class="legend-item"><span class="legend-line" style="border-color:#3B82F6"></span>${suite.pathC.shortLabel}${m.pathCHasReservePension ? '' : ' ($0 Pension)'}</span>`
+      ].join('');
+    }
+    if (window.PilotCharts && window.PilotCharts.renderAgrTimingChart) {
+      window.PilotCharts.renderAgrTimingChart($('agr-svg'), $('agr-tooltip'), suite, { useReal });
+    }
+
+    // 3. Notes & Rules Footer
+    const footerEl = $('agr-notes-footer');
+    if (footerEl) {
+      const dcPct = fmtPctLabel(m.bcRate);
+      const gapLegacy = dcPct;
+      const gapBrs = fmtPctLabel(Math.max(0, m.bcRate - 0.05));
+      footerEl.innerHTML = `
+        <h3>AGR / Mil-Leave Timing — Rules &amp; Modeling Assumptions</h3>
+        <ul>
+          <li><strong>Three Separate Guard Military Clocks:</strong> <em>TAFMS at Airline Hire</em> (${m.currentTAFMS.toFixed(1)} yrs → <strong>${m.agrYears.toFixed(1)} yrs remaining</strong>) assumes Day 1 at the airline starts now and sets when an immediate 20-year AGR pension starts; <em>Pay YOS (PEBD)</em> (${m.currentPayYOS} → ${payYosStr} at retirement, ${rankLabel}) drives DFAS 2026 taxable basic pay (+ ${fmtPctLabel(m.infl)} annual COLA, excluding non-taxable BAH/BAS) and 36-month High-3 base pay; <em>10 U.S.C. § 1405 Multiplier YOS</em> = <code>20.0 + (Inactive Reserve Points ÷ 360)</code> = <strong>${m.multiplierYOS.toFixed(2)} yrs</strong> (crediting ${Math.round(m.inactivePoints).toLocaleString()} prior drill/inactive points above active TAFMS × 365).</li>
+          <li><strong>Employer DC Gap (Legacy vs. BRS) &amp; USERRA Make-Up:</strong> Legacy / High-3 pays <code>2.5% × Multiplier YOS</code> (${(0.025 * m.multiplierYOS * 100).toFixed(1)}%) with <strong>0% DoD TSP match</strong> (full <strong>${gapLegacy}</strong> employer DC gap vs. airline); BRS pays <code>2.0% × Multiplier YOS</code> (${(0.020 * m.multiplierYOS * 100).toFixed(1)}%) with <strong>5% DoD TSP auto/match</strong> (<strong>~${gapBrs}</strong> employer DC gap). In <strong>Path A</strong>, the remaining ${m.agrYears.toFixed(1)} AGR years feed directly into the existing USERRA IRC § 414(u) make-up engine (0% lost earnings, deposited upon return into PRAP/MBCBP). In <strong>Path B</strong>, those pre-hire airline DC years are permanently forgone.</li>
+          <li><strong>Equal-Dollar Employee Savings Parity:</strong> No separate TSP % input is used—Paths A &amp; B save the exact same annual employee dollar amounts during the ${m.agrYears.toFixed(1)} AGR years as Path C saves at the airline in those same calendar years. Elective deferrals fill TSP up to IRS 402(g) (+ catch-up), and any overflow (such as extra scheduled savings TSP cannot accept) routes into Brokerage/IRA.</li>
+          <li><strong>5-Year USERRA Non-Exempt Cap (38 U.S.C. § 4312(c)):</strong> Cumulative non-exempt uniformed service with a single employer is generally capped at <strong>5 years</strong>${m.exceedsUserra5Yr ? ` (your ${m.agrYears.toFixed(1)}-year AGR gap exceeds 5 years and requires statutory exempt orders such as 10 U.S.C. § 12301(d)/12302/12304b or Title 32 § 502(f) operational support to preserve reemployment rights)` : ' (your remaining AGR duration is within the 5-year threshold)'}.</li>
+          <li><strong>Path C Guard/Reserve Gray-Area Pension &amp; Reduced Retirement Age (10 U.S.C. § 12733 / § 12731(f)):</strong> If you already have <strong>20+ Pay YOS (Good Years)</strong> at hire — or choose <strong>Drop to DSG</strong> to finish your remaining good years part-time (~75 pts/yr) while flying full-time — Path C credits a Retired Reserve pension equal to <code>(Total Points ÷ 360) × ${m.milSystem === 'brs' ? '2.0%' : '2.5%'}</code> starting at your entered <strong>Reserve Pension Draw Age</strong> (standard Age 60, or as early as Age 50 with qualifying post-2008 mobilization days).</li>
+          <li><strong>Path C Early Compounding vs. Path A Pension + Seniority:</strong> Path C maximizes early-career tax-advantaged compounding and avoids 0%-lost-earnings USERRA lag, while Path A trades those ${m.agrYears.toFixed(1)} years of early airline pay &amp; compounding for an immediate lifetime inflation-adjusted AGR pension (${fmtCompact(m.agrPensionAnnualReal / m.swr)} Today's $ equivalent at ${fmtPctLabel(m.swr)} SWR) while preserving your original airline seniority number and upgrade timeline.</li>
+        </ul>`;
+    }
+  }
+
   function renderStressTab() {
+    const isAgr = state.stressMode === 'agr';
+    const histView = $('stress-historical-view');
+    const agrView = $('stress-agr-view');
+    if (histView) histView.style.display = isAgr ? 'none' : '';
+    if (agrView) agrView.style.display = isAgr ? '' : 'none';
+    const syncEl = $('agr-sync-age');
+    if (syncEl && !isAgr) syncEl.style.display = 'none';
+    document.querySelectorAll('[data-stress-mode]').forEach(b => {
+      b.classList.toggle('active', b.dataset.stressMode === state.stressMode);
+    });
+    updateScreenshotBtnVisibility();
+    if (isAgr) {
+      renderAgrTimingMode();
+      return;
+    }
+
     syncStressAvShockOptions();
     const suite = window.PilotEngine.runStressSuite(state.inputs, state.payscales, buildStressOpts());
     lastStressSuite = suite;
@@ -2981,7 +3329,10 @@
   function updateScreenshotBtnVisibility() {
     const topBtn = $('btn-export-png');
     if (!topBtn) return;
-    const allowed = state.activeTab === 'overview' || state.activeTab === 'ledger' || state.activeTab === 'goal' || state.activeTab === 'stress';
+    const allowed = state.activeTab === 'overview'
+      || state.activeTab === 'ledger'
+      || state.activeTab === 'goal'
+      || (state.activeTab === 'stress' && state.stressMode !== 'agr');
     topBtn.style.display = allowed ? '' : 'none';
   }
 
@@ -3067,8 +3418,30 @@
           if (Number.isFinite(v)) {
             if (key === 'currentYear' && (v < 2023 || v > 2060)) return;
             if (YEAR_KEYS.has(key) && (v < 1900 || v > 2100)) return;
-            const prevVal = key === 'currentYear' ? lastValidCurrentYear : state.inputs[key];
+            const prevVal = key === 'currentYear'
+              ? lastValidCurrentYear
+              : (key === 'yearHired' ? lastValidYearHired : state.inputs[key]);
             state.inputs[key] = v;
+            if (key === 'yearHired' && v >= 1980 && v <= 2060 && prevVal >= 1980 && prevVal <= 2060 && prevVal !== v && Array.isArray(state.inputs.seatMilestones)) {
+              const defBuilder = window.PilotData && window.PilotData.buildDefaultSeatMilestones;
+              const prevDefault = defBuilder ? defBuilder(prevVal) : null;
+              const matchesDefault = prevDefault && prevDefault.length === state.inputs.seatMilestones.length && prevDefault.every((m, idx) =>
+                Math.round(Number(state.inputs.seatMilestones[idx].year)) === m.year && state.inputs.seatMilestones[idx].seat === m.seat
+              );
+              if (matchesDefault) {
+                state.inputs.seatMilestones = defBuilder(v);
+              } else {
+                const delta = v - prevVal;
+                state.inputs.seatMilestones = state.inputs.seatMilestones.map(m => ({
+                  year: m.year + delta,
+                  seat: m.seat
+                }));
+              }
+              renderSeatMilestones();
+              lastValidYearHired = v;
+            } else if (key === 'yearHired' && v >= 1980 && v <= 2060) {
+              lastValidYearHired = v;
+            }
             if (key === 'currentYear' && v >= 2023 && v <= 2060 && prevVal !== v && window.PilotData.getIrsForYear) {
               const infl = state.inputs.inflationRate;
               const prevIrs = window.PilotData.getIrsForYear(prevVal, infl);
@@ -3342,6 +3715,7 @@
         state.activeTab = btn.dataset.tab;
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + state.activeTab));
+        syncUrlHash();
         updateScreenshotBtnVisibility();
         if (lastModel) {
           if (state.activeTab === 'overview') renderWealthChartOnly();
@@ -3675,6 +4049,152 @@
       renderStressTab();
     });
 
+    // Stress Test Mode Switcher & AGR / Mil-Leave Timing controls
+    document.querySelectorAll('[data-stress-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.stressMode = btn.dataset.stressMode === 'agr' ? 'agr' : 'historical';
+        syncUrlHash();
+        saveState();
+        renderStressTab();
+      });
+    });
+    if ($('btn-agr-copy-link')) {
+      $('btn-agr-copy-link').addEventListener('click', () => {
+        const shareUrl = window.location.protocol === 'file:'
+          ? 'https://pilot-retirement-model.pages.dev/#agr'
+          : `${window.location.origin}${window.location.pathname}#agr`;
+        const btn = $('btn-agr-copy-link');
+        const showCopied = () => {
+          const orig = btn.dataset.origLabel || btn.textContent;
+          btn.dataset.origLabel = orig;
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => { btn.textContent = orig; }, 1800);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareUrl).then(showCopied).catch(() => {
+            window.prompt('Copy this direct link:', shareUrl);
+          });
+        } else {
+          window.prompt('Copy this direct link:', shareUrl);
+        }
+      });
+    }
+    document.querySelectorAll('[data-agr-display]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.agrDisplayMode = btn.dataset.agrDisplay === 'nominal' ? 'nominal' : 'real';
+        saveState();
+        renderAgrTimingMode();
+      });
+    });
+    $('in-agrTAFMS').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v) && v >= 0 && v <= 20) {
+        state.agrTAFMS = v;
+        if (!state.agrPointsManual) {
+          state.agrPoints = Math.round(v * 365);
+          if ($('in-agrPoints')) $('in-agrPoints').value = state.agrPoints;
+        }
+        saveState();
+        renderAgrTimingMode();
+      }
+    });
+    $('in-agrRank').addEventListener('change', e => {
+      state.agrRank = e.target.value;
+      const rOrd = { 'O-3': 3, 'O-4': 4, 'O-5': 5, 'O-6': 6 };
+      if ((rOrd[state.agrRetireRank] || 4) < (rOrd[state.agrRank] || 4)) {
+        state.agrRetireRank = state.agrRank;
+      }
+      saveState();
+      renderAgrTimingMode();
+    });
+    $('in-agrRetireRank').addEventListener('change', e => {
+      state.agrRetireRank = e.target.value;
+      const rOrd = { 'O-3': 3, 'O-4': 4, 'O-5': 5, 'O-6': 6 };
+      if ((rOrd[state.agrRetireRank] || 4) < (rOrd[state.agrRank] || 4)) {
+        state.agrRetireRank = state.agrRank;
+      }
+      saveState();
+      renderAgrTimingMode();
+    });
+    $('in-agrPayYOS').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v) && v >= 0 && v <= 40) {
+        state.agrPayYOS = v;
+        saveState();
+        renderAgrTimingMode();
+      }
+    });
+    $('in-agrPoints').addEventListener('input', e => {
+      const raw = e.target.value.trim();
+      if (raw === '') {
+        state.agrPointsManual = false;
+        state.agrPoints = Math.round(state.agrTAFMS * 365);
+        saveState();
+        renderAgrTimingMode();
+        return;
+      }
+      const v = parseInt(raw, 10);
+      if (Number.isFinite(v) && v >= 0 && v <= 15000) {
+        state.agrPoints = v;
+        state.agrPointsManual = true;
+        saveState();
+        renderAgrTimingMode();
+      }
+    });
+    document.querySelectorAll('[data-agr-sys]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.agrMilSystem = btn.dataset.agrSys === 'brs' ? 'brs' : 'legacy';
+        saveState();
+        renderAgrTimingMode();
+      });
+    });
+    $('in-agrReinvest').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v) && v >= 0 && v <= 100) {
+        state.agrReinvestPct = v;
+        if ($('sl-agrReinvest')) $('sl-agrReinvest').value = v;
+        saveState();
+        renderAgrTimingMode();
+      }
+    });
+    $('sl-agrReinvest').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      state.agrReinvestPct = v;
+      if ($('in-agrReinvest')) $('in-agrReinvest').value = v;
+      saveState();
+      renderAgrTimingMode();
+    });
+    document.querySelectorAll('[data-agr-seat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.agrHighestSeat = btn.dataset.agrSeat;
+        saveState();
+        renderAgrTimingMode();
+      });
+    });
+    $('in-agrBirthYear').addEventListener('input', e => {
+      const v = parseInt(e.target.value, 10);
+      if (Number.isFinite(v) && v >= 1950 && v <= 2015) {
+        state.inputs.birthYear = v;
+        if ($('in-birthYear')) $('in-birthYear').value = v;
+        recalculate();
+      }
+    });
+    document.querySelectorAll('[data-agr-pathc]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.agrPathCMode = btn.dataset.agrPathc === 'dsg' ? 'dsg' : 'separate';
+        saveState();
+        renderAgrTimingMode();
+      });
+    });
+    $('in-agrReserveAge').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v) && v >= 50 && v <= 60) {
+        state.agrReserveAge = Math.round(v * 4) / 4;
+        saveState();
+        renderAgrTimingMode();
+      }
+    });
+
     // Mobile quick jump to results
     const jumpBtn = $('btn-jump-results');
     if (jumpBtn) {
@@ -3891,6 +4411,48 @@
     });
   }
 
+  function syncUrlHash() {
+    try {
+      if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return;
+      const targetHash = (state.activeTab === 'stress' && state.stressMode === 'agr')
+        ? '#agr'
+        : (state.activeTab === 'overview' ? '' : `#${state.activeTab}`);
+      const base = `${window.location.pathname}${window.location.search}`;
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', base + targetHash);
+      }
+    } catch (e) {}
+  }
+
+  function applyUrlHash(shouldRender) {
+    try {
+      const raw = (window.location.hash || '').replace(/^#/, '').trim().toLowerCase();
+      if (!raw) return;
+      let tab = null;
+      if (raw === 'agr' || raw === 'mil-leave' || raw === 'agr-timing' || raw === 'stress-agr') {
+        tab = 'stress';
+        state.stressMode = 'agr';
+      } else if (raw === 'stress' || raw === 'stress-test' || raw === 'historical') {
+        tab = 'stress';
+        state.stressMode = 'historical';
+      } else if (['overview', 'payscale', 'ledger', 'goal', 'rules'].includes(raw)) {
+        tab = raw;
+      }
+      if (!tab) return;
+      state.activeTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+      updateScreenshotBtnVisibility();
+      if (shouldRender && lastModel) {
+        if (tab === 'overview') renderWealthChartOnly();
+        if (tab === 'goal') renderGoalSolver();
+        if (tab === 'stress') renderStressTab();
+        if (tab === 'ledger') renderLedger(lastModel);
+        if (tab === 'payscale') renderPayScaleTab(lastModel);
+      }
+    } catch (e) {}
+  }
+
   /* ---- Boot ---- */
   document.addEventListener('DOMContentLoaded', () => {
     const sidebarCards = Array.from(document.querySelectorAll('.sidebar details.input-card'));
@@ -3974,6 +4536,8 @@
     bindEvents();
     bindHelpPopovers();
     bindInputCaretEnd();
+    applyUrlHash(false);
+    window.addEventListener('hashchange', () => applyUrlHash(true));
     updateScreenshotBtnVisibility();
     recalculate({ skipSave: true });
   });

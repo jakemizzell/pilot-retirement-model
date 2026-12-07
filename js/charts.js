@@ -2757,12 +2757,258 @@
     downloadCanvasPNG(canvas, 'Airline_Pilot_Earnings_Retirement_Stress_Test', onDone);
   }
 
+  /* ---- Interactive SVG AGR / Mil-Leave Timing 3-Way Combined Wealth Chart ---- */
+  function renderAgrTimingChart(svgEl, tooltipEl, agrSuite, opts) {
+    if (!svgEl || !agrSuite || !agrSuite.pathA || !agrSuite.pathB || !agrSuite.pathC) return;
+    const useReal = !opts || opts.useReal !== false;
+    const m = agrSuite.meta;
+    const sA = agrSuite.pathA.series || [];
+    const sB = agrSuite.pathB.series || [];
+    const sC = agrSuite.pathC.series || [];
+    const len = Math.min(sA.length, sB.length, sC.length);
+    if (len < 2) return;
+
+    const data = [];
+    for (let i = 0; i < len; i++) {
+      data.push({
+        age: sA[i].age,
+        year: sA[i].year,
+        aComb: useReal ? sA[i].combinedReal : sA[i].combinedNom,
+        bComb: useReal ? sB[i].combinedReal : sB[i].combinedNom,
+        cComb: useReal ? sC[i].combinedReal : sC[i].combinedNom,
+        aInv: useReal ? sA[i].investableReal : sA[i].investableNom,
+        bInv: useReal ? sB[i].investableReal : sB[i].investableNom,
+        cInv: useReal ? sC[i].investableReal : sC[i].investableNom,
+        aPen: useReal ? sA[i].penEquivReal : sA[i].penEquivNom,
+        bPen: useReal ? sB[i].penEquivReal : sB[i].penEquivNom,
+        cPen: useReal ? sC[i].penEquivReal : sC[i].penEquivNom,
+        aSeat: sA[i].seat,
+        bSeat: sB[i].seat,
+        cSeat: sC[i].seat,
+        onAgr: sA[i].onAgr
+      });
+    }
+
+    const measuredW = (svgEl.clientWidth && svgEl.clientWidth > 100)
+      ? svgEl.clientWidth
+      : (svgEl.parentElement && svgEl.parentElement.clientWidth > 136 ? svgEl.parentElement.clientWidth - 36 : 820);
+    const W = Math.max(520, Math.round(measuredW));
+    const H = 320;
+    const pad = { top: 28, right: 24, bottom: 34, left: 68 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    const maxYRaw = Math.max(
+      100000,
+      ...data.map(d => Math.max(d.aComb, d.bComb, d.cComb))
+    );
+    const mag = Math.pow(10, Math.floor(Math.log10(maxYRaw)));
+    const maxY = Math.ceil((maxYRaw * 1.06) / (mag / 2)) * (mag / 2);
+
+    const xAt = idx => pad.left + (data.length > 1 ? (idx / (data.length - 1)) * plotW : 0);
+    const yAt = val => pad.top + plotH - (Math.max(0, val) / maxY) * plotH;
+
+    const parts = [];
+
+    // Gridlines & Y labels
+    for (let t = 0; t <= 5; t++) {
+      const val = (maxY / 5) * t;
+      const y = yAt(val);
+      parts.push(`<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="1" />`);
+      parts.push(`<text x="${pad.left - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="11" font-weight="600">${fmtCompact(val)}</text>`);
+    }
+
+    // Subtle shaded AGR service window (startAge -> 20-Yr AGR retirement)
+    if (m.agrYears > 0) {
+      const agrEndIdx = Math.min(data.length - 1, Math.round(m.agrYears));
+      if (agrEndIdx > 0) {
+        const ax0 = xAt(0);
+        const ax1 = xAt(agrEndIdx);
+        parts.push(`<rect x="${ax0.toFixed(1)}" y="${pad.top}" width="${Math.max(6, ax1 - ax0).toFixed(1)}" height="${plotH}" fill="#F59E0B" fill-opacity="0.07" />`);
+      }
+    }
+
+    // Vertical milestone markers (20-Yr AGR Retirement & Airline Return / Hire, plus Top Seat Upgrade)
+    const seatShort = m.highestSeat === 'Widebody CA' ? 'WB CA' : (m.highestSeat === 'Narrowbody CA' ? 'NB CA' : 'WB FO');
+    const markers = [];
+    if (m.agrYears > 0 && m.agrRetireAge > data[0].age && m.agrRetireAge <= data[data.length - 1].age) {
+      markers.push({
+        age: m.agrRetireAge,
+        label: `20-Yr AGR / Hire (${m.agrRetireAge})`,
+        color: '#F59E0B',
+        yOff: 12
+      });
+    }
+    if (m.acUpgradeAge && m.acUpgradeAge > data[0].age && m.acUpgradeAge <= data[data.length - 1].age) {
+      const closeToAgr = markers.some(mk => Math.abs(mk.age - m.acUpgradeAge) <= 3);
+      markers.push({
+        age: m.acUpgradeAge,
+        label: `A/C ${seatShort} (${m.acUpgradeAge})`,
+        color: '#10B981',
+        yOff: closeToAgr ? 25 : 12
+      });
+    }
+    if (m.bUpgradeAge && m.bUpgradeAge !== m.acUpgradeAge && m.bUpgradeAge > data[0].age && m.bUpgradeAge <= data[data.length - 1].age) {
+      const closeToPrev = markers.some(mk => Math.abs(mk.age - m.bUpgradeAge) <= 4);
+      markers.push({
+        age: m.bUpgradeAge,
+        label: `B ${seatShort} (${m.bUpgradeAge})`,
+        color: '#D97706',
+        yOff: closeToPrev ? 25 : 12
+      });
+    }
+    if (m.pathCHasReservePension && m.reserveRetireAge) {
+      const rraInt = Math.ceil(m.reserveRetireAge);
+      if (rraInt > data[0].age && rraInt <= data[data.length - 1].age) {
+        const closeToPrev = markers.some(mk => Math.abs(mk.age - rraInt) <= 4);
+        const rraStr = m.reserveRetireAge % 1 === 0 ? String(m.reserveRetireAge) : m.reserveRetireAge.toFixed(2).replace(/0$/, '');
+        markers.push({
+          age: rraInt,
+          label: `C Res. Pen (${rraStr})`,
+          color: '#3B82F6',
+          yOff: closeToPrev ? 25 : 12
+        });
+      }
+    }
+
+    for (const mk of markers) {
+      const idx = data.findIndex(d => d.age === mk.age);
+      if (idx > 0) {
+        const mx = xAt(idx);
+        const anchor = mx > W - pad.right - 72 ? 'end' : (mx < pad.left + 72 ? 'start' : 'middle');
+        const dx = anchor === 'end' ? -4 : (anchor === 'start' ? 4 : 0);
+        parts.push(`<line x1="${mx.toFixed(1)}" y1="${pad.top}" x2="${mx.toFixed(1)}" y2="${pad.top + plotH}" stroke="${mk.color}" stroke-opacity="0.55" stroke-dasharray="3 3" stroke-width="1.3" />`);
+        parts.push(`<text x="${(mx + dx).toFixed(1)}" y="${(pad.top - 16 + mk.yOff).toFixed(1)}" text-anchor="${anchor}" fill="${mk.color}" font-size="10" font-weight="700">${mk.label}</text>`);
+      }
+    }
+
+    // X axis ticks (ages)
+    data.forEach((d, idx) => {
+      if (idx === 0 || idx === data.length - 1 || d.age % 5 === 0) {
+        parts.push(`<text x="${xAt(idx).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-weight="600">${d.age}</text>`);
+      }
+    });
+
+    // Three Combined Wealth curves: Path B (amber dashed), Path C (blue solid), Path A (emerald bold solid)
+    const pathBStr = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(d.bComb).toFixed(1)}`).join(' ');
+    const pathCStr = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(d.cComb).toFixed(1)}`).join(' ');
+    const pathAStr = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(d.aComb).toFixed(1)}`).join(' ');
+    parts.push(`<path d="${pathBStr}" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-dasharray="6 3" />`);
+    parts.push(`<path d="${pathCStr}" fill="none" stroke="#3B82F6" stroke-width="2.4" />`);
+    parts.push(`<path d="${pathAStr}" fill="none" stroke="#10B981" stroke-width="2.8" />`);
+
+    // Interactive crosshair + 3 dots + hit area
+    parts.push(`<line id="agr-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + plotH}" stroke="var(--text-primary)" stroke-opacity="0.4" stroke-width="1.2" visibility="hidden" />`);
+    parts.push(`<circle id="agr-dot-b" cx="0" cy="0" r="4.0" fill="#F59E0B" stroke="#FFFFFF" stroke-width="1.8" visibility="hidden" />`);
+    parts.push(`<circle id="agr-dot-c" cx="0" cy="0" r="4.2" fill="#3B82F6" stroke="#FFFFFF" stroke-width="1.8" visibility="hidden" />`);
+    parts.push(`<circle id="agr-dot-a" cx="0" cy="0" r="4.6" fill="#10B981" stroke="#FFFFFF" stroke-width="2" visibility="hidden" />`);
+    parts.push(`<rect id="agr-plot-box" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" pointer-events="none" />`);
+    parts.push(`<rect id="agr-hit" x="${pad.left - 14}" y="${pad.top - 8}" width="${plotW + 28}" height="${plotH + 16}" fill="transparent" style="cursor:crosshair" />`);
+
+    svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svgEl.innerHTML = parts.join('');
+
+    const hit = svgEl.querySelector('#agr-hit');
+    const plotBox = svgEl.querySelector('#agr-plot-box');
+    const crosshair = svgEl.querySelector('#agr-crosshair');
+    const dotA = svgEl.querySelector('#agr-dot-a');
+    const dotB = svgEl.querySelector('#agr-dot-b');
+    const dotC = svgEl.querySelector('#agr-dot-c');
+    const unitLbl = useReal ? "Today's $" : 'Future $';
+
+    function handleMove(clientX) {
+      const plotRect = (plotBox && typeof plotBox.getBoundingClientRect === 'function')
+        ? plotBox.getBoundingClientRect()
+        : svgEl.getBoundingClientRect();
+      if (!plotRect || plotRect.width <= 0) return;
+
+      const frac = Math.min(1, Math.max(0, (clientX - plotRect.left) / plotRect.width));
+      const idx = Math.round(frac * (data.length - 1));
+      const d = data[Math.min(data.length - 1, Math.max(0, idx))];
+      const cx = xAt(idx);
+
+      crosshair.setAttribute('x1', cx.toFixed(1));
+      crosshair.setAttribute('x2', cx.toFixed(1));
+      crosshair.setAttribute('visibility', 'visible');
+      dotA.setAttribute('cx', cx.toFixed(1)); dotA.setAttribute('cy', yAt(d.aComb).toFixed(1)); dotA.setAttribute('visibility', 'visible');
+      dotB.setAttribute('cx', cx.toFixed(1)); dotB.setAttribute('cy', yAt(d.bComb).toFixed(1)); dotB.setAttribute('visibility', 'visible');
+      dotC.setAttribute('cx', cx.toFixed(1)); dotC.setAttribute('cy', yAt(d.cComb).toFixed(1)); dotC.setAttribute('visibility', 'visible');
+
+      const diffAB = d.aComb - d.bComb;
+      const diffAC = d.aComb - d.cComb;
+      const phaseTag = d.onAgr ? 'AGR Orders Window' : (d.aPen > 0 ? 'AGR Pension Vested' : d.cSeat);
+
+      tooltipEl.innerHTML = `
+        <div class="tt-head">
+          <span>Age ${d.age} (${d.year})</span>
+          <span style="color:${d.onAgr ? '#FCD34D' : '#6EE7B7'}">${phaseTag}</span>
+        </div>
+        <div class="tt-row">
+          <span><span class="legend-swatch" style="background:#10B981;margin-right:5px"></span>Path A (Hire + USERRA)</span>
+          <span class="tnum"><strong>${fmtCompact(d.aComb)}</strong></span>
+        </div>
+        <div class="tt-row" style="font-size:11px;color:#CBD5E1;margin-top:-2px">
+          <span>&nbsp;&nbsp;&nbsp;NW ${fmtCompact(d.aInv)}${d.aPen > 0 ? ` + Pen Eq ${fmtCompact(d.aPen)}` : ''}</span>
+          <span>${d.onAgr ? 'Mil Leave' : d.aSeat}</span>
+        </div>
+        <div class="tt-row" style="margin-top:3px">
+          <span><span class="legend-swatch" style="background:#F59E0B;margin-right:5px"></span>Path B (20 AGR First)</span>
+          <span class="tnum"><strong>${fmtCompact(d.bComb)}</strong></span>
+        </div>
+        <div class="tt-row" style="font-size:11px;color:#CBD5E1;margin-top:-2px">
+          <span>&nbsp;&nbsp;&nbsp;NW ${fmtCompact(d.bInv)}${d.bPen > 0 ? ` + Pen Eq ${fmtCompact(d.bPen)}` : ''}</span>
+          <span>${d.onAgr ? 'Active AGR' : d.bSeat}</span>
+        </div>
+        <div class="tt-row" style="margin-top:3px">
+          <span><span class="legend-swatch" style="background:#3B82F6;margin-right:5px"></span>${agrSuite.pathC.shortLabel}</span>
+          <span class="tnum"><strong>${fmtCompact(d.cComb)}</strong></span>
+        </div>
+        ${d.cPen > 0 ? `<div class="tt-row" style="font-size:11px;color:#CBD5E1;margin-top:-2px">
+          <span>&nbsp;&nbsp;&nbsp;NW ${fmtCompact(d.cInv)} + Pen Eq ${fmtCompact(d.cPen)}</span>
+          <span>${d.cSeat}</span>
+        </div>` : ''}
+        <div class="tt-row tt-row-total">
+          <span>Path A vs B (${unitLbl})</span>
+          <span class="tnum" style="color:${diffAB >= 0 ? '#6EE7B7' : '#FCA5A5'}">${diffAB >= 0 ? '+' : '-'}${fmtCompact(Math.abs(diffAB))}</span>
+        </div>
+        <div class="tt-row" style="font-size:11.5px">
+          <span>Path A vs C</span>
+          <span class="tnum" style="color:${diffAC >= 0 ? '#6EE7B7' : '#FCA5A5'}">${diffAC >= 0 ? '+' : '-'}${fmtCompact(Math.abs(diffAC))}</span>
+        </div>`;
+
+      const wrapRect = svgEl.parentElement.getBoundingClientRect();
+      const idxFrac = data.length > 1 ? idx / (data.length - 1) : 0;
+      const px = (plotRect.left - wrapRect.left) + idxFrac * plotRect.width;
+      const ttW = tooltipEl.offsetWidth || 250;
+      const leftPos = (px + ttW + 20 > wrapRect.width) ? Math.max(8, px - ttW - 14) : px + 14;
+      tooltipEl.style.left = leftPos + 'px';
+      tooltipEl.style.top = '36px';
+      tooltipEl.classList.add('visible');
+    }
+
+    function handleLeave() {
+      crosshair.setAttribute('visibility', 'hidden');
+      dotA.setAttribute('visibility', 'hidden');
+      dotB.setAttribute('visibility', 'hidden');
+      dotC.setAttribute('visibility', 'hidden');
+      tooltipEl.classList.remove('visible');
+    }
+
+    hit.addEventListener('mousemove', e => handleMove(e.clientX));
+    hit.addEventListener('mouseleave', handleLeave);
+    hit.addEventListener('touchmove', e => {
+      if (e.touches && e.touches[0]) handleMove(e.touches[0].clientX);
+    }, { passive: true });
+    hit.addEventListener('touchend', handleLeave);
+  }
+
   root.PilotCharts = {
     SERIES,
     getActiveSeries,
     renderWealthChart,
     renderBucketBar,
     renderStressChart,
+    renderAgrTimingChart,
     renderOverviewCanvas,
     exportOverviewPNG,
     renderGoalSolverCanvas,

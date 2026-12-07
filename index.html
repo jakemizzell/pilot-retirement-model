@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.2b" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2i" />
 </head>
 <body>
   <header class="topbar">
@@ -918,6 +918,15 @@
 
       <!-- TAB 5: HISTORICAL MARKET & CAREER STRESS TEST -->
       <div class="tab-panel" id="tab-stress">
+        <div class="stress-mode-bar" role="tablist" aria-label="Stress Test Modes">
+          <div class="seg-toggle">
+            <button type="button" class="seg-btn active" data-stress-mode="historical" role="tab">Historical Market &amp; Career Stress</button>
+            <button type="button" class="seg-btn" data-stress-mode="agr" role="tab">AGR / Mil-Leave Timing (3-Way)</button>
+          </div>
+          <span class="agr-sync-pill" id="agr-sync-age" style="display:none">Synced to Overview Age 31</span>
+        </div>
+
+        <div id="stress-historical-view">
         <div class="panel">
           <div class="panel-header">
             <div>
@@ -1086,6 +1095,160 @@
             </table>
           </div>
         </div>
+        </div>
+
+        <!-- AGR / MIL-LEAVE TIMING (3-WAY COMPARISON MODE) -->
+        <div id="stress-agr-view" style="display:none">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">AGR / Mil-Leave Timing — 3-Way Career Path Comparison <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Compares three Guard/Reserve military career paths through Target Retirement Age using your exact sidebar airline pay scale, investment returns, IRS limits, and existing USERRA DC make-up logic: Path A (Hire First + USERRA Mil Leave), Path B (Finish 20 AGR First), and Path C (Separate Now, $0 Pension).">?</span></h2>
+                <p class="panel-subtitle">Compare hiring at the airline first with USERRA military leave, finishing a 20-year AGR retirement first, or separating now for full-time airline compounding.</p>
+              </div>
+              <div class="panel-controls">
+                <div class="seg-toggle" role="group" aria-label="Dollar Display Mode">
+                  <button type="button" class="seg-btn active" data-agr-display="real">Today's $</button>
+                  <button type="button" class="seg-btn" data-agr-display="nominal">Future $</button>
+                </div>
+                <div class="mini-pills" style="margin-top:0">
+                  <button type="button" class="mini-pill" data-stress-age="55">55</button>
+                  <button type="button" class="mini-pill" data-stress-age="60">60</button>
+                  <button type="button" class="mini-pill" data-stress-age="62">62</button>
+                  <button type="button" class="mini-pill active" data-stress-age="65">65</button>
+                </div>
+                <button type="button" class="btn btn-sm" id="btn-agr-copy-link" title="Copy direct shareable link to AGR / Mil-Leave Timing">Copy Link</button>
+              </div>
+            </div>
+
+            <div class="agr-inputs-wrap">
+              <div class="agr-inputs-grid">
+                <!-- 1. TAFMS at Airline Hire -->
+                <div class="field">
+                  <label for="in-agrTAFMS">TAFMS at Airline Hire (Yrs) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Total Active Federal Military Service years as of your projected airline hire date. The model assumes Day 1 at the airline starts now so all three paths compare cleanly from Year 1 longevity. Years remaining to 20-year AGR pension = 20.0 − TAFMS.">?</span></label>
+                  <input type="number" id="in-agrTAFMS" min="0" max="20" step="0.5" />
+                  <div class="agr-derived-row">
+                    <span class="agr-derived-txt" id="agr-years-rem">Years to 20-Yr AGR = 5.0 yrs</span>
+                    <span class="agr-warn-badge" id="agr-userra-warn" style="display:none" title="USERRA generally caps cumulative non-exempt uniformed service at 5 years per employer (38 U.S.C. § 4312(c)). Orders exceeding 5 years require statutory exemptions (e.g., 10 U.S.C. § 12301(d)/12302/12304b or Title 32 § 502(f) operational support).">⚠ &gt;5-Yr USERRA Cap</span>
+                  </div>
+                </div>
+
+                <!-- 2. Rank (At Hire -> Retire) & Pay YOS (PEBD) -->
+                <div class="field">
+                  <label for="in-agrRank">Rank (Hire → Retire) &amp; Pay YOS <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Officer pay grade at airline hire (e.g., O-4), projected grade at 20-year AGR retirement (accounting for promotion, e.g., O-5), and Pay Entry Base Date longevity years (Pay YOS) at hire. If promoted, High-3 uses the final 36 months at the higher grade (10 U.S.C. § 1370).">?</span></label>
+                  <div class="agr-rank-pair">
+                    <select id="in-agrRank" aria-label="Rank at Airline Hire" title="Rank at Airline Hire">
+                      <option value="O-3">Now: O-3</option>
+                      <option value="O-4" selected>Now: O-4</option>
+                      <option value="O-5">Now: O-5</option>
+                    </select>
+                    <select id="in-agrRetireRank" aria-label="Projected Rank at 20-Yr Retirement" title="Projected Rank at 20-Yr Retirement">
+                      <option value="O-3">Ret: O-3</option>
+                      <option value="O-4">Ret: O-4</option>
+                      <option value="O-5" selected>Ret: O-5</option>
+                      <option value="O-6">Ret: O-6</option>
+                    </select>
+                    <div class="input-wrap has-suffix">
+                      <input type="number" id="in-agrPayYOS" min="0" max="40" step="1" aria-label="Pay YOS at Hire (PEBD)" />
+                      <span class="input-suffix">YOS</span>
+                    </div>
+                  </div>
+                  <div class="agr-derived-txt" id="agr-payyos-meta">Retires @ 21 Pay YOS · DFAS + COLA</div>
+                </div>
+
+                <!-- 3. Total Points at Retirement -->
+                <div class="field">
+                  <label for="in-agrPoints">Total Points at Retirement <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Projected Guard/Reserve retirement points (auto-defaults to TAFMS × 365 unless manually edited). Under 10 U.S.C. § 1405, points above TAFMS × 365 boost Paths A &amp; B by (Inactive Points ÷ 360) years. For Path C (DSG / Retired Reserve), if you enter your projected retirement points directly, that exact total is used for your Reserve pension (Points ÷ 360).">?</span></label>
+                  <input type="number" id="in-agrPoints" min="0" max="15000" step="1" />
+                  <div class="agr-derived-txt" id="agr-mult-meta">Multiplier YOS: 20.00 · Final Pension: 50.0%</div>
+                </div>
+
+                <!-- 4. Military Retirement System -->
+                <div class="field">
+                  <label>Military Retirement System <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Legacy / High-3 multiplies High-3 base pay by 2.5% × 1405 Multiplier YOS with 0% DoD TSP match (full 18% employer DC gap vs. airline). BRS multiplies by 2.0% × 1405 Multiplier YOS with 5% DoD TSP automatic/match during AGR years (~13% employer DC gap).">?</span></label>
+                  <div class="seg-toggle agr-sys-toggle" role="group" aria-label="Military Retirement System">
+                    <button type="button" class="seg-btn active" data-agr-sys="legacy">Legacy / High-3<span class="agr-seg-sub">2.5% × YOS · 0% Match</span></button>
+                    <button type="button" class="seg-btn" data-agr-sys="brs">BRS<span class="agr-seg-sub">2.0% × YOS · 5% Match</span></button>
+                  </div>
+                </div>
+
+                <!-- 5. AGR Pension Reinvested Pre-Target Age -->
+                <div class="field">
+                  <div class="slider-header">
+                    <label for="in-agrReinvest">AGR Pension Reinvested Pre-<span id="lbl-agrReinvestAge">65</span> <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of your immediate AGR pension reinvested into your Taxable Brokerage account from 20-year military retirement through Target Retirement Age in Paths A &amp; B. Defaults to 0% (spent as current income).">?</span></label>
+                    <div class="input-wrap has-suffix" style="width:72px">
+                      <input type="number" id="in-agrReinvest" class="slider-num" min="0" max="100" step="5" />
+                      <span class="input-suffix">%</span>
+                    </div>
+                  </div>
+                  <input type="range" id="sl-agrReinvest" min="0" max="100" step="5" />
+                  <div class="agr-derived-txt" id="agr-reinv-meta">0% reinvested into Brokerage pre-retirement</div>
+                </div>
+
+                <!-- 6. Highest Paying Seat -->
+                <div class="field">
+                  <label>Highest Paying Seat <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Sets the career seat ceiling modeled across all three paths (Widebody FO, Narrowbody CA, or Widebody CA). Paths A &amp; C keep your original upgrade timeline; Path B shifts upgrades back by X years.">?</span></label>
+                  <div class="seg-toggle agr-seat-toggle" role="group" aria-label="Highest Paying Seat">
+                    <button type="button" class="seg-btn" data-agr-seat="Widebody FO">WB FO</button>
+                    <button type="button" class="seg-btn" data-agr-seat="Narrowbody CA">NB CA</button>
+                    <button type="button" class="seg-btn active" data-agr-seat="Widebody CA">WB CA</button>
+                  </div>
+                  <div class="agr-derived-txt" id="agr-seat-meta">Path A/C vs. Path B upgrade timeline</div>
+                </div>
+              </div>
+
+              <!-- Row 3: Synced Birth Year + Path C Guard/Reserve Pension & Reduced Retirement Age -->
+              <div class="agr-pathc-bar">
+                <div class="field">
+                  <label for="in-agrBirthYear">Birth Year <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Synced two-way with Section 1 Birth Year. AGR / Mil-Leave Timing assumes Day-1 airline hire starts today, so Birth Year (Current Age) — not Year Hired — drives your timeline to Age 65.">?</span></label>
+                  <div class="input-wrap has-suffix">
+                    <input type="number" id="in-agrBirthYear" min="1960" max="2010" step="1" />
+                    <span class="input-suffix" id="agr-birth-age">Age 30</span>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Path C: Reserve / Guard Pension <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="If Pay YOS is already 20+, leaving AGR in Path C automatically earns a Retired Reserve Gray-Area pension (Total Points ÷ 360). If Pay YOS is under 20, choose whether to separate cleanly ($0 pension) or drop to part-time DSG (~75 pts/yr) until 20 good years while flying full-time at the airline.">?</span></label>
+                  <div class="seg-toggle agr-sys-toggle" id="wrap-agrPathCMode" role="group" aria-label="Path C Reserve Pension Option">
+                    <button type="button" class="seg-btn active" data-agr-pathc="separate">Separate Now<span class="agr-seg-sub">$0 Mil Pension</span></button>
+                    <button type="button" class="seg-btn" data-agr-pathc="dsg">Drop to DSG<span class="agr-seg-sub">Finish 20 Good Yrs</span></button>
+                  </div>
+                  <div class="agr-auto-pill" id="agr-pathc-auto-20" style="display:none">✓ 20+ Good Yrs — Retired Reserve Pension Active</div>
+                  <div class="agr-derived-txt" id="agr-pathc-meta">Leaving with &lt;20 good years ($0 Reserve pension)</div>
+                </div>
+
+                <div class="field" id="wrap-agrReserveAge" style="display:none">
+                  <label for="in-agrReserveAge">Reserve Pension Draw Age (RRA) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Age when Path C's Guard/Reserve Gray-Area pension starts paying (standard Age 60, or Reduced Retirement Age down to Age 50 under 10 U.S.C. § 12731(f): minus 3 months per 90 qualifying mobilization days after Jan 28, 2008).">?</span></label>
+                  <div class="input-wrap has-suffix">
+                    <input type="number" id="in-agrReserveAge" min="50" max="60" step="0.25" value="60" />
+                    <span class="input-suffix">Age</span>
+                  </div>
+                  <div class="agr-derived-txt" id="agr-rra-meta">Age 60 standard · 50 min (RRA)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3-Column Career Path Comparison Cards -->
+          <div class="agr-cards-grid" id="agr-cards-grid"></div>
+
+          <!-- Combined Wealth Trajectory Chart -->
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title" id="agr-chart-title">Combined Wealth Trajectory (Investable NW + Pension Equivalent)</h2>
+                <p class="panel-subtitle" id="agr-chart-sub">Overlays Paths A, B, and C from current age to Target Retirement Age — hover or tap any year for full breakdown</p>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <div class="chart-legend" id="agr-legend"></div>
+              <svg class="svg-chart" id="agr-svg" role="img" aria-label="AGR / Mil-Leave Timing Combined Wealth Trajectory Chart"></svg>
+              <div class="chart-tooltip" id="agr-tooltip"></div>
+            </div>
+          </div>
+
+          <!-- Notes & Rules Footer -->
+          <div class="rule-card agr-notes-card" id="agr-notes-footer"></div>
+        </div>
       </div>
 
       <!-- TAB 6: NOTES & RULES -->
@@ -1159,9 +1322,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.2b"></script>
-  <script src="js/engine.js?v=27.2b"></script>
-  <script src="js/charts.js?v=27.2b"></script>
-  <script src="js/app.js?v=27.2b"></script>
+  <script src="js/data.js?v=27.2i"></script>
+  <script src="js/engine.js?v=27.2i"></script>
+  <script src="js/charts.js?v=27.2i"></script>
+  <script src="js/app.js?v=27.2i"></script>
 </body>
 </html>
