@@ -48,6 +48,8 @@
     agrReinvestPct: 0,
     agrHighestSeat: 'Widebody CA',
     agrPathCMode: 'separate',
+    agrPathCPoints: null,
+    agrPathCPointsManual: false,
     agrReserveAge: 60,
     agrDisplayMode: 'real'
   };
@@ -332,6 +334,8 @@
       agrReinvestPct: state.agrReinvestPct,
       agrHighestSeat: state.agrHighestSeat,
       agrPathCMode: state.agrPathCMode,
+      agrPathCPoints: state.agrPathCPoints,
+      agrPathCPointsManual: state.agrPathCPointsManual,
       agrReserveAge: state.agrReserveAge,
       agrDisplayMode: state.agrDisplayMode
     };
@@ -366,6 +370,8 @@
     if (st.agrReinvestPct !== undefined && Number.isFinite(Number(st.agrReinvestPct))) state.agrReinvestPct = Math.min(100, Math.max(0, Number(st.agrReinvestPct)));
     if (st.agrHighestSeat === 'Widebody FO' || st.agrHighestSeat === 'Narrowbody CA' || st.agrHighestSeat === 'Widebody CA') state.agrHighestSeat = st.agrHighestSeat;
     if (st.agrPathCMode === 'separate' || st.agrPathCMode === 'dsg') state.agrPathCMode = st.agrPathCMode;
+    if (st.agrPathCPoints !== undefined && st.agrPathCPoints !== null && Number.isFinite(Number(st.agrPathCPoints))) state.agrPathCPoints = Math.max(0, Math.round(Number(st.agrPathCPoints)));
+    if (typeof st.agrPathCPointsManual === 'boolean') state.agrPathCPointsManual = st.agrPathCPointsManual;
     if (st.agrReserveAge !== undefined && Number.isFinite(Number(st.agrReserveAge))) state.agrReserveAge = Math.min(60, Math.max(50, Math.round(Number(st.agrReserveAge) * 4) / 4));
     if (st.agrDisplayMode === 'real' || st.agrDisplayMode === 'nominal') state.agrDisplayMode = st.agrDisplayMode;
   }
@@ -398,6 +404,8 @@
     state.agrReinvestPct = 0;
     state.agrHighestSeat = 'Widebody CA';
     state.agrPathCMode = 'separate';
+    state.agrPathCPoints = null;
+    state.agrPathCPointsManual = false;
     state.agrReserveAge = 60;
     state.agrDisplayMode = 'real';
   }
@@ -1086,6 +1094,11 @@
     if ($('in-agrReinvest')) $('in-agrReinvest').value = state.agrReinvestPct;
     if ($('sl-agrReinvest')) $('sl-agrReinvest').value = state.agrReinvestPct;
     if ($('in-agrBirthYear')) $('in-agrBirthYear').value = state.inputs.birthYear;
+    if ($('in-agrPathCPoints')) {
+      $('in-agrPathCPoints').value = state.agrPathCPointsManual && state.agrPathCPoints !== null
+        ? state.agrPathCPoints
+        : (state.agrPayYOS >= 20 ? '' : state.agrPoints);
+    }
     if ($('in-agrReserveAge')) $('in-agrReserveAge').value = state.agrReserveAge;
     document.querySelectorAll('[data-agr-pathc]').forEach(b => {
       b.classList.toggle('active', b.dataset.agrPathc === state.agrPathCMode);
@@ -2694,6 +2707,9 @@
       reinvestPct: state.agrReinvestPct,
       highestSeat: state.agrHighestSeat,
       pathCMode: state.agrPathCMode,
+      pathCPoints: state.agrPathCPointsManual
+        ? state.agrPathCPoints
+        : (state.agrPayYOS >= 20 ? '' : null),
       reserveRetireAge: state.agrReserveAge,
       targetAge: state.stressTargetAge
     });
@@ -2713,6 +2729,14 @@
     if ($('sl-agrReinvest')) $('sl-agrReinvest').value = m.reinvestPct;
     if ($('in-agrBirthYear') && document.activeElement !== $('in-agrBirthYear')) $('in-agrBirthYear').value = m.birthYear;
     if ($('agr-birth-age')) $('agr-birth-age').textContent = `Age ${m.startAge}`;
+    if ($('in-agrPathCPoints') && document.activeElement !== $('in-agrPathCPoints')) {
+      $('in-agrPathCPoints').value = m.pathCPointsPending
+        ? ''
+        : Math.round(m.pathCHasReservePension ? m.pathCPoints : m.currentTotalPoints);
+    }
+    if ($('in-agrPathCPoints')) {
+      $('in-agrPathCPoints').classList.toggle('agr-input-needed', !!m.pathCPointsPending);
+    }
     if ($('in-agrReserveAge') && document.activeElement !== $('in-agrReserveAge')) $('in-agrReserveAge').value = m.reserveRetireAge;
     document.querySelectorAll('[data-agr-sys]').forEach(b => {
       b.classList.toggle('active', b.dataset.agrSys === m.milSystem);
@@ -2736,22 +2760,30 @@
     const wrapRraEl = $('wrap-agrReserveAge');
     if (wrapPathCToggle) wrapPathCToggle.style.display = m.pathCAlready20Yos ? 'none' : '';
     if (auto20El) auto20El.style.display = m.pathCAlready20Yos ? '' : 'none';
-    if (wrapRraEl) wrapRraEl.style.display = m.pathCHasReservePension ? '' : 'none';
+    if (wrapRraEl) wrapRraEl.style.display = m.pathCReserveEligible ? '' : 'none';
+    const lblPathCPts = $('lbl-agrPathCPoints');
+    if (lblPathCPts) {
+      lblPathCPts.textContent = m.pathCAlready20Yos
+        ? 'Path C: Current Points & Draw Age'
+        : 'Path C Points at Retirement & Draw Age';
+    }
     const pathCMetaEl = $('agr-pathc-meta');
     if (pathCMetaEl) {
-      if (m.pathCAlready20Yos) {
+      if (m.pathCPointsPending) {
+        pathCMetaEl.textContent = `Enter your current retirement points → to calculate Path C Reserve pension`;
+      } else if (m.pathCAlready20Yos) {
         pathCMetaEl.textContent = `${Math.round(m.pathCPoints).toLocaleString()} pts (${m.pathCEquivYOS.toFixed(2)} yrs) → ${(m.pathCMultiplier * 100).toFixed(1)}% ${m.retireRank} pension`;
       } else if (m.pathCHasReservePension) {
-        pathCMetaEl.textContent = m.dsgPointsAdded > 0
-          ? `+${m.dsgYearsNeeded.toFixed(0)} DSG yrs (+${m.dsgPointsAdded.toLocaleString()} pts) → ${Math.round(m.pathCPoints).toLocaleString()} pts (${(m.pathCMultiplier * 100).toFixed(1)}% ${m.retireRank})`
-          : `Using ${Math.round(m.pathCPoints).toLocaleString()} entered pts (${m.pathCEquivYOS.toFixed(2)} yrs) → ${(m.pathCMultiplier * 100).toFixed(1)}% ${m.retireRank} pension`;
+        pathCMetaEl.textContent = `${Math.round(m.pathCPoints).toLocaleString()} pts (${m.pathCEquivYOS.toFixed(2)} yrs) → ${(m.pathCMultiplier * 100).toFixed(1)}% ${m.retireRank} pension`;
       } else {
         pathCMetaEl.textContent = `Leaving with <20 good years ($0 Reserve pension)`;
       }
     }
     const rraMetaEl = $('agr-rra-meta');
-    if (rraMetaEl && m.pathCHasReservePension) {
-      rraMetaEl.textContent = `Pays ${fmtDollar(m.pathCPensionAnnualReal)}/yr (Today's $) starting Age ${rraStr}`;
+    if (rraMetaEl && m.pathCReserveEligible) {
+      rraMetaEl.textContent = m.pathCPointsPending
+        ? `Required: enter current Guard/Reserve points (not auto-copied from AGR)`
+        : `Pays ${fmtDollar(m.pathCPensionAnnualReal)}/yr (Today's $) starting Age ${rraStr}`;
     }
 
     const syncEl = $('agr-sync-age');
@@ -2762,7 +2794,7 @@
     const yRemEl = $('agr-years-rem');
     if (yRemEl) {
       yRemEl.textContent = m.agrYears > 0
-        ? `Years to 20-Yr AGR = ${m.agrYears.toFixed(1)} yrs (Retires Age ${m.agrRetireAge} / ${m.agrRetireYear})`
+        ? `Paths A & B: +${m.agrYears.toFixed(1)} yrs → 20.0 TAFMS (Age ${m.agrRetireAge} / ${m.agrRetireYear})`
         : `Already at 20.0 TAFMS (Immediate AGR Pension)`;
     }
     const warnEl = $('agr-userra-warn');
@@ -2772,19 +2804,24 @@
     const rankLabel = m.promoted ? `${m.rank} → ${m.retireRank}` : m.rank;
     const payMetaEl = $('agr-payyos-meta');
     if (payMetaEl) {
-      payMetaEl.textContent = `Retires as ${rankLabel} @ ${payYosStr} Pay YOS · High-3: ${fmtDollar(m.high3MonthlyAtRetireNom)}/mo (${m.agrRetireYear})`;
+      payMetaEl.textContent = `Paths A & B: ${rankLabel} @ ${payYosStr} Pay YOS · High-3 ${fmtDollar(m.high3MonthlyAtRetireNom)}/mo`;
     }
     const multMetaEl = $('agr-mult-meta');
     if (multMetaEl) {
-      multMetaEl.textContent = `Multiplier YOS: ${m.multiplierYOS.toFixed(2)} (${Math.round(m.inactivePoints).toLocaleString()} inactive pts) · Final Pension: ${(m.finalMultiplier * 100).toFixed(1)}%`;
+      multMetaEl.textContent = `Paths A & B (20-Yr AGR): ${m.multiplierYOS.toFixed(2)} Mult YOS (${Math.round(m.inactivePoints).toLocaleString()} inactive) · ${(m.finalMultiplier * 100).toFixed(1)}%`;
     }
     const reinvAgeEl = $('lbl-agrReinvestAge');
     if (reinvAgeEl) reinvAgeEl.textContent = String(m.targetAge);
     const reinvMetaEl = $('agr-reinv-meta');
     if (reinvMetaEl) {
-      reinvMetaEl.textContent = m.reinvestPct > 0
-        ? `${m.reinvestPct}% of AGR pension compounded in Brokerage (Age ${m.agrRetireAge}–${m.targetAge})`
-        : `0% reinvested pre-Age ${m.targetAge} (spent as current income)`;
+      if (m.reinvestPct > 0) {
+        const cReinvNote = (m.pathCHasReservePension && m.reserveRetireAge < m.targetAge)
+          ? ` · C: Age ${rraStr}–${m.targetAge}`
+          : '';
+        reinvMetaEl.textContent = `${m.reinvestPct}% reinvested in Brokerage (A/B: Age ${m.agrRetireAge}–${m.targetAge}${cReinvNote})`;
+      } else {
+        reinvMetaEl.textContent = `0% reinvested pre-Age ${m.targetAge} (spent as current income — early draws show in Career Cash)`;
+      }
     }
     const seatMetaEl = $('agr-seat-meta');
     if (seatMetaEl) {
@@ -2830,7 +2867,7 @@
 
         const penValTxt = p.hasAgrPension
           ? (p.pensionActiveAtTarget ? `${fmtDollar(penAnn)}/yr` : `$0/yr @ Age ${m.targetAge}`)
-          : '$0/yr';
+          : (m.pathCPointsPending && !isA && !isB ? 'Enter pts above' : '$0/yr');
         const defPen = useReal ? p.deferredPenAnnualReal : p.deferredPenAnnualNom;
         const penSubTxt = p.hasAgrPension
           ? (p.isReservePension
@@ -2838,7 +2875,9 @@
               ? `${(m.pathCMultiplier * 100).toFixed(1)}% Reserve (${Math.round(m.pathCPoints).toLocaleString()} pts, ${m.retireRank}) · Equiv.: <strong>${fmtCompact(penEquiv)}</strong> @ ${fmtPctLabel(m.swr)}`
               : `Starts Age ${rraStr}: <strong>${fmtDollar(defPen)}/yr</strong> (${(m.pathCMultiplier * 100).toFixed(1)}% Reserve · ${Math.round(m.pathCPoints).toLocaleString()} pts)`)
             : `${(m.finalMultiplier * 100).toFixed(1)}% (${m.retireRank} @ ${payYosStr} Pay YOS) · Equiv. Portfolio: <strong>${fmtCompact(penEquiv)}</strong> @ ${fmtPctLabel(m.swr)} SWR`)
-          : `Equivalent Portfolio Value: $0 (separates before 20 good yrs)`;
+          : (m.pathCPointsPending && !isA && !isB
+            ? `20+ YOS eligible — enter your current retirement points above to include Path C's Reserve pension`
+            : `Equivalent Portfolio Value: $0 (separates before 20 good yrs)`);
 
         const cashSubTxt = p.hasAgrPension
           ? (p.isReservePension
@@ -2846,10 +2885,11 @@
             : `Airline ${fmtCompact(cash.airline)} · Active Mil ${fmtCompact(cash.military)} · Pre-${m.targetAge} Pen ${fmtCompact(cash.pensionPreTarget)}`)
           : `Airline ${fmtCompact(cash.airline)} (100% uninterrupted airline career)`;
 
+        const isPendingC = !!(m.pathCPointsPending && !isA && !isB);
         const deltaTxt = isB
           ? 'Baseline'
-          : `${delta >= 0 ? '+' : '−'}${fmtCompact(Math.abs(delta))}`;
-        const deltaCls = isB ? 'is-base' : (delta >= 0 ? 'is-pos' : 'is-neg');
+          : (isPendingC ? '???' : `${delta >= 0 ? '+' : '−'}${fmtCompact(Math.abs(delta))}`);
+        const deltaCls = (isB || isPendingC) ? 'is-base' : (delta >= 0 ? 'is-pos' : 'is-neg');
 
         return `
           <div class="agr-path-card ${cls}${isWinner ? ' is-winner' : ''}">
@@ -2872,7 +2912,7 @@
                 <span class="agr-metric-sub tnum">${invSub}</span>
               </div>
               <div class="agr-metric">
-                <span class="agr-metric-lbl">Annual AGR Pension &amp; Equiv. Value</span>
+                <span class="agr-metric-lbl">${isA || isB ? 'Annual AGR Pension' : (m.pathCReserveEligible ? 'Annual Reserve Pension' : 'Annual Mil Pension')} &amp; Equiv. Value</span>
                 <span class="agr-metric-val tnum">${penValTxt}</span>
                 <span class="agr-metric-sub tnum">${penSubTxt}</span>
               </div>
@@ -2892,13 +2932,13 @@
 
     // 2. Combined Wealth Trajectory Chart & Legend
     $('agr-chart-title').textContent = `Combined Wealth Trajectory (${unitLbl} · Age ${m.startAge}–${m.targetAge})`;
-    $('agr-chart-sub').textContent = `Investable Net Worth + Active AGR Pension Equivalent (÷ ${fmtPctLabel(m.swr)} SWR) — hover or tap any year to inspect all 3 paths`;
+    $('agr-chart-sub').textContent = `Investable Net Worth + Active Military Pension Equivalent (÷ ${fmtPctLabel(m.swr)} SWR) — hover or tap any year to inspect all 3 paths`;
     const legendEl = $('agr-legend');
     if (legendEl) {
       legendEl.innerHTML = [
         `<span class="legend-item"><span class="legend-line" style="border-color:#10B981"></span>Path A: Hire First + USERRA</span>`,
         `<span class="legend-item"><span class="legend-line" style="border-color:#F59E0B;border-top-style:dashed"></span>Path B: Finish 20 AGR First</span>`,
-        `<span class="legend-item"><span class="legend-line" style="border-color:#3B82F6"></span>${suite.pathC.shortLabel}${m.pathCHasReservePension ? '' : ' ($0 Pension)'}</span>`
+        `<span class="legend-item"><span class="legend-line" style="border-color:#3B82F6"></span>${suite.pathC.shortLabel}${m.pathCReserveEligible ? '' : ' ($0 Pension)'}</span>`
       ].join('');
     }
     if (window.PilotCharts && window.PilotCharts.renderAgrTimingChart) {
@@ -2914,12 +2954,12 @@
       footerEl.innerHTML = `
         <h3>AGR / Mil-Leave Timing — Rules &amp; Modeling Assumptions</h3>
         <ul>
-          <li><strong>Three Separate Guard Military Clocks:</strong> <em>TAFMS at Airline Hire</em> (${m.currentTAFMS.toFixed(1)} yrs → <strong>${m.agrYears.toFixed(1)} yrs remaining</strong>) assumes Day 1 at the airline starts now and sets when an immediate 20-year AGR pension starts; <em>Pay YOS (PEBD)</em> (${m.currentPayYOS} → ${payYosStr} at retirement, ${rankLabel}) drives DFAS 2026 taxable basic pay (+ ${fmtPctLabel(m.infl)} annual COLA, excluding non-taxable BAH/BAS) and 36-month High-3 base pay; <em>10 U.S.C. § 1405 Multiplier YOS</em> = <code>20.0 + (Inactive Reserve Points ÷ 360)</code> = <strong>${m.multiplierYOS.toFixed(2)} yrs</strong> (crediting ${Math.round(m.inactivePoints).toLocaleString()} prior drill/inactive points above active TAFMS × 365).</li>
+          <li><strong>Three Separate Guard Military Clocks (Paths A &amp; B Identical at Retirement):</strong> <em>TAFMS at Airline Hire</em> (${m.currentTAFMS.toFixed(1)} yrs → <strong>${m.agrYears.toFixed(1)} yrs remaining</strong>) assumes Day 1 at the airline starts today; both Path A and Path B serve the exact same remaining AGR years and retire at identical <strong>20.0 TAFMS</strong> and <strong>${payYosStr} Pay YOS</strong>. <em>Rank &amp; YOS (PEBD)</em> (${m.currentPayYOS} → ${payYosStr}, ${rankLabel}) drives DFAS 2026 taxable basic pay (+ ${fmtPctLabel(m.infl)} annual COLA, excluding non-taxable BAH/BAS) and 36-month High-3 base pay${m.promoted ? ` (applying promotion to ${m.retireRank} for the final 36-month High-3 window under 10 U.S.C. § 1370)` : ''}. <em>10 U.S.C. § 1405 Multiplier YOS</em> = <code>20.0 + (Inactive Reserve Points ÷ 360)</code> = <strong>${m.multiplierYOS.toFixed(2)} yrs</strong> (crediting ${Math.round(m.inactivePoints).toLocaleString()} prior inactive points above TAFMS × 365).</li>
           <li><strong>Employer DC Gap (Legacy vs. BRS) &amp; USERRA Make-Up:</strong> Legacy / High-3 pays <code>2.5% × Multiplier YOS</code> (${(0.025 * m.multiplierYOS * 100).toFixed(1)}%) with <strong>0% DoD TSP match</strong> (full <strong>${gapLegacy}</strong> employer DC gap vs. airline); BRS pays <code>2.0% × Multiplier YOS</code> (${(0.020 * m.multiplierYOS * 100).toFixed(1)}%) with <strong>5% DoD TSP auto/match</strong> (<strong>~${gapBrs}</strong> employer DC gap). In <strong>Path A</strong>, the remaining ${m.agrYears.toFixed(1)} AGR years feed directly into the existing USERRA IRC § 414(u) make-up engine (0% lost earnings, deposited upon return into PRAP/MBCBP). In <strong>Path B</strong>, those pre-hire airline DC years are permanently forgone.</li>
           <li><strong>Equal-Dollar Employee Savings Parity:</strong> No separate TSP % input is used—Paths A &amp; B save the exact same annual employee dollar amounts during the ${m.agrYears.toFixed(1)} AGR years as Path C saves at the airline in those same calendar years. Elective deferrals fill TSP up to IRS 402(g) (+ catch-up), and any overflow (such as extra scheduled savings TSP cannot accept) routes into Brokerage/IRA.</li>
           <li><strong>5-Year USERRA Non-Exempt Cap (38 U.S.C. § 4312(c)):</strong> Cumulative non-exempt uniformed service with a single employer is generally capped at <strong>5 years</strong>${m.exceedsUserra5Yr ? ` (your ${m.agrYears.toFixed(1)}-year AGR gap exceeds 5 years and requires statutory exempt orders such as 10 U.S.C. § 12301(d)/12302/12304b or Title 32 § 502(f) operational support to preserve reemployment rights)` : ' (your remaining AGR duration is within the 5-year threshold)'}.</li>
-          <li><strong>Path C Guard/Reserve Gray-Area Pension &amp; Reduced Retirement Age (10 U.S.C. § 12733 / § 12731(f)):</strong> If you already have <strong>20+ Pay YOS (Good Years)</strong> at hire — or choose <strong>Drop to DSG</strong> to finish your remaining good years part-time (~75 pts/yr) while flying full-time — Path C credits a Retired Reserve pension equal to <code>(Total Points ÷ 360) × ${m.milSystem === 'brs' ? '2.0%' : '2.5%'}</code> starting at your entered <strong>Reserve Pension Draw Age</strong> (standard Age 60, or as early as Age 50 with qualifying post-2008 mobilization days).</li>
-          <li><strong>Path C Early Compounding vs. Path A Pension + Seniority:</strong> Path C maximizes early-career tax-advantaged compounding and avoids 0%-lost-earnings USERRA lag, while Path A trades those ${m.agrYears.toFixed(1)} years of early airline pay &amp; compounding for an immediate lifetime inflation-adjusted AGR pension (${fmtCompact(m.agrPensionAnnualReal / m.swr)} Today's $ equivalent at ${fmtPctLabel(m.swr)} SWR) while preserving your original airline seniority number and upgrade timeline.</li>
+          <li><strong>Path C Guard/Reserve Pension &amp; Reduced Retirement Age (10 U.S.C. § 12733 / § 12731(f)):</strong> If you already have <strong>20+ YOS</strong> at hire, enter your current points directly to compute a Retired Reserve pension (<code>Points ÷ 360 × ${m.milSystem === 'brs' ? '2.0%' : '2.5%'}</code> at <strong>${m.retireRank}</strong> Retired Reserve pay); if under 20 YOS, choose <strong>Separate Now ($0)</strong> or <strong>Drop to DSG</strong> (Path C points default to your TAFMS × 365 hire points and can be edited independently without changing Paths A &amp; B). Set <strong>Draw Age (RRA)</strong> from Age 60 down to Age 50 for qualifying post-2008 mobilization days — at 0% reinvested, earlier draws appear in Cumulative Career Cash, while sliding <strong>Mil Pension Reinvested</strong> above 0% compounds early draws in Brokerage from Draw Age through Age ${m.targetAge}.</li>
+          <li><strong>Path C Early Compounding vs. Path A Pension + Seniority:</strong> Path C maximizes early-career airline compounding and avoids 0%-lost-earnings USERRA lag, while Path A trades those ${m.agrYears.toFixed(1)} years of early airline pay &amp; compounding for an immediate lifetime inflation-adjusted AGR pension (${fmtCompact(m.agrPensionAnnualReal / m.swr)} Today's $ equivalent at ${fmtPctLabel(m.swr)} SWR) while preserving your original airline seniority number and upgrade timeline.</li>
         </ul>`;
     }
   }
@@ -4058,27 +4098,6 @@
         renderStressTab();
       });
     });
-    if ($('btn-agr-copy-link')) {
-      $('btn-agr-copy-link').addEventListener('click', () => {
-        const shareUrl = window.location.protocol === 'file:'
-          ? 'https://pilot-retirement-model.pages.dev/#agr'
-          : `${window.location.origin}${window.location.pathname}#agr`;
-        const btn = $('btn-agr-copy-link');
-        const showCopied = () => {
-          const orig = btn.dataset.origLabel || btn.textContent;
-          btn.dataset.origLabel = orig;
-          btn.textContent = 'Copied ✓';
-          setTimeout(() => { btn.textContent = orig; }, 1800);
-        };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(shareUrl).then(showCopied).catch(() => {
-            window.prompt('Copy this direct link:', shareUrl);
-          });
-        } else {
-          window.prompt('Copy this direct link:', shareUrl);
-        }
-      });
-    }
     document.querySelectorAll('[data-agr-display]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.agrDisplayMode = btn.dataset.agrDisplay === 'nominal' ? 'nominal' : 'real';
@@ -4185,6 +4204,23 @@
         saveState();
         renderAgrTimingMode();
       });
+    });
+    $('in-agrPathCPoints').addEventListener('input', e => {
+      const raw = e.target.value.trim();
+      if (raw === '') {
+        state.agrPathCPointsManual = false;
+        state.agrPathCPoints = null;
+        saveState();
+        renderAgrTimingMode();
+        return;
+      }
+      const v = parseInt(raw, 10);
+      if (Number.isFinite(v) && v >= 0 && v <= 15000) {
+        state.agrPathCPoints = v;
+        state.agrPathCPointsManual = true;
+        saveState();
+        renderAgrTimingMode();
+      }
     });
     $('in-agrReserveAge').addEventListener('input', e => {
       const v = parseFloat(e.target.value);

@@ -765,6 +765,8 @@
     reinvestPct: 0,         // 0..100 (% of AGR/Reserve pension reinvested into Brokerage pre-Target Age)
     highestSeat: 'Widebody CA', // 'Widebody FO' | 'Narrowbody CA' | 'Widebody CA'
     pathCMode: 'separate',  // 'separate' ($0 if <20 YOS) | 'dsg' (finish 20 good yrs part-time -> Reserve pension)
+    pathCPoints: null,      // Defaults to totalPoints at airline hire (TAFMS * 365); editable independently for DSG
+    pathCPointsManual: false,
     reserveRetireAge: 60,   // 50..60 (Reduced Retirement Age under 10 U.S.C. § 12731(f))
     displayMode: 'real'     // 'real' (Today's $) | 'nominal' (Future $)
   };

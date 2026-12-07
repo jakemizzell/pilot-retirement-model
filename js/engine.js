@@ -2985,11 +2985,15 @@
     const rawRra = Number(o.reserveRetireAge);
     const reserveRetireAge = Number.isFinite(rawRra) ? Math.min(60, Math.max(50, Math.round(rawRra * 4) / 4)) : 60;
     const pathCAlready20Yos = currentPayYOS >= 20;
-    const pathCHasReservePension = pathCAlready20Yos || pathCMode === 'dsg';
+    const pathCReserveEligible = pathCAlready20Yos || pathCMode === 'dsg';
     const dsgYearsNeeded = pathCAlready20Yos ? 0 : Math.max(0, 20 - currentPayYOS);
-    const pointsManual = !!o.pointsManual;
-    const dsgPointsAdded = (!pathCAlready20Yos && pathCMode === 'dsg' && !pointsManual) ? Math.round(dsgYearsNeeded * 75) : 0;
-    const pathCPoints = pathCHasReservePension ? (currentTotalPoints + dsgPointsAdded) : 0;
+    const pathCPointsPending = pathCAlready20Yos && o.pathCPoints === '';
+    const rawPathCPts = (o.pathCPoints !== undefined && o.pathCPoints !== null && o.pathCPoints !== '') ? Number(o.pathCPoints) : NaN;
+    const pathCPoints = (pathCReserveEligible && !pathCPointsPending)
+      ? (Number.isFinite(rawPathCPts) && rawPathCPts >= 0 ? rawPathCPts : currentTotalPoints)
+      : 0;
+    const pathCHasReservePension = pathCReserveEligible && !pathCPointsPending && pathCPoints > 0;
+    const dsgPointsAdded = pathCHasReservePension ? Math.max(0, Math.round(pathCPoints - currentTotalPoints)) : 0;
     const pathCEquivYOS = pathCPoints / 360;
     const pathCMultiplier = multRate * pathCEquivYOS;
 
@@ -3259,9 +3263,11 @@
     }
 
     const rraLbl = reserveRetireAge % 1 === 0 ? String(reserveRetireAge) : reserveRetireAge.toFixed(2).replace(/0$/, '');
-    const pathCShort = pathCHasReservePension
-      ? (pathCAlready20Yos ? `Path C: Retired Res. (Age ${rraLbl})` : `Path C: DSG → Res. (Age ${rraLbl})`)
-      : 'Path C: Separate Now';
+    const pathCShort = pathCPointsPending
+      ? 'Path C: Retired Res. (Enter pts)'
+      : (pathCHasReservePension
+        ? (pathCAlready20Yos ? `Path C: Retired Res. (Age ${rraLbl})` : `Path C: DSG → Res. (Age ${rraLbl})`)
+        : 'Path C: Separate Now');
     const pathA = summarizePath('pathA', 'Path A — Airline Hire First → USERRA Mil Leave → 20 AGR → Return', 'Path A: Hire First + USERRA', '#10B981', modelA, agrPensionAnnualReal, startAge + agrYears, false, acSeats.topUpgradeYear);
     const pathB = summarizePath('pathB', 'Path B — Finish 20 AGR First → Airline Hire Later', 'Path B: Finish 20 AGR First', '#F59E0B', modelB, agrPensionAnnualReal, startAge + agrYears, false, bSeats.topUpgradeYear);
     const pathC = summarizePath('pathC', 'Path C — Leave AGR Now → Full-Time Airline Immediately', pathCShort, '#3B82F6', modelC, pathCPensionAnnualReal, reserveRetireAge, true, acSeats.topUpgradeYear);
@@ -3313,6 +3319,8 @@
         agrPensionAnnualReal,
         pathCMode,
         pathCAlready20Yos,
+        pathCReserveEligible,
+        pathCPointsPending,
         pathCHasReservePension,
         reserveRetireAge,
         dsgYearsNeeded,
