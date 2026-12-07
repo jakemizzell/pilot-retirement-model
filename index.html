@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.2aa" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2ab" />
 </head>
 <body>
   <header class="topbar">
@@ -532,7 +532,68 @@
             <span></span>
           </div>
           <div class="seat-list" id="seat-milestones-list"></div>
-          <button type="button" class="btn btn-sm" id="btn-add-seat">+ Add Seat Change</button>
+          <div class="seat-action-row">
+            <button type="button" class="btn btn-sm" id="btn-add-seat">+ Add Seat Change</button>
+            <button type="button" class="btn btn-sm" id="btn-add-pi" title="Add a Training Center Pilot Instructor (PI) or Evaluator seat (90 hrs/mo fixed, 12-yr Captain rate)">+ PI / Eval</button>
+            <button type="button" class="btn btn-sm" id="btn-add-lcp" title="Add a Line Check Pilot (LCP) seat with customizable % of pay carrying the 25% of 12-yr WB CA override">+ LCP</button>
+          </div>
+          <div class="field sub-field sp-seat-panel" id="seat-special-panel" style="display:none;margin-top:8px">
+            <div class="sp-seat-header">
+              <strong id="sp-seat-title">Add Pilot Instructor (PI) / Evaluator</strong>
+            </div>
+            <div class="field" id="sp-role-wrap">
+              <label>Training Center Role <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Pilot Instructor (PI) and TK Evaluator both pay your chosen fixed monthly credit hours (default 90 hrs/mo, ignoring your sidebar Avg Paid Hours / Month) at the selected equipment's 12-Year Captain rate across all longevity years. Eval adds an editable monthly override on top.">?</span></label>
+              <div class="seg-toggle" id="sp-role-toggle" role="group" aria-label="Select PI or Evaluator">
+                <button type="button" class="seg-btn active" data-sp-role="pi">PI (Instructor)</button>
+                <button type="button" class="seg-btn" data-sp-role="evaluator">Eval (Evaluator)</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="in-sp-equipment" id="lbl-sp-equipment">12-Yr Captain Pay Rate (Equipment)</label>
+              <select id="in-sp-equipment"></select>
+            </div>
+            <div class="field" id="sp-hours-wrap">
+              <label for="in-sp-hours">Credit Hours / Month <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Fixed monthly credit hours used for PI / Eval years (defaults to 90 hrs/mo TK guarantee), overriding your sidebar Avg Paid Hours / Month.">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="in-sp-hours" min="1" max="200" step="1" value="90" />
+                <span class="input-suffix">hrs</span>
+              </div>
+            </div>
+            <div class="field" id="sp-eval-ov-wrap" style="display:none">
+              <label for="in-sp-eval-override">Evaluator Override ($ / Month) <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Monthly Evaluator / Procedures Validation override added on top of the 12-Year Captain rate (converted to $/hr across your chosen Credit Hours / Month so it displays and compounds in the Pay Scale tab).">?</span></label>
+              <div class="input-wrap has-prefix">
+                <span class="input-prefix">$</span>
+                <input type="number" id="in-sp-eval-override" min="0" max="20000" step="100" value="1200" />
+              </div>
+            </div>
+            <div class="field" id="sp-lcp-pct-wrap" style="display:none">
+              <div class="slider-header">
+                <label for="in-sp-lcp-pct">% of Pay with LCP Override <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of your monthly credit hours that carry the UPA 23.3 § 3-K LCP override (25% of the 12-year highest-paying Widebody Captain rate). Uses your normal longevity step and sidebar Avg Paid Hours / Month.">?</span></label>
+                <div class="input-wrap has-suffix">
+                  <input type="number" id="in-sp-lcp-pct" class="slider-num" min="0" max="100" step="5" value="50" />
+                  <span class="input-suffix">%</span>
+                </div>
+              </div>
+              <input type="range" id="sl-sp-lcp-pct" min="0" max="100" step="5" value="50" />
+            </div>
+            <div class="field-grid-2" style="align-items:end">
+              <div class="field">
+                <label for="in-sp-year">Effective Year</label>
+                <input type="number" id="in-sp-year" min="1980" max="2080" step="1" />
+              </div>
+              <div class="field">
+                <label class="sp-check-label">
+                  <input type="checkbox" id="in-sp-add-milestone" checked />
+                  <span>Add to timeline</span>
+                </label>
+              </div>
+            </div>
+            <p class="hint-text" id="sp-seat-preview"></p>
+            <div class="sp-seat-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-sp-seat">Add Seat</button>
+              <button type="button" class="btn btn-sm" id="btn-cancel-sp-seat">Cancel</button>
+            </div>
+          </div>
           <div class="field sub-field" id="wrap-pct764" style="display:none;margin-top:8px">
             <div class="slider-header">
               <label for="in-pct764">767-400 Blend <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Percentage of your 757/767 flying spent on the 767-400ER (which pays the WB rate). Blends your 757/767 pay rate toward WB and changes the seat label to 757/764 when above 0% (leave at 0% for pure 757-200/300 &amp; 767-300ER).">?</span></label>
@@ -837,8 +898,11 @@
                 <button type="button" class="seg-btn active" data-ps-role="all">All</button>
                 <button type="button" class="seg-btn" data-ps-role="FO">First Officer</button>
                 <button type="button" class="seg-btn" data-ps-role="CA">Captain</button>
+                <button type="button" class="seg-btn" id="btn-ps-role-special" data-ps-role="special" style="display:none">PI / LCP</button>
               </div>
               <button type="button" class="btn btn-sm" id="btn-add-aircraft" title="Add a custom aircraft (FO &amp; CA) across all contract years">+ Add Aircraft</button>
+              <button type="button" class="btn btn-sm" id="btn-ps-add-pi" title="Add a Pilot Instructor (PI) or Evaluator seat (90 hrs/mo fixed, 12-yr CA rate)">+ Add PI / Eval</button>
+              <button type="button" class="btn btn-sm" id="btn-ps-add-lcp" title="Add a Line Check Pilot (LCP) seat (CA longevity rate + 25% of 12-yr WB CA override on % of pay)">+ Add LCP</button>
               <div class="ps-filter-group" id="wrap-ps-pct764">
                 <span class="ps-filter-label">767-400 Blend <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Blends the 757/767 pay rate toward WB by the % of flying spent on the 767-400ER, and changes the seat label to 757/764 when above 0%.">?</span>:</span>
                 <div class="input-wrap has-suffix" style="width:74px">
@@ -855,6 +919,33 @@
             <select id="in-new-ps-copy-from" class="ps-add-copy-select" aria-label="Copy starting rates from aircraft"></select>
             <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-add-aircraft">Add (FO &amp; CA)</button>
             <button type="button" class="btn btn-sm" id="btn-cancel-add-aircraft">Cancel</button>
+          </div>
+          <div class="ps-add-aircraft-bar" id="ps-add-special-bar" style="display:none">
+            <span class="ps-filter-label" id="ps-sp-bar-title">Add PI / Eval:</span>
+            <div class="seg-toggle" id="ps-sp-role-toggle" role="group" aria-label="Select PI or Evaluator">
+              <button type="button" class="seg-btn active" data-ps-sp-role="pi">PI</button>
+              <button type="button" class="seg-btn" data-ps-sp-role="evaluator">Eval</button>
+            </div>
+            <span class="ps-filter-label" id="ps-sp-eq-label">12-Yr CA Rate:</span>
+            <select id="in-ps-sp-equipment" class="ps-add-copy-select" aria-label="Select Captain equipment pay rate"></select>
+            <span class="ps-filter-label" id="ps-sp-hrs-lbl">Hrs/mo:</span>
+            <div class="input-wrap has-suffix" id="ps-sp-hrs-wrap" style="width:76px">
+              <input type="number" id="in-ps-sp-hours" min="1" max="200" step="1" value="90" aria-label="PI or Evaluator credit hours per month" />
+              <span class="input-suffix">h</span>
+            </div>
+            <span class="ps-filter-label" id="ps-sp-eval-lbl" style="display:none">Override/mo:</span>
+            <div class="input-wrap has-prefix" id="ps-sp-eval-wrap" style="display:none;width:96px">
+              <span class="input-prefix">$</span>
+              <input type="number" id="in-ps-sp-eval-override" min="0" max="20000" step="100" value="1200" aria-label="Evaluator monthly override" />
+            </div>
+            <span class="ps-filter-label" id="ps-sp-lcp-lbl" style="display:none">% of Pay w/ Override:</span>
+            <div class="input-wrap has-suffix" id="ps-sp-lcp-wrap" style="display:none;width:74px">
+              <input type="number" id="in-ps-sp-lcp-pct" min="0" max="100" step="5" value="50" aria-label="Percent of pay with LCP override" />
+              <span class="input-suffix">%</span>
+            </div>
+            <span class="hint-text" id="ps-sp-preview" style="margin:0"></span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-ps-special">Add Seat</button>
+            <button type="button" class="btn btn-sm" id="btn-cancel-ps-special">Cancel</button>
           </div>
           <div class="table-scroll">
             <table class="data-table" id="payscale-table">
@@ -1441,9 +1532,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.2aa"></script>
-  <script src="js/engine.js?v=27.2aa"></script>
-  <script src="js/charts.js?v=27.2aa"></script>
-  <script src="js/app.js?v=27.2aa"></script>
+  <script src="js/data.js?v=27.2ab"></script>
+  <script src="js/engine.js?v=27.2ab"></script>
+  <script src="js/charts.js?v=27.2ab"></script>
+  <script src="js/app.js?v=27.2ab"></script>
 </body>
 </html>

@@ -587,6 +587,72 @@ input[type="range"] {
   align-items: center;
 }
 
+.seat-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.seat-action-row .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.sp-seat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-seat-header {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.sp-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  min-height: 32px;
+}
+
+.sp-check-label input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.sp-seat-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.ps-role-badge.special {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.ledger-hrs-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  vertical-align: middle;
+}
+
 /* Section 6: Miscellaneous (Real Estate & Pensions / Fixed Income) */
 .misc-subhead {
   display: flex;

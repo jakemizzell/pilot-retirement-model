@@ -127,6 +127,11 @@
     let minYearAll = Infinity;
     let maxYearAll = -Infinity;
     const bySeat = Object.create(null);
+    const fixedHoursBySeat = Object.create(null);
+    let hasFixedHours = false;
+    const getFh = (root.PilotData && typeof root.PilotData.getSeatFixedHours === 'function')
+      ? root.PilotData.getSeatFixedHours
+      : null;
     for (let i = 0; i < payscales.length; i++) {
       const row = payscales[i];
       if (!row || !row.seat || !row.rates) continue;
@@ -134,6 +139,11 @@
       if (!Number.isFinite(y)) continue;
       if (y < minYearAll) minYearAll = y;
       if (y > maxYearAll) maxYearAll = y;
+      const fh = Number(row.fixedHours) || (getFh ? getFh(row.seat) : 0);
+      if (Number.isFinite(fh) && fh > 0) {
+        fixedHoursBySeat[row.seat] = fh;
+        hasFixedHours = true;
+      }
       let bucket = bySeat[row.seat];
       if (!bucket) {
         bucket = Object.create(null);
@@ -159,8 +169,18 @@
     return {
       minYearAll: Number.isFinite(minYearAll) ? minYearAll : 2027,
       maxYearAll: Number.isFinite(maxYearAll) ? maxYearAll : 2027,
-      bySeat: sortedBySeat
+      bySeat: sortedBySeat,
+      fixedHoursBySeat,
+      hasFixedHours
     };
+  }
+
+  function resolveSeatHours(seat, defaultHours, psIdx) {
+    if (psIdx && !psIdx.hasFixedHours) return defaultHours;
+    if (psIdx && psIdx.fixedHoursBySeat && psIdx.fixedHoursBySeat[seat] > 0) {
+      return psIdx.fixedHoursBySeat[seat];
+    }
+    return defaultHours;
   }
 
   function lookupIndexedRate(psIdx, calYear, seat, longevityStep) {
@@ -547,7 +567,8 @@
       const cYrs = getColaYears(y, cfg.latestContractYear, cfg.colaCycle);
       const rateY = blended * Math.pow(1 + cfg.cola, cYrs);
       const yProrate = y === cfg.yearHired ? (13 - cfg.hireMonth) / 12 : 1;
-      const deemedBase = rateY * cfg.hours * 12 * yProrate;
+      const yearHoursY = resolveSeatHours(seatY, cfg.hours, cfg.psIdx);
+      const deemedBase = rateY * yearHoursY * 12 * yProrate;
       const pubY = cfg.irsByYear && cfg.irsByYear[y] ? cfg.irsByYear[y] : null;
       const yBc = (pubY && pubY.bcRate !== undefined && (Math.abs(cfg.bcRate - 0.18) < 1e-6 || Math.abs(cfg.bcRate - 0.17) < 1e-6))
         ? pubY.bcRate
@@ -920,7 +941,8 @@
         ? 'contract'
         : (isColaActiveYear(year, latestContractYear, colaCycle) ? 'active' : 'pause');
       const payRate = blendedBase * Math.pow(1 + cola, colaYears);
-      const activeMonthlyPay = payRate * hours;
+      const yearHours = resolveSeatHours(seat, hours, psIdx);
+      const activeMonthlyPay = payRate * yearHours;
       const monthlyPay = isMilLeaveYr ? 0 : (agrSpec ? (activeMonthlyPay * airFrac) : activeMonthlyPay);
       const annualPay = isMilLeaveYr
         ? 0
@@ -1092,7 +1114,7 @@
 
           // Path A reuses the exact existing USERRA DC make-up accrual (0% lost earnings, tested against leave-year IRS caps)
           if (agrSpec.mode === 'pathA') {
-            const deemedBasePay = payRate * hours * 12 * agrTime;
+            const deemedBasePay = payRate * yearHours * 12 * agrTime;
             const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * agrTime, lim415c * agrTime, spillCbpPct, spill415cToRha);
             milAccruedPrap = acc.prap;
             milAccruedMbcbp = acc.mbcbp;
@@ -1172,7 +1194,7 @@
             cAirCoTrad = co401kTotal;
           }
           const airSpill = computeSpillSplit(annualPay, eligPay, yrBcRate, cAirCoTrad + cAirCoRoth, spillCbpPct, spill415cToRha);
-          cRhaHourly = hours * 12 * airProrate * rhaHourlyRate;
+          cRhaHourly = yearHours * 12 * airProrate * rhaHourlyRate;
           cAirMBCBP = airSpill.mbcbp;
           cAirRHA = airSpill.rha + cRhaHourly;
           cSpill415c = airSpill.spill415c;
@@ -1239,7 +1261,7 @@
         const deemedRate = (i === 0 && milStart < startYear)
           ? (fullYearBlendedBase * Math.pow(1 + cola, colaYears))
           : payRate;
-        const deemedBasePay = deemedRate * hours * 12 * milProrate;
+        const deemedBasePay = deemedRate * yearHours * 12 * milProrate;
         const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * milProrate, lim415c * milProrate, spillCbpPct, spill415cToRha);
         milAccruedPrap = acc.prap;
         milAccruedMbcbp = acc.mbcbp;
@@ -1325,7 +1347,7 @@
 
         // Company DC Spillover (415(c) -> HRA/RHA; 401(a)(17) -> elected CBP vs. HRA/RHA split) + $1/paid flight hour HRA/RHA credit
         const spillSplit = computeSpillSplit(annualPay, eligPay, yrBcRate, cCoTrad + cCoRoth, spillCbpPct, spill415cToRha);
-        cRhaHourly = hours * 12 * prorate * rhaHourlyRate;
+        cRhaHourly = yearHours * 12 * prorate * rhaHourlyRate;
         cSpill415c = spillSplit.spill415c;
         cSpill401a17 = spillSplit.spill401a17;
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
@@ -1433,6 +1455,7 @@
         longevity,
         seat: formatDisplaySeat(seat, pct764),
         seatKey: seat,
+        hoursPerMonth: yearHours,
         payRate,
         colaYears,
         colaPhase,
@@ -2530,8 +2553,9 @@
       const activePayRate = blendedBase * Math.pow(1 + cola, colaYears) * cutMult;
 
       let seat = formatDisplaySeat(activeSeat, pct764);
+      const yearHours = resolveSeatHours(activeSeat, hours, psIdx);
       let payRate = zeroIncomeYr ? 0 : activePayRate;
-      let monthlyPay = (zeroIncomeYr || isMilLeaveYr) ? 0 : payRate * hours;
+      let monthlyPay = (zeroIncomeYr || isMilLeaveYr) ? 0 : payRate * yearHours;
       const yrProfitSharing = isBankruptcyFreezeYr ? 0 : profitSharing;
       let annualPay = (zeroIncomeYr || isMilLeaveYr) ? 0 : (i === 0 ? monthlyPay * (13 - currentMonth) : monthlyPay * 12) * (1 + yrProfitSharing);
       if (isMedicalLtdYr) {
@@ -2648,13 +2672,13 @@
         const deemedRate = (i === 0 && milStart < startYear)
           ? (fullYearBlendedBase * Math.pow(1 + cola, colaYears) * cutMult)
           : activePayRate;
-        const deemedBasePay = deemedRate * hours * 12 * milProrate;
+        const deemedBasePay = deemedRate * yearHours * 12 * milProrate;
         const acc = computeMilLeaveAccrual(deemedBasePay, yrBcRate, lim401a17 * milProrate, lim415c * milProrate, spillCbpPct, spill415cToRha);
         pendingMilPrap += acc.prap;
         pendingMilMbcbp += acc.mbcbp;
         pendingMilRha += acc.rha;
 
-        const periodDeemedPay = activePayRate * hours * (i === 0 ? (13 - currentMonth) : 12);
+        const periodDeemedPay = activePayRate * yearHours * (i === 0 ? (13 - currentMonth) : 12);
         if (hasNumericOverride(contribOv, 'ira')) {
           cIRA = Math.max(0, Number(contribOv.ira));
         } else if (iraMode === 'Max') {
@@ -2778,7 +2802,7 @@
         if (hasNumericOverride(contribOv, 'coRoth')) cCoRoth = Math.max(0, Number(contribOv.coRoth));
 
         const stressSpill = computeSpillSplit(annualPay, eligPay, yrBcRate, cCoTrad + cCoRoth, spillCbpPct, spill415cToRha);
-        const stressRhaHourly = hours * 12 * prorate * rhaHourlyRate;
+        const stressRhaHourly = yearHours * 12 * prorate * rhaHourlyRate;
         cMBCBP = hasNumericOverride(contribOv, 'mbcbp')
           ? Math.max(0, Number(contribOv.mbcbp))
           : stressSpill.mbcbp;

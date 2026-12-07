@@ -89,10 +89,51 @@
     return air;
   }
 
+  const PI_FIXED_HOURS = 90;
+  const LCP_OVERRIDE_RATE = 0.25;
+  const DEFAULT_EVAL_MONTHLY_OVERRIDE = 1200;
+
+  function shortAircraftCode(air) {
+    if (air === 'Narrowbody') return 'NB';
+    if (air === 'Widebody') return 'WB';
+    return air;
+  }
+
+  function parseSpecialSeat(seat) {
+    const s = String(seat || '').trim();
+    const m = s.match(/^(PI|Eval|Evaluator|LCP)\s*\((.+?)(?:\s+CA)?\)$/i);
+    if (!m) return null;
+    const rawKind = m[1].toLowerCase();
+    const kind = rawKind === 'pi' ? 'pi' : ((rawKind === 'eval' || rawKind === 'evaluator') ? 'evaluator' : 'lcp');
+    const prefix = kind === 'pi' ? 'PI' : (kind === 'evaluator' ? 'Eval' : 'LCP');
+    const rawAir = m[2].trim();
+    const baseAircraft = rawAir === 'NB' ? 'Narrowbody' : (rawAir === 'WB' ? 'Widebody' : rawAir);
+    return {
+      kind,
+      prefix,
+      baseAircraft,
+      shortAir: shortAircraftCode(baseAircraft),
+      fixedHours: (kind === 'pi' || kind === 'evaluator') ? PI_FIXED_HOURS : null
+    };
+  }
+
+  function isSpecialSeat(seat) {
+    return !!parseSpecialSeat(seat);
+  }
+
+  function getSeatFixedHours(seat) {
+    const sp = parseSpecialSeat(seat);
+    return sp ? sp.fixedHours : null;
+  }
+
   function formatSeatLabel(seat, pct764) {
     if ((Number(pct764) || 0) > 0) {
       if (seat === '757/767 FO') return '757/764 FO';
       if (seat === '757/767 CA') return '757/764 CA';
+      if (typeof seat === 'string') {
+        if (seat.includes('(757/767)')) return seat.replace('(757/767)', '(757/764)');
+        if (seat.includes('(757/767 CA)')) return seat.replace('(757/767 CA)', '(757/764 CA)');
+      }
     }
     return seat;
   }
@@ -813,6 +854,13 @@
     normalizeSeatName,
     formatAircraftLabel,
     formatSeatLabel,
+    PI_FIXED_HOURS,
+    LCP_OVERRIDE_RATE,
+    DEFAULT_EVAL_MONTHLY_OVERRIDE,
+    shortAircraftCode,
+    parseSpecialSeat,
+    isSpecialSeat,
+    getSeatFixedHours,
     DEFAULT_PAYSCALES,
     IRS_LIMITS_BY_YEAR,
     getIrsForYear,

@@ -778,6 +778,18 @@
     return row.rates.slice();
   }
 
+  function isSpecialSeat(seat) {
+    return window.PilotData && typeof window.PilotData.isSpecialSeat === 'function'
+      ? window.PilotData.isSpecialSeat(seat)
+      : /^(?:PI|Evaluator|LCP)\s*\(/i.test(String(seat || '').trim());
+  }
+
+  function parseSpecialSeat(seat) {
+    return window.PilotData && typeof window.PilotData.parseSpecialSeat === 'function'
+      ? window.PilotData.parseSpecialSeat(seat)
+      : null;
+  }
+
   function buildSeatOptionsHtml(selectedSeat) {
     const seats = getActiveSeatList();
     const norm = (selectedSeat && seats.includes(selectedSeat))
@@ -786,6 +798,7 @@
     const foSeats = seats.filter(s => s.endsWith(' FO'));
     const caSeats = seats.filter(s => s.endsWith(' CA'));
     const otherSeats = seats.filter(s => !s.endsWith(' FO') && !s.endsWith(' CA'));
+    const hasSpecial = otherSeats.some(s => isSpecialSeat(s));
     const optHtml = s => `<option value="${escapeHtmlAttr(s)}" ${s === norm ? 'selected' : ''}>${escapeHtmlAttr(fmtSeatLbl(s))}</option>`;
     let html = '';
     if (norm && !seats.includes(norm)) {
@@ -794,7 +807,7 @@
     if (foSeats.length) html += `<optgroup label="First Officer">${foSeats.map(optHtml).join('')}</optgroup>`;
     if (caSeats.length) html += `<optgroup label="Captain">${caSeats.map(optHtml).join('')}</optgroup>`;
     if (otherSeats.length) {
-      html += `<optgroup label="Other">${otherSeats.map(optHtml).join('')}</optgroup>`;
+      html += `<optgroup label="${hasSpecial ? 'Training / Check (PI · Eval · LCP)' : 'Other'}">${otherSeats.map(optHtml).join('')}</optgroup>`;
     }
     return html;
   }
@@ -803,7 +816,7 @@
     const seen = new Set();
     const list = [];
     for (const r of (state.payscales || [])) {
-      if (!r || !r.seat) continue;
+      if (!r || !r.seat || isSpecialSeat(r.seat)) continue;
       const air = parseSeatRole(r.seat).aircraft;
       if (air && !seen.has(air)) {
         seen.add(air);
@@ -869,18 +882,130 @@
     return true;
   }
 
-  function deleteAircraftFromPayScales(aircraftName) {
+  function getHighestCaYr12ForYear(yr) {
+    let maxRate = 0;
+    for (const r of (state.payscales || [])) {
+      if (!r || Number(r.year) !== Number(yr) || !r.seat || !r.seat.endsWith(' CA') || isSpecialSeat(r.seat)) continue;
+      const rates = getBlendedRowRates(r);
+      const yr12 = Number(rates[rates.length - 1]) || 0;
+      if (yr12 > maxRate) maxRate = yr12;
+    }
+    return maxRate;
+  }
+
+  function shortAirCode(air) {
+    if (window.PilotData && typeof window.PilotData.shortAircraftCode === 'function') {
+      return window.PilotData.shortAircraftCode(air);
+    }
+    if (air === 'Narrowbody') return 'NB';
+    if (air === 'Widebody') return 'WB';
+    return air;
+  }
+
+  function addSpecialSeatToPayScales(opts) {
+    const kind = (opts && opts.kind === 'evaluator') ? 'evaluator' : ((opts && opts.kind === 'lcp') ? 'lcp' : 'pi');
     const families = getActiveAircraftFamilies();
-    if (families.length <= 1) return false;
-    const removedSeats = new Set([`${aircraftName} FO`, `${aircraftName} CA`, aircraftName]);
+    const baseAircraft = (opts && opts.baseAircraft && families.includes(opts.baseAircraft))
+      ? opts.baseAircraft
+      : (families[0] || 'Narrowbody');
+    const prefix = kind === 'pi' ? 'PI' : (kind === 'evaluator' ? 'Eval' : 'LCP');
+    const shortAir = shortAirCode(baseAircraft);
+    const seatName = `${prefix} (${shortAir})`;
+    const defaultPiHrs = (window.PilotData && window.PilotData.PI_FIXED_HOURS) || 90;
+    const rawHrs = Number(opts && opts.fixedHours);
+    const fixedHours = (kind === 'pi' || kind === 'evaluator')
+      ? Math.max(1, Math.min(200, Number.isFinite(rawHrs) && rawHrs > 0 ? rawHrs : defaultPiHrs))
+      : null;
+    const evalMonthlyOverride = kind === 'evaluator'
+      ? Math.max(0, Number(opts && opts.evalMonthlyOverride !== undefined ? opts.evalMonthlyOverride : 1200) || 0)
+      : 0;
+    const lcpOverridePct = kind === 'lcp'
+      ? Math.min(100, Math.max(0, Number(opts && opts.lcpOverridePct !== undefined ? opts.lcpOverridePct : 50) || 0))
+      : 0;
+    const lcpRateMult = (window.PilotData && window.PilotData.LCP_OVERRIDE_RATE) || 0.25;
+
+    const years = [...new Set((state.payscales || []).map(r => Number(r.year)).filter(Number.isFinite))].sort((a, b) => a - b);
+    const yrList = years.length ? years : [2023, 2024, 2025, 2026, 2027];
+
+    // Remove existing rows for this exact specialty seat so updating LCP % or Evaluator $/mo is seamless
+    state.payscales = (state.payscales || []).filter(r => !(r && r.seat === seatName));
+
+    for (const yr of yrList) {
+      const caRow = state.payscales.find(r => Number(r.year) === yr && r.seat === `${baseAircraft} CA`)
+        || state.payscales.find(r => Number(r.year) === yr && r.seat.endsWith(' CA') && !isSpecialSeat(r.seat));
+      const baseRates = (caRow && Array.isArray(caRow.rates)) ? getBlendedRowRates(caRow) : Array(12).fill(0);
+      let rates;
+      if (kind === 'pi' || kind === 'evaluator') {
+        const yr12 = Number(baseRates[baseRates.length - 1]) || 0;
+        const evalHrAdd = kind === 'evaluator' ? (evalMonthlyOverride / fixedHours) : 0;
+        const flatRate = +(yr12 + evalHrAdd).toFixed(2);
+        rates = Array(12).fill(flatRate);
+      } else {
+        const maxCaYr12 = getHighestCaYr12ForYear(yr) || (Number(baseRates[baseRates.length - 1]) || 0);
+        const lcpHrAdd = (lcpOverridePct / 100) * (lcpRateMult * maxCaYr12);
+        rates = baseRates.map(v => +((Number(v) || 0) + lcpHrAdd).toFixed(2));
+      }
+      const rowObj = {
+        year: yr,
+        seat: seatName,
+        rates,
+        seatKind: kind,
+        baseAircraft
+      };
+      if (fixedHours) rowObj.fixedHours = fixedHours;
+      if (kind === 'evaluator') rowObj.evalMonthlyOverride = evalMonthlyOverride;
+      if (kind === 'lcp') rowObj.lcpOverridePct = lcpOverridePct;
+      state.payscales.push(rowObj);
+    }
+
+    state.payscales = sortPayScales(state.payscales);
+
+    if (opts && opts.addMilestone) {
+      const ms = Array.isArray(state.inputs.seatMilestones) ? state.inputs.seatMilestones : (state.inputs.seatMilestones = []);
+      const effYr = Math.round(Number(opts.effectiveYear));
+      if (Number.isFinite(effYr) && effYr >= 1980 && effYr <= 2080) {
+        const dup = ms.find(m => m && Math.round(Number(m.year)) === effYr && m.seat === seatName);
+        if (!dup) {
+          ms.push({ year: effYr, seat: seatName });
+          ms.sort((a, b) => Number(a.year) - Number(b.year));
+        }
+      }
+    }
+
+    renderSeatMilestones();
+    recalculate();
+    return seatName;
+  }
+
+  function deleteAircraftFromPayScales(aircraftName) {
+    const isSpec = isSpecialSeat(aircraftName);
+    const families = getActiveAircraftFamilies();
+    if (!isSpec && families.length <= 1) return false;
+    const removedSeats = isSpec
+      ? new Set([aircraftName])
+      : new Set([`${aircraftName} FO`, `${aircraftName} CA`, aircraftName]);
     const inUse = (state.inputs.seatMilestones || []).some(m => m && removedSeats.has(m.seat))
       || Object.values(state.inputs.seatOverrides || {}).some(s => removedSeats.has(s));
-    if (inUse && !confirm(`Remove "${aircraftName}" (FO & CA) from all contract years? Any Seat Progression rows using it will switch to another active aircraft.`)) {
+    const promptMsg = isSpec
+      ? `Remove "${aircraftName}" from all contract years? Any Seat Progression rows using it will switch back to a standard Captain seat.`
+      : `Remove "${aircraftName}" (FO & CA) from all contract years? Any Seat Progression rows using it will switch to another active aircraft.`;
+    if (inUse && !confirm(promptMsg)) {
       return false;
     }
-    state.payscales = state.payscales.filter(r => r && parseSeatRole(r.seat).aircraft !== aircraftName);
+    if (isSpec) {
+      state.payscales = state.payscales.filter(r => r && r.seat !== aircraftName);
+    } else {
+      state.payscales = state.payscales.filter(r => r && parseSeatRole(r.seat).aircraft !== aircraftName);
+    }
     const remainingSeats = getActiveSeatList();
     const fallbackFor = oldSeat => {
+      const sp = parseSpecialSeat(oldSeat);
+      if (sp) {
+        const baseCa = `${sp.baseAircraft} CA`;
+        if (remainingSeats.includes(baseCa)) return baseCa;
+        const anyCa = remainingSeats.find(s => s.endsWith(' CA'));
+        return anyCa || remainingSeats[0] || 'Narrowbody CA';
+      }
       const role = parseSeatRole(oldSeat).role;
       const sameRole = remainingSeats.find(s => role && s.endsWith(` ${role}`));
       return sameRole || remainingSeats[0] || 'Narrowbody FO';
@@ -1523,7 +1648,10 @@
     $('meta-hours-ps').textContent = `${inp.hoursPerMonth} hrs/mo`;
 
     const sorted = (inp.seatMilestones || []).slice().sort((a, b) => a.year - b.year);
-    const fmtShortSeat = seat => fmtSeatLbl(seat).replace(/^Narrowbody\b/, 'NB').replace(/^Widebody\b/, 'WB');
+    const fmtShortSeat = seat => fmtSeatLbl(seat)
+      .replace(/\bNarrowbody\b/g, 'NB')
+      .replace(/\bWidebody\b/g, 'WB')
+      .replace(/^Evaluator\b/, 'Eval');
     const seatPathEl = $('meta-seat-path');
     if (sorted.length >= 2) {
       const txt = `${fmtShortSeat(sorted[0].seat)} → ${fmtShortSeat(sorted[sorted.length - 1].seat)}`;
@@ -2472,6 +2600,9 @@
         const penTip = (showPension && r.pension && r.pension.annual > 0)
           ? `${fmtDollar(r.pension.mo)}/mo (${fmtDollar(r.pension.moReal)}/mo in Today's $)`
           : '';
+        const hrsBadge = (r.hoursPerMonth && Math.abs(r.hoursPerMonth - state.inputs.hoursPerMonth) > 0.01)
+          ? `<span class="ledger-hrs-badge" title="Training Center fixed credit: ${r.hoursPerMonth} hrs/mo (overrides sidebar ${state.inputs.hoursPerMonth} hrs/mo)">${r.hoursPerMonth}h</span>`
+          : '';
         return `<tr class="${cls}">
           <td>${r.age}</td><td>${r.year}${incBadge}</td><td>Yr ${r.longevity}</td>
           <td>
@@ -2479,7 +2610,7 @@
               ${buildSeatOptionsHtml(r.seatKey || r.seat)}
             </select>
           </td>
-          <td title="${escapeHtmlAttr(rateTip)}">$${r.payRate.toFixed(2)}</td>
+          <td title="${escapeHtmlAttr(rateTip)}">$${r.payRate.toFixed(2)}${hrsBadge}</td>
           <td>${fmtDollar(r.monthlyPay)}</td>
           <td><strong>${fmtDollar(r.annualPay)}</strong></td>
           <td>${fmtDollar(r.annualPayReal)}</td>
@@ -2598,6 +2729,10 @@
         });
       });
     }
+    const hasAnySpecial = state.payscales.some(r => r && isSpecialSeat(r.seat));
+    const spRoleBtn = $('btn-ps-role-special');
+    if (spRoleBtn) spRoleBtn.style.display = hasAnySpecial ? '' : 'none';
+    if (state.psRoleFilter === 'special' && !hasAnySpecial) state.psRoleFilter = 'all';
     document.querySelectorAll('[data-ps-role]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.psRole === state.psRoleFilter);
     });
@@ -2639,13 +2774,15 @@
         if (state.psYearFilter !== 'all' && String(row.year) !== state.psYearFilter) return false;
         if (state.psRoleFilter === 'FO' && !row.seat.endsWith(' FO')) return false;
         if (state.psRoleFilter === 'CA' && !row.seat.endsWith(' CA')) return false;
+        if (state.psRoleFilter === 'special' && !isSpecialSeat(row.seat)) return false;
         return true;
       });
 
     $('tbody-payscale').innerHTML = filtered.map(({ row, rIdx }, visIdx) => {
       const isFirstOfYr = visIdx === 0 || filtered[visIdx - 1].row.year !== row.year;
       const parsed = parseSeatRole(row.seat);
-      const dispAir = fmtAirLbl(parsed.aircraft);
+      const spInfo = parseSpecialSeat(row.seat);
+      const dispAir = spInfo ? fmtSeatLbl(row.seat) : fmtAirLbl(parsed.aircraft);
       const dispRates = getBlendedRowRates(row);
       const is764Blended = activePct764 > 0 && (row.seat === '757/767 FO' || row.seat === '757/767 CA');
       const rateTitle = is764Blended
@@ -2657,15 +2794,26 @@
       const delBtn = (isFirstOfYr && canDeleteYear)
         ? `<button type="button" class="icon-btn ps-del-yr" data-yr="${row.year}" title="Delete all ${row.year} rows">×</button>`
         : '';
-      const delAirBtn = (canDeleteAircraft && !defaultAirSet.has(parsed.aircraft))
-        ? `<button type="button" class="icon-btn ps-del-air" data-air="${escapeHtmlAttr(parsed.aircraft)}" title="Remove ${escapeHtmlAttr(parsed.aircraft)} (FO &amp; CA) from all contract years">×</button>`
+      const canDelThisRow = spInfo ? true : (canDeleteAircraft && !defaultAirSet.has(parsed.aircraft));
+      const delAirBtn = canDelThisRow
+        ? `<button type="button" class="icon-btn ps-del-air" data-air="${escapeHtmlAttr(spInfo ? row.seat : parsed.aircraft)}" title="Remove ${escapeHtmlAttr(spInfo ? fmtSeatLbl(row.seat) : `${parsed.aircraft} (FO & CA)`)} from all contract years">×</button>`
         : '';
+      let roleBadgeHtml = '';
+      if (parsed.role) {
+        roleBadgeHtml = `<span class="ps-role-badge">${parsed.role}</span>`;
+      } else if (spInfo) {
+        const spHrs = Number(row.fixedHours) || 90;
+        const spLbl = (spInfo.kind === 'pi' || spInfo.kind === 'evaluator')
+          ? `${spHrs}h`
+          : (row.lcpOverridePct !== undefined ? `${row.lcpOverridePct}% ovr` : 'LCP');
+        roleBadgeHtml = `<span class="ps-role-badge special">${spLbl}</span>`;
+      }
       return `<tr ${isFirstOfYr && visIdx > 0 ? 'style="border-top:2px solid var(--border-strong)"' : ''}>
         <td><strong>${row.year}</strong></td>
         <td>
           <div class="ps-aircraft-cell">
-            <input type="text" class="ps-aircraft-input" data-orig-seat="${escapeHtmlAttr(row.seat)}" data-orig-air="${escapeHtmlAttr(dispAir)}" value="${escapeHtmlAttr(dispAir)}" title="Click to rename aircraft across all contract years (FO &amp; CA)" aria-label="Aircraft name for ${escapeHtmlAttr(fmtSeatLbl(row.seat))}" />
-            ${parsed.role ? `<span class="ps-role-badge">${parsed.role}</span>` : ''}
+            <input type="text" class="ps-aircraft-input" data-orig-seat="${escapeHtmlAttr(row.seat)}" data-orig-air="${escapeHtmlAttr(dispAir)}" value="${escapeHtmlAttr(dispAir)}" title="Click to rename ${spInfo ? 'seat' : 'aircraft (FO & CA)'} across all contract years" aria-label="Aircraft name for ${escapeHtmlAttr(fmtSeatLbl(row.seat))}" />
+            ${roleBadgeHtml}
             ${delAirBtn}
           </div>
         </td>
@@ -3890,6 +4038,137 @@
       recalculate();
     });
 
+    // Section 5: Add PI / Evaluator & LCP Seat Configurator
+    let spPanelKind = 'pi'; // 'pi' | 'evaluator' | 'lcp'
+    const spPanel = $('seat-special-panel');
+    const spEqSelect = $('in-sp-equipment');
+    const spHoursInput = $('in-sp-hours');
+    const spEvalInput = $('in-sp-eval-override');
+    const spLcpInput = $('in-sp-lcp-pct');
+    const spLcpSlider = $('sl-sp-lcp-pct');
+    const spYearInput = $('in-sp-year');
+    const spAddMsCheck = $('in-sp-add-milestone');
+
+    function getSpecialPreviewText(kind, baseAir, evalOv, lcpPct, spHrsRaw) {
+      const curYr = Math.round(Number(state.inputs.currentYear) || 2027);
+      const yrs = [...new Set((state.payscales || []).map(r => Number(r.year)).filter(Number.isFinite))].sort((a, b) => a - b);
+      let refYr = yrs[yrs.length - 1] || 2027;
+      for (const y of yrs) { if (y <= curYr) refYr = y; }
+      const caRow = state.payscales.find(r => Number(r.year) === refYr && r.seat === `${baseAir} CA`)
+        || state.payscales.find(r => Number(r.year) === refYr && r.seat.endsWith(' CA') && !isSpecialSeat(r.seat));
+      const rates = caRow ? getBlendedRowRates(caRow) : Array(12).fill(0);
+      const yr12 = Number(rates[rates.length - 1]) || 0;
+      const dispAir = shortAirCode(fmtAirLbl(baseAir));
+      const hrs = Math.max(1, Math.min(200, Number(spHrsRaw) || 90));
+      if (kind === 'pi') {
+        const mo = Math.round(yr12 * hrs);
+        return `Adds "PI (${dispAir})" · ${refYr} 12-Yr CA: $${yr12.toFixed(2)}/hr × ${hrs} hrs/mo (${fmtDollar(mo)}/mo, ignores sidebar hrs).`;
+      }
+      if (kind === 'evaluator') {
+        const ov = Math.max(0, Number(evalOv) || 0);
+        const effHr = yr12 + ov / hrs;
+        const mo = Math.round(effHr * hrs);
+        return `Adds "Eval (${dispAir})" · ${refYr}: $${effHr.toFixed(2)}/hr × ${hrs} hrs/mo (${fmtDollar(mo)}/mo incl. ${fmtDollar(ov)}/mo override).`;
+      }
+      const pct = Math.min(100, Math.max(0, Number(lcpPct) || 0));
+      const maxCaYr12 = getHighestCaYr12ForYear(refYr) || yr12;
+      const fullOvr = 0.25 * maxCaYr12;
+      const avgAdd = (pct / 100) * fullOvr;
+      return `Adds "LCP (${dispAir})" · ${refYr} LCP override: +$${avgAdd.toFixed(2)}/hr (${pct}% of $${fullOvr.toFixed(2)}/hr) on top of CA longevity scale · uses sidebar hrs/mo.`;
+    }
+
+    function populateSpecialEquipmentSelect(selEl) {
+      if (!selEl) return;
+      const families = getActiveAircraftFamilies();
+      const prev = selEl.value;
+      selEl.innerHTML = families.map(a => `<option value="${escapeHtmlAttr(a)}">${escapeHtmlAttr(shortAirCode(fmtAirLbl(a)))}</option>`).join('');
+      if (prev && families.includes(prev)) selEl.value = prev;
+      else if (families.includes('Narrowbody')) selEl.value = 'Narrowbody';
+    }
+
+    function refreshSpecialPanelUi() {
+      const isLcp = spPanelKind === 'lcp';
+      const isEval = spPanelKind === 'evaluator';
+      $('sp-seat-title').textContent = isLcp ? 'Add Line Check Pilot (LCP) Seat' : 'Add Pilot Instructor (PI) / Eval Seat';
+      $('sp-role-wrap').style.display = isLcp ? 'none' : '';
+      $('lbl-sp-equipment').textContent = isLcp ? 'Captain Equipment (Longevity Scale)' : '12-Yr Captain Pay Rate';
+      $('sp-hours-wrap').style.display = isLcp ? 'none' : '';
+      $('sp-eval-ov-wrap').style.display = isEval ? '' : 'none';
+      $('sp-lcp-pct-wrap').style.display = isLcp ? '' : 'none';
+      document.querySelectorAll('[data-sp-role]').forEach(b => {
+        b.classList.toggle('active', b.dataset.spRole === (isEval ? 'evaluator' : 'pi'));
+      });
+      const baseAir = spEqSelect ? spEqSelect.value : 'Narrowbody';
+      const targetName = `${spPanelKind === 'pi' ? 'PI' : (isEval ? 'Eval' : 'LCP')} (${shortAirCode(baseAir)})`;
+      const seatExists = state.payscales.some(r => r && r.seat === targetName);
+      $('btn-confirm-sp-seat').textContent = seatExists ? 'Update & Add' : 'Add Seat';
+      $('sp-seat-preview').textContent = getSpecialPreviewText(
+        spPanelKind,
+        baseAir,
+        spEvalInput ? spEvalInput.value : 1200,
+        spLcpInput ? spLcpInput.value : 50,
+        spHoursInput ? spHoursInput.value : 90
+      );
+    }
+
+    function openSpecialPanel(kind) {
+      if (!spPanel) return;
+      const wasOpen = spPanel.style.display !== 'none';
+      const sameGroup = (kind === 'lcp' && spPanelKind === 'lcp') || (kind !== 'lcp' && spPanelKind !== 'lcp');
+      if (wasOpen && sameGroup) {
+        spPanel.style.display = 'none';
+        return;
+      }
+      spPanelKind = kind;
+      populateSpecialEquipmentSelect(spEqSelect);
+      const ms = state.inputs.seatMilestones || [];
+      const last = ms[ms.length - 1] || { year: state.inputs.currentYear };
+      if (spYearInput) spYearInput.value = Number(last.year) + 4;
+      if (spAddMsCheck) spAddMsCheck.checked = true;
+      spPanel.style.display = '';
+      refreshSpecialPanelUi();
+    }
+
+    $('btn-add-pi').addEventListener('click', () => openSpecialPanel('pi'));
+    $('btn-add-lcp').addEventListener('click', () => openSpecialPanel('lcp'));
+    $('btn-cancel-sp-seat').addEventListener('click', () => {
+      if (spPanel) spPanel.style.display = 'none';
+    });
+    document.querySelectorAll('[data-sp-role]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        spPanelKind = btn.dataset.spRole === 'evaluator' ? 'evaluator' : 'pi';
+        refreshSpecialPanelUi();
+      });
+    });
+    if (spEqSelect) spEqSelect.addEventListener('change', refreshSpecialPanelUi);
+    if (spHoursInput) spHoursInput.addEventListener('input', refreshSpecialPanelUi);
+    if (spEvalInput) spEvalInput.addEventListener('input', refreshSpecialPanelUi);
+    if (spLcpInput) {
+      spLcpInput.addEventListener('input', () => {
+        const v = Math.min(100, Math.max(0, Number(spLcpInput.value) || 0));
+        if (spLcpSlider) spLcpSlider.value = v;
+        refreshSpecialPanelUi();
+      });
+    }
+    if (spLcpSlider) {
+      spLcpSlider.addEventListener('input', () => {
+        if (spLcpInput) spLcpInput.value = spLcpSlider.value;
+        refreshSpecialPanelUi();
+      });
+    }
+    $('btn-confirm-sp-seat').addEventListener('click', () => {
+      addSpecialSeatToPayScales({
+        kind: spPanelKind,
+        baseAircraft: spEqSelect ? spEqSelect.value : 'Narrowbody',
+        fixedHours: spHoursInput ? Number(spHoursInput.value) : 90,
+        evalMonthlyOverride: spEvalInput ? Number(spEvalInput.value) : 1200,
+        lcpOverridePct: spLcpInput ? Number(spLcpInput.value) : 50,
+        addMilestone: spAddMsCheck ? spAddMsCheck.checked : true,
+        effectiveYear: spYearInput ? Number(spYearInput.value) : state.inputs.currentYear
+      });
+      if (spPanel) spPanel.style.display = 'none';
+    });
+
     $('btn-add-property').addEventListener('click', () => {
       if (!Array.isArray(state.inputs.properties)) state.inputs.properties = [];
       const n = state.inputs.properties.length + 1;
@@ -4029,6 +4308,7 @@
     };
     $('btn-add-aircraft').addEventListener('click', () => {
       if (!addAirBar) return;
+      if ($('ps-add-special-bar')) $('ps-add-special-bar').style.display = 'none';
       const isOpen = addAirBar.style.display !== 'none';
       if (isOpen) {
         closeAddAirBar();
@@ -4045,6 +4325,78 @@
         else if (e.key === 'Escape') { e.preventDefault(); closeAddAirBar(); }
       });
     }
+
+    // Pay Scale Tab: Add PI / Evaluator & LCP bar
+    let psSpKind = 'pi';
+    const psSpBar = $('ps-add-special-bar');
+    const psSpEq = $('in-ps-sp-equipment');
+    const psSpHrs = $('in-ps-sp-hours');
+    const psSpEval = $('in-ps-sp-eval-override');
+    const psSpLcp = $('in-ps-sp-lcp-pct');
+    function refreshPsSpecialBar() {
+      const isLcp = psSpKind === 'lcp';
+      const isEval = psSpKind === 'evaluator';
+      $('ps-sp-bar-title').textContent = isLcp ? 'Add LCP:' : 'Add PI / Eval:';
+      $('ps-sp-role-toggle').style.display = isLcp ? 'none' : '';
+      $('ps-sp-eq-label').textContent = isLcp ? 'Equipment:' : '12-Yr CA Rate:';
+      $('ps-sp-hrs-lbl').style.display = isLcp ? 'none' : '';
+      $('ps-sp-hrs-wrap').style.display = isLcp ? 'none' : '';
+      $('ps-sp-eval-lbl').style.display = isEval ? '' : 'none';
+      $('ps-sp-eval-wrap').style.display = isEval ? '' : 'none';
+      $('ps-sp-lcp-lbl').style.display = isLcp ? '' : 'none';
+      $('ps-sp-lcp-wrap').style.display = isLcp ? '' : 'none';
+      document.querySelectorAll('[data-ps-sp-role]').forEach(b => {
+        b.classList.toggle('active', b.dataset.psSpRole === (isEval ? 'evaluator' : 'pi'));
+      });
+      const baseAir = psSpEq ? psSpEq.value : 'Narrowbody';
+      $('ps-sp-preview').textContent = getSpecialPreviewText(
+        psSpKind,
+        baseAir,
+        psSpEval ? psSpEval.value : 1200,
+        psSpLcp ? psSpLcp.value : 50,
+        psSpHrs ? psSpHrs.value : 90
+      );
+    }
+    function openPsSpecialBar(kind) {
+      if (!psSpBar) return;
+      closeAddAirBar();
+      const wasOpen = psSpBar.style.display !== 'none';
+      const sameGroup = (kind === 'lcp' && psSpKind === 'lcp') || (kind !== 'lcp' && psSpKind !== 'lcp');
+      if (wasOpen && sameGroup) {
+        psSpBar.style.display = 'none';
+        return;
+      }
+      psSpKind = kind;
+      populateSpecialEquipmentSelect(psSpEq);
+      psSpBar.style.display = '';
+      refreshPsSpecialBar();
+    }
+    $('btn-ps-add-pi').addEventListener('click', () => openPsSpecialBar('pi'));
+    $('btn-ps-add-lcp').addEventListener('click', () => openPsSpecialBar('lcp'));
+    $('btn-cancel-ps-special').addEventListener('click', () => {
+      if (psSpBar) psSpBar.style.display = 'none';
+    });
+    document.querySelectorAll('[data-ps-sp-role]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        psSpKind = btn.dataset.psSpRole === 'evaluator' ? 'evaluator' : 'pi';
+        refreshPsSpecialBar();
+      });
+    });
+    if (psSpEq) psSpEq.addEventListener('change', refreshPsSpecialBar);
+    if (psSpHrs) psSpHrs.addEventListener('input', refreshPsSpecialBar);
+    if (psSpEval) psSpEval.addEventListener('input', refreshPsSpecialBar);
+    if (psSpLcp) psSpLcp.addEventListener('input', refreshPsSpecialBar);
+    $('btn-confirm-ps-special').addEventListener('click', () => {
+      addSpecialSeatToPayScales({
+        kind: psSpKind,
+        baseAircraft: psSpEq ? psSpEq.value : 'Narrowbody',
+        fixedHours: psSpHrs ? Number(psSpHrs.value) : 90,
+        evalMonthlyOverride: psSpEval ? Number(psSpEval.value) : 1200,
+        lcpOverridePct: psSpLcp ? Number(psSpLcp.value) : 50,
+        addMilestone: false
+      });
+      if (psSpBar) psSpBar.style.display = 'none';
+    });
 
     $('btn-add-ps-year').addEventListener('click', () => {
       const newYr = parseInt($('in-new-ps-year').value, 10);
@@ -4083,6 +4435,11 @@
               rates: r.rates.map(x => +(x * gapMult).toFixed(2))
             };
             if (isAutoCola) rowObj.autoCola = true;
+            if (r.seatKind) rowObj.seatKind = r.seatKind;
+            if (r.baseAircraft) rowObj.baseAircraft = r.baseAircraft;
+            if (r.fixedHours) rowObj.fixedHours = r.fixedHours;
+            if (r.lcpOverridePct !== undefined) rowObj.lcpOverridePct = r.lcpOverridePct;
+            if (r.evalMonthlyOverride !== undefined) rowObj.evalMonthlyOverride = r.evalMonthlyOverride;
             state.payscales.push(rowObj);
           }
         }
@@ -4091,11 +4448,17 @@
       // Apply raisePct directly to the prior contract table (prevYr), e.g., +70% over 2027
       const mult = 1 + raisePct / 100;
       for (const r of baseRows) {
-        state.payscales.push({
+        const newRow = {
           year: newYr,
           seat: r.seat,
           rates: r.rates.map(x => +(x * mult).toFixed(2))
-        });
+        };
+        if (r.seatKind) newRow.seatKind = r.seatKind;
+        if (r.baseAircraft) newRow.baseAircraft = r.baseAircraft;
+        if (r.fixedHours) newRow.fixedHours = r.fixedHours;
+        if (r.lcpOverridePct !== undefined) newRow.lcpOverridePct = r.lcpOverridePct;
+        if (r.evalMonthlyOverride !== undefined) newRow.evalMonthlyOverride = r.evalMonthlyOverride;
+        state.payscales.push(newRow);
       }
       state.payscales = sortPayScales(state.payscales);
       if (state.psYearFilter !== 'all') state.psYearFilter = String(newYr);
