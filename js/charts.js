@@ -1795,7 +1795,20 @@
         { label: 'MBCBP', hx: 960, ovKey: 'mbcbp' },
         { label: 'CUM. SAVED', hx: 1110 }
       ])),
-      contributions: m.spouse401kEnabled ? [
+      contributions: (m.spouse401kEnabled && m.hasHYSA) ? [
+        { label: 'AGE', hx: 50 },
+        { label: 'YEAR', hx: 92 },
+        { label: 'IRA', hx: 158, ovKey: 'ira' },
+        { label: 'EMP 401(K)', hx: 248, ovKey: 'emp401k' },
+        { label: 'CO. TRAD', hx: 348, ovKey: 'coTrad' },
+        { label: 'CO. ROTH', hx: 448, ovKey: 'coRoth' },
+        { label: 'MBCBP', hx: 546, ovKey: 'mbcbp' },
+        { label: 'BROKERAGE', hx: 648, ovKey: 'brokerage' },
+        { label: 'HYSA', hx: 748, ovKey: 'hysa' },
+        { label: 'SPOUSE', hx: 854, ovKey: 'spouse401k' },
+        { label: 'TOTAL SAVED', hx: 984, bold: true },
+        { label: 'EMP %', hx: 1126 }
+      ] : (m.spouse401kEnabled ? [
         { label: 'AGE', hx: 56 },
         { label: 'YEAR', hx: 102 },
         { label: 'IRA', hx: 174, ovKey: 'ira' },
@@ -1805,6 +1818,18 @@
         { label: 'MBCBP', hx: 608, ovKey: 'mbcbp' },
         { label: 'BROKERAGE', hx: 722, ovKey: 'brokerage' },
         { label: 'SPOUSE 401(K)', hx: 848, ovKey: 'spouse401k' },
+        { label: 'TOTAL SAVED', hx: 984, bold: true },
+        { label: 'EMP %', hx: 1126 }
+      ] : (m.hasHYSA ? [
+        { label: 'AGE', hx: 56 },
+        { label: 'YEAR', hx: 102 },
+        { label: 'IRA', hx: 174, ovKey: 'ira' },
+        { label: 'EMP 401(K)', hx: 274, ovKey: 'emp401k' },
+        { label: 'CO. TRAD', hx: 386, ovKey: 'coTrad' },
+        { label: 'CO. ROTH', hx: 498, ovKey: 'coRoth' },
+        { label: 'MBCBP', hx: 608, ovKey: 'mbcbp' },
+        { label: 'BROKERAGE', hx: 722, ovKey: 'brokerage' },
+        { label: 'HYSA / CASH', hx: 848, ovKey: 'hysa' },
         { label: 'TOTAL SAVED', hx: 984, bold: true },
         { label: 'EMP %', hx: 1126 }
       ] : [
@@ -1818,7 +1843,7 @@
         { label: 'BROKERAGE', hx: 848, ovKey: 'brokerage' },
         { label: 'TOTAL SAVED', hx: 988, bold: true },
         { label: 'EMP %', hx: 1126 }
-      ],
+      ])),
       income: (m.hasInvestmentProperty && m.hasPensions) ? [
         { label: 'AGE', hx: 52 },
         { label: 'YEAR', hx: 96 },
@@ -1927,18 +1952,13 @@
             fmtDollarDash(r.bal.cumSaved)
           ];
         } else if (mode === 'contributions') {
-          vals = m.spouse401kEnabled ? [
+          vals = [
             String(r.age), String(r.year),
             fmtDollarDash(r.contrib.ira), fmtDollarDash(r.contrib.emp401k),
             fmtDollarDash(r.contrib.coTrad), fmtDollarDash(r.contrib.coRoth),
             fmtDollarDash(r.contrib.mbcbp), fmtDollarDash(r.contrib.brokerage),
-            fmtDollarDash(r.contrib.spouse401k || 0),
-            fmtDollarDash(r.contrib.total), `${(r.contrib.empPct * 100).toFixed(1)}%`
-          ] : [
-            String(r.age), String(r.year),
-            fmtDollarDash(r.contrib.ira), fmtDollarDash(r.contrib.emp401k),
-            fmtDollarDash(r.contrib.coTrad), fmtDollarDash(r.contrib.coRoth),
-            fmtDollarDash(r.contrib.mbcbp), fmtDollarDash(r.contrib.brokerage),
+            ...(m.hasHYSA ? [fmtDollarDash(r.contrib.hysa || 0)] : []),
+            ...(m.spouse401kEnabled ? [fmtDollarDash(r.contrib.spouse401k || 0)] : []),
             fmtDollarDash(r.contrib.total), `${(r.contrib.empPct * 100).toFixed(1)}%`
           ];
         } else if (mode === 'income') {

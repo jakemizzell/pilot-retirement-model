@@ -485,6 +485,7 @@
     ['in-pct764', 'pct764', 'sl-pct764'],
     ['in-brokeragePct', 'brokeragePct'],
     ['in-brokerageAnnualIncrease', 'brokerageAnnualIncrease'],
+    ['in-hysaAnnualIncrease', 'hysaAnnualIncrease'],
     ['in-spouseAnnualIncrease', 'spouseAnnualIncrease']
   ];
 
@@ -501,6 +502,7 @@
     ['in-hoursPerMonth', 'hoursPerMonth', 'sl-hoursPerMonth'],
     ['in-coRothCap', 'coRothCap'],
     ['in-brokerageFixedAmount', 'brokerageFixedAmount'],
+    ['in-hysaFixedAmount', 'hysaFixedAmount'],
     ['in-spouseBirthYear', 'spouseBirthYear'],
     ['in-spouseRetireYear', 'spouseRetireYear'],
     ['in-spouseFixedAmount', 'spouseFixedAmount'],
@@ -510,13 +512,13 @@
 
   const CURRENCY_INPUT_IDS = new Set([
     'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balHYSA',
-    'in-coRothCap', 'in-brokerageFixedAmount', 'in-spouseFixedAmount',
+    'in-coRothCap', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount',
     'in-goalMonthly'
   ]);
 
   const EMPTY_ZERO_CURRENCY_IDS = new Set([
     'in-balIRA', 'in-balRoth401k', 'in-balTrad401k', 'in-balBrokerage', 'in-balMBCBP', 'in-balHYSA',
-    'in-coRothCap', 'in-brokerageFixedAmount', 'in-spouseFixedAmount'
+    'in-coRothCap', 'in-brokerageFixedAmount', 'in-hysaFixedAmount', 'in-spouseFixedAmount'
   ]);
 
   function fmtCommaNum(val) {
@@ -2187,6 +2189,7 @@
       wireLedgerInputs(tbody);
     } else if (mode === 'contributions') {
       const showSpouse = !!m.meta.spouse401kEnabled;
+      const showHYSA = !!m.meta.hasHYSA;
       const maxCol = key => displayRows.reduce((mx, r) => Math.max(mx, Number(r.contrib[key]) || 0), 0);
       const clsMap = {
         ira: colSizeClass(maxCol('ira'), true),
@@ -2195,11 +2198,12 @@
         coRoth: colSizeClass(maxCol('coRoth'), true),
         mbcbp: colSizeClass(maxCol('mbcbp'), true),
         brokerage: colSizeClass(maxCol('brokerage'), true),
+        hysa: colSizeClass(maxCol('hysa'), true),
         spouse401k: colSizeClass(maxCol('spouse401k'), true)
       };
       thead.innerHTML = `<tr>
         <th>Age</th><th>Year</th><th>IRA</th><th>Employee<br>401(k)</th>
-        <th>Company<br>Trad</th><th>Company<br>Roth</th><th>MBCBP<br>Spill</th><th>Brokerage</th>${showSpouse ? '<th>Spouse<br>401(k)</th>' : ''}<th>Total<br>Saved</th><th>Emp %</th>
+        <th>Company<br>Trad</th><th>Company<br>Roth</th><th>MBCBP<br>Spill</th><th>Brokerage</th>${showHYSA ? '<th>HYSA /<br>Cash</th>' : ''}${showSpouse ? '<th>Spouse<br>401(k)</th>' : ''}<th>Total<br>Saved</th><th>Emp %</th>
       </tr>`;
       const ovMap = state.inputs.contribOverrides || {};
       tbody.innerHTML = displayRows.map(r => {
@@ -2222,6 +2226,7 @@
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'coRoth', r.contrib.coRoth, ovMap, clsMap.coRoth)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'mbcbp', r.contrib.mbcbp, ovMap, clsMap.mbcbp)}
           ${renderEditableCell('contrib', r.year, r.idx + 1, 'brokerage', r.contrib.brokerage, ovMap, clsMap.brokerage)}
+          ${showHYSA ? renderEditableCell('contrib', r.year, r.idx + 1, 'hysa', r.contrib.hysa || 0, ovMap, clsMap.hysa) : ''}
           ${showSpouse ? renderEditableCell('contrib', r.year, r.idx + 1, 'spouse401k', r.contrib.spouse401k, ovMap, clsMap.spouse401k) : ''}
           <td><strong>${fmtDollar(r.contrib.total)}</strong></td>
           <td>${fmtPct1(r.contrib.empPct)}</td>
@@ -2862,6 +2867,7 @@
     const headers = [
       'Age', 'Year', 'Longevity', 'Seat', 'PayRate', 'AnnualPay', 'AnnualPay_Todays$',
       'IRA_Contrib', 'Emp401k_Contrib', 'CoTrad_Contrib', 'CoRoth_Contrib', 'MBCBP_Spill', 'Brok_Contrib',
+      ...(includeHYSA ? ['HYSA_Contrib'] : []),
       ...(includeSpouse ? ['Spouse401k_Contrib'] : []),
       'TotalSaved',
       'TotalNW', 'TotalNW_Todays$', 'Trad401k_Bal', 'Roth401k_Bal', 'IRA_Bal', 'Brokerage_Bal', 'MBCBP_Bal',
@@ -2878,6 +2884,7 @@
         r.age, r.year, r.longevity, `"${r.seat}"`, r.payRate.toFixed(2), r.annualPay.toFixed(2), r.annualPayReal.toFixed(2),
         r.contrib.ira.toFixed(2), r.contrib.emp401k.toFixed(2), r.contrib.coTrad.toFixed(2), r.contrib.coRoth.toFixed(2),
         r.contrib.mbcbp.toFixed(2), r.contrib.brokerage.toFixed(2),
+        ...(includeHYSA ? [(r.contrib.hysa || 0).toFixed(2)] : []),
         ...(includeSpouse ? [(r.contrib.spouse401k || 0).toFixed(2)] : []),
         r.contrib.total.toFixed(2),
         r.bal.totalNW.toFixed(2), r.bal.realNW.toFixed(2), r.bal.trad401k.toFixed(2), r.bal.roth401k.toFixed(2),

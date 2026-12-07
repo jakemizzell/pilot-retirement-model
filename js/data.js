@@ -642,6 +642,8 @@
     brokeragePct: 0,
     brokerageFixedAmount: 0,      // Manual annual $ brokerage contribution (prorated Yr 1)
     brokerageAnnualIncrease: 0,   // Optional annual % increase for fixed brokerage contribution
+    hysaFixedAmount: 0,           // Optional annual $ HYSA / money market contribution (prorated Yr 1)
+    hysaAnnualIncrease: 0,        // Optional annual % increase for HYSA contribution
 
     // 4B. Optional Spouse 401(k) Contributions
     spouse401kEnabled: false,

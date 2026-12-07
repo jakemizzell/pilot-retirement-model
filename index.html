@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=27.2a" />
+  <link rel="stylesheet" href="css/styles.css?v=27.2b" />
 </head>
 <body>
   <header class="topbar">
@@ -323,6 +323,22 @@
                   <input type="number" id="in-brokerageAnnualIncrease" min="0" max="20" step="0.5" />
                   <span class="input-suffix">%</span>
                 </div>
+              </div>
+            </div>
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="in-hysaFixedAmount">HYSA Annual Contrib <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual dollar amount added to your High-Yield Savings Account or money market fund each year (prorated for remaining months in Year 1). Compounds at your fixed HYSA Return Rate and stays excluded from Monthly Spend (SWR).">?</span></label>
+              <div class="input-wrap has-prefix">
+                <span class="input-prefix">$</span>
+                <input type="text" inputmode="numeric" autocomplete="off" id="in-hysaFixedAmount" data-min="0" data-step="500" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="in-hysaAnnualIncrease">HYSA Increase <span class="help-dot" tabindex="0" role="button" aria-label="Info" data-tip="Optional annual % growth applied to your yearly HYSA / money market contribution (e.g., 3% to keep pace with inflation).">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="in-hysaAnnualIncrease" min="0" max="20" step="0.5" />
+                <span class="input-suffix">%</span>
               </div>
             </div>
           </div>
@@ -1143,9 +1159,9 @@
 
   <div class="help-popover" id="help-popover" role="tooltip" aria-hidden="true"></div>
 
-  <script src="js/data.js?v=27.2a"></script>
-  <script src="js/engine.js?v=27.2a"></script>
-  <script src="js/charts.js?v=27.2a"></script>
-  <script src="js/app.js?v=27.2a"></script>
+  <script src="js/data.js?v=27.2b"></script>
+  <script src="js/engine.js?v=27.2b"></script>
+  <script src="js/charts.js?v=27.2b"></script>
+  <script src="js/app.js?v=27.2b"></script>
 </body>
 </html>

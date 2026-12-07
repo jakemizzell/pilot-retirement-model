@@ -503,6 +503,16 @@
     return cfg.annualPay * cfg.pct;
   }
 
+  function computeHysaContrib(cfg) {
+    if (hasNumericOverride(cfg.contribOv, 'hysa')) {
+      return Math.max(0, Number(cfg.contribOv.hysa));
+    }
+    if (cfg.paused || cfg.fixedAmount <= 0) return 0;
+    const dy = cfg.year - cfg.startYear;
+    const rawAnnual = cfg.fixedAmount * Math.pow(1 + cfg.annualIncrease, dy);
+    return Math.max(0, rawAnnual) * cfg.prorate;
+  }
+
   function computeSpouse401k(cfg) {
     if (!cfg.enabled) return { contrib: 0, cap415c: 0, maxCap: 0, prorate: 0 };
     const spAge = cfg.year - cfg.birthYear;
@@ -587,6 +597,8 @@
     const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
     const brokFixedAmount = Math.max(0, Number(inputs.brokerageFixedAmount) || 0);
     const brokAnnualIncrease = Math.max(-0.5, Number(inputs.brokerageAnnualIncrease) || 0);
+    const hysaFixedAmount = Math.max(0, Number(inputs.hysaFixedAmount) || 0);
+    const hysaAnnualIncrease = Math.max(-0.5, Number(inputs.hysaAnnualIncrease) || 0);
     const spEnabled = !!inputs.spouse401kEnabled;
     const spBirthYear = Math.round(Number(inputs.spouseBirthYear) || birthYear);
     const spBirthMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseBirthMonth) || birthMonth)));
@@ -667,7 +679,10 @@
     const hasHysaOverride = Object.keys(balanceOverrides).some(yr =>
       balanceOverrides[yr] && balanceOverrides[yr].hysa !== undefined && balanceOverrides[yr].hysa !== ''
     );
-    const hasHYSA = hysa > 0 || hasHysaOverride;
+    const hasHysaContribOverride = Object.keys(contribOverrides).some(yr =>
+      contribOverrides[yr] && contribOverrides[yr].hysa !== undefined && contribOverrides[yr].hysa !== ''
+    );
+    const hasHYSA = hysa > 0 || hysaFixedAmount > 0 || hasHysaOverride || hasHysaContribOverride;
 
     let investedLow = ira + roth401k + trad401k + brokerage;
     let investedHigh = ira + roth401k + trad401k + brokerage;
@@ -988,7 +1003,15 @@
         : 0;
       cBrokerage += cReBrokerage + cPensionBrokerage;
       const cSpouse401k = spRes.contrib;
-      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k;
+      const cHYSA = computeHysaContrib({
+        fixedAmount: hysaFixedAmount,
+        annualIncrease: hysaAnnualIncrease,
+        year,
+        startYear,
+        prorate,
+        contribOv
+      });
+      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k + cHYSA;
       const empSavingsRate = annualPay === 0 ? 0 : (cIRA + cEmp401k + Math.max(0, cBrokerage - cReBrokerage - cPensionBrokerage)) / annualPay;
 
       const rowObj = {
@@ -1045,6 +1068,7 @@
           reBrokerage: cReBrokerage,
           pensionBrokerage: cPensionBrokerage,
           spouse401k: cSpouse401k,
+          hysa: cHYSA,
           spouseMaxCap: spRes.maxCap,
           total: cTotalSaved,
           empPct: empSavingsRate
@@ -1109,9 +1133,9 @@
       mbcbp = mbcbp * gMbc + cMBCBP;
       mbcbpLow = mbcbpLow * gMbcLow + cMBCBP;
       mbcbpHigh = mbcbpHigh * gMbcHigh + cMBCBP;
-      hysa = hysa * gHysa;
+      hysa = hysa * gHysa + cHYSA;
 
-      const nonMbcContrib = cTotalSaved - cMBCBP;
+      const nonMbcContrib = cTotalSaved - cMBCBP - cHYSA;
       investedLow = investedLow * gLow + nonMbcContrib;
       investedHigh = investedHigh * gHigh + nonMbcContrib;
       cumSaved += cTotalSaved;
@@ -1692,6 +1716,8 @@
     const brokPct = Math.max(0, Number(inputs.brokeragePct) || 0);
     const brokFixedAmount = Math.max(0, Number(inputs.brokerageFixedAmount) || 0);
     const brokAnnualIncrease = Math.max(-0.5, Number(inputs.brokerageAnnualIncrease) || 0);
+    const hysaFixedAmount = Math.max(0, Number(inputs.hysaFixedAmount) || 0);
+    const hysaAnnualIncrease = Math.max(-0.5, Number(inputs.hysaAnnualIncrease) || 0);
     const spEnabled = !!inputs.spouse401kEnabled;
     const spBirthYear = Math.round(Number(inputs.spouseBirthYear) || birthYear);
     const spBirthMonth = Math.min(12, Math.max(1, Math.round(Number(inputs.spouseBirthMonth) || birthMonth)));
@@ -2222,7 +2248,16 @@
         : 0;
       cBrokerage += cReBrokerage + cPensionBrokerage;
       const cSpouse401k = spRes.contrib;
-      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k;
+      const cHYSA = computeHysaContrib({
+        fixedAmount: hysaFixedAmount,
+        annualIncrease: hysaAnnualIncrease,
+        year,
+        startYear,
+        prorate,
+        paused: zeroIncomeYr || isMedicalLtdYr || isBankruptcyCutYr,
+        contribOv
+      });
+      const cTotalSaved = cIRA + cEmp401k + cCoTrad + cCoRoth + cMBCBP + cBrokerage + cSpouse401k + cHYSA;
 
       const rowObj = {
         idx: i,
@@ -2250,6 +2285,7 @@
         contribTotal: cTotalSaved,
         contribMbc: cMBCBP,
         contribSpouse: cSpouse401k,
+        contribHysa: cHYSA,
         re: {
           value: reSnap.value,
           debt: reSnap.debt,
@@ -2296,7 +2332,7 @@
       }
       brokerage = Math.max(0, brokerage * gInv + cBrokerage);
       mbcbp = Math.max(0, mbcbp * gMbc + cMBCBP);
-      hysa = Math.max(0, hysa * gHysa);
+      hysa = Math.max(0, hysa * gHysa + cHYSA);
       cumSaved += cTotalSaved;
 
       const inflStep = Math.max(0.5, 1 + yearInfl);
